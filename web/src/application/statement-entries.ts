@@ -4,7 +4,7 @@ import { type Household, paidByJobs, schedulingFacts } from "../contexts/househo
 import { byRules, type FileRow, typedInPairs } from "../contexts/importing/index.ts"
 import {
   type Account, accountPostings, asTheBankHas, type BankFacts, type Category, type CategoryRole, clearsWithin, filedAs, isFiled, isImported, joined, type Ledger, madeUpOf, onItsWay, otherSideOf,
-  postingFor, type RecordedEntry, register, registerRows, type RowPart, type Settles, withAmount, withoutOtherSide
+  postingFor, type RecordedEntry, register, registerRows, type RowPart, type Settles, withAmount, withTheBanksSide, withoutOtherSide
 } from "../contexts/ledger/index.ts"
 import { paymentOn, splitter } from "../contexts/mortgage/index.ts"
 import { amountOn, occurrences, paymentsNear, type Recognisable, recognise, recognisedFrom, recognisedThrough, scheduledAmount } from "../contexts/scheduling/index.ts"
@@ -171,26 +171,36 @@ export const statementEntries = (h: Household, rows: ReadonlyArray<NewRow>, { id
 type Working = Map<EntryId, RecordedEntry | undefined>
 
 /**
- * A scheduled transfer's two sides, whichever the bank showed first, become one move: the row that stands for it, and the same
+ * A transfer's two sides, whichever a bank showed first, become one move. For a scheduled one that's the row that stands for it, and the same
  * amount into the account it goes to within a few days. Only what's between accounts already, or not filed yet: one that was
  * given a category keeps it.
  */
 const joinTransfers = (h: Household, before: ReadonlyMap<EntryId, RecordedEntry>, now: Working, fresh: ReadonlySet<RowId>, days: ReadonlyArray<Day>): void => {
   const goesTo = new Map(h.scheduling.items.flatMap(({ flow, id }) => (flow.kind === "transfer" && flow.to !== undefined ? [[id, flow.to] as const] : [])))
-  if (goesTo.size === 0) return
   const from = Days.addDays(days.reduce(Days.earliest), -2 * clearsWithin), through = Days.addDays(days.reduce(Days.latest), 2 * clearsWithin)
   const alone = [...new Set([...before.keys(), ...now.keys()])].flatMap((id) => {
     const e = now.has(id) ? now.get(id) : before.get(id), own = e ? registerRows(e) : []
     return e && own.length === 1 && own[0]!.day >= from && own[0]!.day <= through ? [{ entry: e, r: own[0]! }] : []
   })
-  const used = new Set<EntryId>()
+  const used = new Set<EntryId>(), take = (side: EntryId) => {
+    used.add(side)
+    if (before.has(side)) now.set(side, undefined)
+    else now.delete(side)
+  }
+  // One that a person recorded, both sides at once, after a bank had shown one of them: that one takes the recorded one's place.
+  for (const e of [...now.values()]) {
+    const own = e ? registerRows(e) : [], seen = own.find((r) => fresh.has(r.row)), other = own.find((r) => r !== seen)
+    if (!e || !seen || !other || isImported(other.posting)) continue
+    const side = otherSideOf(seen, alone.filter((x) => x.r.account === other.account && isImported(x.r.posting) && !used.has(x.entry.id)))
+    if (!side) continue
+    now.set(e.id, withTheBanksSide(e, other.posting, side))
+    take(side.entry.id)
+  }
   for (const { entry, r } of alone.filter(({ r }) => r.isMove && r.amount < 0 && goesTo.has(r.posting.settles?.item as ScheduledItemId)).toSorted((a, b) => a.r.day - b.r.day)) {
     const to = goesTo.get(r.posting.settles!.item), side = otherSideOf(r, alone.filter((x) => x.r.account === to && !used.has(x.entry.id)))
     if (!side || !(fresh.has(r.row) || fresh.has(side.r.row))) continue
-    used.add(side.entry.id)
     now.set(entry.id, joined(entry, side.entry))
-    if (before.has(side.entry.id)) now.set(side.entry.id, undefined)
-    else now.delete(side.entry.id)
+    take(side.entry.id)
   }
 }
 

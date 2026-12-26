@@ -195,6 +195,16 @@ describe("a file and what was typed in", () => {
     expect(register(now.ledger).map((r) => [say(r), r.isMove, r.category, r.posting.awaitingReview])).toEqual([["2026-12-09 -200 TFR-TO 9990001", true, undefined, undefined], ["2026-12-08 200 To savings", true, undefined, undefined]])
     expect([balance(now, a, d("2026-12-10")), balance(now, b, d("2026-12-10"))]).toEqual([2800, 300])
   })
+  it("a transfer recorded after one bank had shown its side is still only one", () => {
+    const a = chequing(), b = account("Savings", 100, "2026-12-06", { kind: "savings" }), h = home([a, b], { keys: { Chequing: "cheq-0", Savings: "sav-0" } }), on = d("2026-12-12")
+    const left = csv(["2026-12-09", "TFR-TO SAVINGS", -200]), arrived = csv(["2026-12-10", "TFR-FROM CHEQUING", 200]).replace("cheq-0", "sav-0")
+    for (const [first, second] of [[arrived, left], [left, arrived]] as const) {
+      const recorded = type(bringIn(h, first, { on }).h, { kind: "transfer", account: a.id, to: b.id, amount: $(200), day: d("2026-12-08"), payee: "Saving" }, on)
+      const now = bringIn(recorded, second, { on }).h
+      expect([rowsOf(now, a).map(say), rowsOf(now, b).map(say), now.ledger.entries.filter((e) => e.kind === "recorded").length]).toEqual([["2026-12-09 -200 TFR-TO SAVINGS"], ["2026-12-10 200 TFR-FROM CHEQUING"], 1])
+      expect([balance(now, a, on), balance(now, b, on), bringIn(now, first, { on }).record.duplicates]).toEqual([2800, 300, 1])
+    }
+  })
   it("a payment that was recorded with another amount is the bank's now, not one more", () => {
     const a = chequing(), item = bill("Hydro", 100, monthly(8), a, { amountVaries: true, matchText: ["hydro"], category: groceries })
     const paid = pay(home([a], { ...cheq, items: [item] }), item, "2026-12-08", d("2026-12-08"))

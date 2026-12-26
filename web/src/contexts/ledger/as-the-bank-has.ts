@@ -61,11 +61,15 @@ export const joined = (left: RecordedEntry, arrived: RecordedEntry): RecordedEnt
   }
 }
 
+/** A move with the bank's own row in place of a side that someone recorded. */
+export const withTheBanksSide = (entry: RecordedEntry, recorded: AccountPosting, { r }: { readonly r: RegisterRow }): RecordedEntry =>
+  asTheBankHas(entry, recorded, r, { row: r.row, ...(r.posting.bank ? { bank: r.posting.bank } : {}) })
+
 /** How far apart the two sides of a transfer can clear, in days. */
 export const clearsWithin = 3
 
 /**
- * The row that's the other side of money that left: the same amount within a few days, the nearest, and one already taken for a
+ * The row that's the other side of money that left, or came: the same amount within a few days, the nearest, and one already taken for a
  * transfer first. One that was given a category isn't: it keeps it.
  */
 export const otherSideOf = <T extends { readonly r: RegisterRow }>(left: RegisterRow, among: ReadonlyArray<T>): T | undefined => {
