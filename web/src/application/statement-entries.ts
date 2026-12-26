@@ -7,7 +7,7 @@ import {
   postingFor, refiled, type RecordedEntry, register, type RegisterRow, registerRows, type RowPart, type Settles, withAmount, withTheBanksSide, withoutOtherSide
 } from "../contexts/ledger/index.ts"
 import { paymentOn, splitter } from "../contexts/mortgage/index.ts"
-import { amountOn, occurrences, paymentsNear, type Recognisable, recognise, recognisedFrom, recognisedThrough, scheduledAmount } from "../contexts/scheduling/index.ts"
+import { amountOn, isRoughlyMatched, occurrences, paymentsNear, type Recognisable, recognise, recognisedFrom, recognisedThrough, scheduledAmount } from "../contexts/scheduling/index.ts"
 import { type AccountId, type CategoryId, type Cents, type Day, Days, type EntryId, type LineId, Money, type RowId, type ScheduledItemId } from "../shared-kernel/index.ts"
 import type { Fresh } from "./dealing.ts"
 import { asLines, chargedOn, comesFromBills } from "./expected-bills.ts"
@@ -50,7 +50,7 @@ const recognisables = (h: Household, account: AccountId, first: Day, last: Day):
   const items = h.scheduling.items.filter(({ flow, id, isActive }) => isActive && !paidByMortgage.has(id) && (flow.kind === "transfer" ? flow.from : flow.account) === account).map((item): Recognisable => ({
     key: item.id, matchText: item.matchText,
     // Pay is only taken to be like the last one until it's worked out.
-    isRough: item.isEstimate || item.amountVaries === true || item.amount.kind !== "fixed" || jobs.has(item.id) || comesFromBills(h, item),
+    isRough: isRoughlyMatched(item) || jobs.has(item.id) || comesFromBills(h, item),
     payments: paymentsNear(item, first, last, calendar, (nominal) => size(item, nominal)?.amount ?? scheduledAmount(item, nominal, inflation))
   }))
   if (mortgage?.payFromAccountID !== account) return items

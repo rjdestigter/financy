@@ -11,13 +11,14 @@ undone as one, and each part of it belongs to one domain.
 | **Mortgage** | What's owed on the home, and when it's paid off | term, principal, interest, extra payment, payoff schedule |
 | **Forecast** | What each account will have, day by day | forecast item, late, went through, short day, low point, set aside |
 | **Billing** | What a bill says, which payment it's for, and what the next one is likely to be | biller, meter, reading, template, template line, bill, bill file, charge, estimate, term, renewal |
+| **Regularity** | What repeats in what's recorded and isn't scheduled yet | regular item, steady words, sure, spoken for, everyday spending |
 | **Budgeting** | What a category is meant to take | plan, placement, pot, budget book |
 | **Importing** | How a bank's file becomes entries | statement, file row, bank link, import key, layout, doubt, placement, fingerprint, payee rule, learned rule, suggested name, bank's words, import record |
 | **Purchases** | What was on a receipt, and which payment it is of | catalogue item, receipt |
 | **Payroll**, **Retirement**, **Investments** | Their own figures | |
 | **Assistance** | What an AI assistant may do, and has done | may read, may change, activity |
 
-Ledger, Scheduling, Calendar, Mortgage, Forecast, Importing, Purchases and Billing have rules so far. The others have their place in the file, and get their rules in
+Ledger, Scheduling, Calendar, Mortgage, Forecast, Importing, Purchases, Billing and Regularity have rules so far. The others have their place in the file, and get their rules in
 their own phase.
 
 ```mermaid
@@ -29,6 +30,7 @@ flowchart TD
   Forecast --> Mortgage & Scheduling & Ledger & Calendar
   Scheduling --> Calendar
   Billing --> Scheduling & Calendar
+  Regularity["Regularity (keeps nothing)"] --> Ledger & Scheduling & Calendar
   V5["Version 5 file"] -- "translated (anti-corruption layer)" --> Household
 ```
 

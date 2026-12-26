@@ -24,6 +24,7 @@ const uses: Readonly<Record<string, ReadonlyArray<string>>> = {
   calendar: [], ledger: [], purchases: ["ledger"], payroll: [], retirement: [], investments: [], assistance: [], budgeting: [],
   importing: ["ledger"], billing: ["calendar", "scheduling"], scheduling: ["calendar"], mortgage: ["calendar", "ledger", "scheduling"],
   forecast: ["calendar", "ledger", "mortgage", "scheduling"],
+  regularity: ["calendar", "ledger", "scheduling"],
   household: ["assistance", "billing", "budgeting", "calendar", "importing", "investments", "ledger", "mortgage", "payroll", "purchases", "retirement", "scheduling"]
 }
 
