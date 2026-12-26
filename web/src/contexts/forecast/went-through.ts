@@ -85,7 +85,7 @@ export const madeOf = ({ charges = [], split }: Pick<ForecastItem, "charges" | "
       line: { name, ...(quantity === undefined ? {} : { quantity }), ...(unit === undefined ? {} : { unit }), ...(billLine === undefined ? {} : { billLine }) }
     }))
     : mortgageParts.flatMap(({ name, of, role }) =>
-      split[of] === 0 ? [] : [{ amount: Money.negate(split[of]), category: inRole(categories, role), line: { name } }])
+      split[of] === 0 ? [] : [{ amount: Money.negate(split[of]), category: inRole(categories, role), line: { name, workedOut: true } }])
 
 /** The entry for a payment that went through, both sides of it, with the tax a bank kept back. */
 export const entryFor = (
