@@ -152,12 +152,56 @@ export const isOneTime = (s: Schedule): boolean => s.recurrence.kind === "once"
 /** Where a list places it: the day a one-time item happens, not the day it was added. */
 export const placedOn = (s: Schedule): Day => (s.recurrence.kind === "once" ? s.recurrence.on : s.start)
 
+/** Days from one payment to the next, about, at most: how far one can go with no neighbour to stop it. */
+export const periodDays = ({ recurrence }: Schedule): number =>
+  Match.value(recurrence).pipe(
+    Match.discriminatorsExhaustive("kind")({
+      once: () => 366,
+      dates: () => 366,
+      yearly: () => 366,
+      monthly: () => 31,
+      twiceMonthly: () => 16,
+      weekly: ({ weeks }) => weeks * 7,
+      everyMonths: ({ months }) => months * 31
+    })
+  )
+
+/** Its payments belong to a calendar month: one of them, or two. */
+export const isByMonth = ({ recurrence: { kind } }: Schedule): boolean => kind === "monthly" || kind === "twiceMonthly"
+
+/** How many payments a year makes, about. Undefined for dates that don't go on. */
+export const timesAYear = ({ recurrence }: Schedule): number | undefined =>
+  Match.value(recurrence).pipe(
+    Match.discriminatorsExhaustive("kind")({
+      once: () => undefined,
+      dates: () => undefined,
+      yearly: () => 1,
+      monthly: () => 12,
+      twiceMonthly: () => 24,
+      weekly: ({ weeks }) => 52 / weeks,
+      everyMonths: ({ months }) => 12 / months
+    })
+  )
+
+// ── How it repeats ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Once, on the day picked: it's paid that very day, weekend or not, and nothing about repeating is left to hide it. */
+export const onceOn = (s: Schedule, day: Day): Schedule => ({
+  ...s, recurrence: { kind: "once", on: day }, start: day, shift: "keep", end: { kind: "never" }
+})
+
+/** Repeating from its date on. A one-time item's date becomes the start, with none of an end it never showed. */
+export const repeatingFrom = (s: Schedule, as: (day: Day) => Recurrence): Schedule => {
+  const day = placedOn(s)
+  return { ...s, recurrence: as(day), start: day, end: isOneTime(s) ? { kind: "never" } : s.end }
+}
+
 export const ordinal = (n: number): string => {
   const teen = n % 100 >= 11 && n % 100 <= 13
   return `${n}${teen ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`
 }
 
-const monthDayLabel = (on: MonthDay): string =>
+export const monthDayLabel = (on: MonthDay): string =>
   on.kind === "day" ? ordinal(on.day) : on.kind === "last" ? "last day of the month" : "last business day"
 
 const recurrenceLabel = (r: Recurrence): string =>

@@ -17,7 +17,7 @@ export const Amount = Schema.Union([
 ])
 export type Amount = typeof Amount.Type
 
-const covers = (s: Season, month: number): boolean =>
+export const covers = (s: Season, month: number): boolean =>
   s.fromMonth <= s.toMonth ? month >= s.fromMonth && month <= s.toMonth : month >= s.fromMonth || month <= s.toMonth
 
 export const amountOn = (a: Amount, day: Day): Cents =>
@@ -28,6 +28,16 @@ export const amountOn = (a: Amount, day: Day): Cents =>
         (x.seasons.find((s) => covers(s, Days.civil(day).month)) ?? x.seasons[0])?.amount ?? Money.zero,
       steps: (x) =>
         (x.steps.toSorted((p, q) => p.from - q.from).findLast((s) => s.from <= day) ?? x.steps[0])?.amount ?? Money.zero
+    })
+  )
+
+/** One figure for it: what it is, about what the seasons come to, or what it is in the end. */
+export const typicalAmount = (a: Amount): Cents =>
+  Match.value(a).pipe(
+    Match.discriminatorsExhaustive("kind")({
+      fixed: (x) => x.amount,
+      seasonal: ({ seasons }) => (seasons.length === 0 ? Money.zero : Money.rounded(Money.sum(seasons.map((s) => s.amount)) / seasons.length)),
+      steps: (x) => x.steps.toSorted((p, q) => p.from - q.from).at(-1)?.amount ?? Money.zero
     })
   )
 

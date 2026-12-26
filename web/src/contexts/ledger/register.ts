@@ -111,3 +111,10 @@ export const settledCount = (ledger: Ledger) => {
   }
   return (item: ScheduledItemId, nominal: Day): number => counts.get(`${item}|${nominal}`) ?? 0
 }
+
+/** The entries that stand for a scheduled item's payments, with the date each is for, in the order they were recorded. */
+export const settledBy = (ledger: Ledger, item: ScheduledItemId): ReadonlyArray<{ readonly entry: EntryId; readonly nominal: Day }> =>
+  ledger.entries.flatMap((e) => {
+    const nominal = e.kind === "recorded" ? accountPostings(e).find((p) => p.settles?.item === item && p.settles.nominal !== undefined)?.settles?.nominal : undefined
+    return nominal === undefined ? [] : [{ entry: e.id, nominal }]
+  })
