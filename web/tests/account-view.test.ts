@@ -93,7 +93,7 @@ describe("what the window shows of an account", () => {
     expect(flow.stats.find((x) => x.label === "Lowest")!.value).toBeLessThanOrEqual(end)
     expect(flow.notCounted).toEqual([
       "transfers made as needed", "your budget's plan for day-to-day spending", "RRSP contributions taken from your pay",
-      "utility bills beyond their usual amounts", "your retirement plan"
+      "your retirement plan"
     ])
   })
   it("FC-06: what an account has today is one figure everywhere, with what's due today in it", () => {
@@ -135,10 +135,11 @@ describe("what the window shows of an account", () => {
   })
   it("a payment moved in from further ahead is listed, for what it comes to on its own date", () => {
     const from = Days.fromIso("2027-03-20")!, to = Days.fromIso("2027-01-25")!
-    const h = withItem((i) => ({
+    // Its amounts are its own, not its bills'.
+    const h = { ...withItem((i) => ({
       ...i, moved: [{ from, to }],
       amount: { kind: "steps", steps: [{ from: today, amount: Money.cents(100) }, { from, amount: Money.cents(300) }] }
-    }), "Enmax")
+    }), "Enmax"), billing: [] }
     expect(view(h).comingUp.filter((c) => c.item.name === "Enmax").map((c) => [iso(c.item.day), c.amount]))
       // It also rises 2.1% each January.
       .toEqual([["2026-12-20", -100], ["2027-01-20", -102], ["2027-01-25", -306]])

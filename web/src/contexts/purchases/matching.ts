@@ -1,6 +1,5 @@
-import { type AccountId, Days, Money, type RowId } from "../../shared-kernel/index.ts"
+import { type AccountId, Days, Money, nameKey, type RowId } from "../../shared-kernel/index.ts"
 import type { AccountKind, RegisterRow } from "../ledger/index.ts"
-import { nameKey } from "./catalogue.ts"
 import { addsUp, type Receipt, totalOf } from "./receipt-file.ts"
 import type { StoredReceipt } from "./index.ts"
 

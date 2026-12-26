@@ -12,7 +12,7 @@ const src = join(import.meta.dirname, "../src")
 const plain = (path: string): string => path.replaceAll("\\", "/")
 const files = globSync("**/*.{ts,tsx}", { cwd: src }).map(plain).filter((f) => !f.endsWith(".d.ts"))
 const importsOf = (file: string) =>
-  [...readFileSync(join(src, file), "utf8").matchAll(/(?:from|import\()\s*"([^"]+)"/g)].map(([, to = ""]) =>
+  [...readFileSync(join(src, file), "utf8").matchAll(/(?:from |import\(\s*)"([^"]+)"/g)].map(([, to = ""]) =>
     to.startsWith(".") ? plain(relative(src, join(src, dirname(file), to))) : `npm:${to}`)
 
 const within = (folder: string) => files.filter((f) => f.startsWith(`${folder}/`)).flatMap((f) => importsOf(f).map((to) => ({ file: f, to })))
@@ -22,7 +22,7 @@ const domain = (path: string) => path.split("/")[1]!
 /** Each domain, and the ones it may use. */
 const uses: Readonly<Record<string, ReadonlyArray<string>>> = {
   calendar: [], ledger: [], purchases: ["ledger"], payroll: [], retirement: [], investments: [], assistance: [], budgeting: [],
-  importing: ["ledger"], billing: [], scheduling: ["calendar"], mortgage: ["calendar", "ledger", "scheduling"],
+  importing: ["ledger"], billing: ["calendar", "scheduling"], scheduling: ["calendar"], mortgage: ["calendar", "ledger", "scheduling"],
   forecast: ["calendar", "ledger", "mortgage", "scheduling"],
   household: ["assistance", "billing", "budgeting", "calendar", "importing", "investments", "ledger", "mortgage", "payroll", "purchases", "retirement", "scheduling"]
 }

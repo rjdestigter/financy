@@ -1,5 +1,5 @@
-import { type CatalogueItemId, type CategoryId, type Cents, Money } from "../../shared-kernel/index.ts"
-import { alsoWritten, type Catalogue, type CatalogueItem, itemCalled, nameKey, notWritten, withItem } from "./catalogue.ts"
+import { type CatalogueItemId, type CategoryId, type Cents, Money, nameKey } from "../../shared-kernel/index.ts"
+import { alsoWritten, type Catalogue, type CatalogueItem, itemCalled, notWritten, withItem } from "./catalogue.ts"
 import { inCents, type Receipt, totalOf } from "./receipt-file.ts"
 
 /* What a receipt's lines are: each with its item, and where it goes. */

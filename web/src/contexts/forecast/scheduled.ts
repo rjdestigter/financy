@@ -5,7 +5,7 @@ import { extraPaid, extraRow, type Mortgage, type MortgageSplit, paymentOn, type
 import {
   type ItemOccurrence, itemOccurrences, occurrenceKey, occurrences, type ScheduledItem, scheduledAmount, type Settlements
 } from "../scheduling/index.ts"
-import type { ForecastItem, Source } from "./item.ts"
+import type { Charge, ForecastItem, Source } from "./item.ts"
 import { net, take } from "./money-out.ts"
 
 /** How long after its day a payment that hasn't been seen is still expected: a statement can lag. */
@@ -96,6 +96,7 @@ interface Expected {
   readonly isEstimate?: boolean
   readonly isTransfer?: boolean
   readonly split?: MortgageSplit | undefined
+  readonly charges?: ReadonlyArray<Charge> | undefined
 }
 
 /**
@@ -179,6 +180,8 @@ export interface WorkedOut {
   readonly amount: Cents
   /** Said in place of the item's own detail. */
   readonly detail?: string
+  /** What makes it up. */
+  readonly charges?: ReadonlyArray<Charge>
 }
 /** A place for pay worked out from a job, and for bills that came. Undefined leaves the item's own amount. */
 export type SizeOf = (item: ScheduledItem, nominal: Day) => WorkedOut | undefined
@@ -206,6 +209,7 @@ const ofItems = (
         name: item.name,
         detail: own?.detail ?? item.detail,
         category: item.category,
+        charges: own?.charges,
         // What something else worked out is no guess at everyday spending.
         isEstimate: item.isEstimate && own === undefined,
         ...flowOf(item, size)

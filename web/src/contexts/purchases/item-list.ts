@@ -1,6 +1,5 @@
-import { type CategoryId } from "../../shared-kernel/index.ts"
+import { type CategoryId, nameKey } from "../../shared-kernel/index.ts"
 import { type Category, lineage } from "../ledger/index.ts"
-import { nameKey } from "./catalogue.ts"
 import type { ItemHistory, ItemSpending } from "./history.ts"
 
 /* Which things in the catalogue are listed, and in what order. */

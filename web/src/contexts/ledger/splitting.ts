@@ -1,10 +1,10 @@
-import { type CatalogueItemId, type CategoryId, type LineId, Money, type ReceiptId, type RowId } from "../../shared-kernel/index.ts"
-import { isFiled, madeUpOf } from "./as-the-bank-has.ts"
-import { accountPostings, type AccountPosting, type Line, postingFor, type RecordedEntry, type RowPart } from "./entry.ts"
+import { type CatalogueItemId, type CategoryId, type Cents, type LineId, Money, type ReceiptId, type RowId } from "../../shared-kernel/index.ts"
+import { isFiled, madeUpOf, refiled, withAmount } from "./as-the-bank-has.ts"
+import { accountPostings, type AccountPosting, type Line, postingFor, type RecordedEntry, type RowPart, type Settles } from "./entry.ts"
 import { registerRows } from "./register.ts"
 import { filingOf, type TypedLine } from "./typed-in.ts"
 
-/* A payment in the lines of its receipt, and out of them again. */
+/* A payment in the lines of its receipt or its bill, and out of them again. */
 
 export interface ReceiptSplit {
   readonly row: RowId
@@ -49,6 +49,38 @@ export const unsplit = (entry: RecordedEntry, posting: AccountPosting, note: str
     ...entry, memo: entry.memo === note ? "" : entry.memo,
     postings: [mine, postingFor({ amount: r.amount, ...(r.category === undefined ? {} : { category: r.category }) })]
   })
+}
+
+export interface BillSplit {
+  readonly row: RowId
+  /** The scheduled payment it turned out to be, when it wasn't known as one. */
+  readonly settles?: Settles | undefined
+  /** Where all of it goes, if nothing says that yet. */
+  readonly category?: CategoryId | undefined
+  /** What was paid after all, for one that was recorded from an estimate. */
+  readonly amount?: Cents | undefined
+  /** What the bill charged. They make up the whole of it. Missing: it was paid with another amount, so it stays whole. */
+  readonly lines?: ReadonlyArray<TypedLine> | undefined
+}
+
+/** What a payment is once its bill is here. The bill's lines aren't a receipt's, so none of those is on it any more. */
+export const billedAs = (entry: RecordedEntry, posting: AccountPosting, { amount, category, lines, settles }: Omit<BillSplit, "row">): RecordedEntry => {
+  const one = (e: RecordedEntry) => registerRows(e).find((r) => r.row === posting.row)!
+  const paid = amount === undefined ? entry : withAmount(entry, one(entry), Money.negate(amount)).entry
+  const own = one(paid).category, whole = own ?? category
+  const filed = own === undefined && whole !== undefined && !isFiled(one(paid)) ? refiled(paid, posting.row, { category: whole, isMove: false }) : paid
+  const { needsReview, receipt, ...mine } = { ...accountPostings(filed)[0]!, ...(settles ? { settles } : {}) }, { filedUnder: _, ...unfiled } = mine
+  const parts = lines?.map(({ amount, category: own, line }): RowPart => {
+    const signed = Money.negate(amount)
+    return own !== undefined ? { amount: signed, category: own, line } : { amount: signed, ...(whole === undefined ? {} : { category: whole }), line: { ...line, followsPayment: true } }
+  })
+  const now: RecordedEntry = {
+    ...filed, postings: parts
+      ? [{ ...unfiled, ...(whole === undefined ? {} : { filedUnder: whole }) }, ...parts.map(postingFor)]
+      : [{ ...mine, ...(receipt === undefined ? {} : { receipt }) }, ...filed.postings.filter((p) => p.to !== "account")]
+  }
+  // It waits no longer once everything it was for is said.
+  return needsReview && !isFiled(one(now)) ? { ...now, postings: now.postings.map((p) => (p.to === "account" ? { ...p, needsReview } : p)) } : now
 }
 
 /** What a line is, and where it goes when it doesn't say. */

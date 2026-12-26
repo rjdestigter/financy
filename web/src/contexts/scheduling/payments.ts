@@ -42,6 +42,10 @@ export const itemOccurrences = (
     .filter((o) => o.actual >= from && o.actual <= through)
 }
 
+/** The days one payment is due: off weekends and holidays, and where it was moved to. */
+export const dueOn = ({ moved = [], schedule }: Pick<ScheduledItem, "moved" | "schedule">, nominal: Day, calendar: BusinessCalendar): ReadonlyArray<Day> =>
+  [adjusted(calendar, nominal, schedule.shift, schedule.calendar), ...moved.filter((m) => m.from === nominal).map((m) => m.to)]
+
 /** What an item's payment due on a nominal date comes to, grown as its rise says. */
 export const scheduledAmount = (item: Pick<ScheduledItem, "amount" | "rises">, nominal: Day, inflation: number): Cents => {
   const usual = amountOn(item.amount, nominal)

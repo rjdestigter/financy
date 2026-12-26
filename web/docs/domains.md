@@ -10,24 +10,25 @@ undone as one, and each part of it belongs to one domain.
 | **Calendar** | Which days are business days | province, holiday, day off, bank and payroll calendar |
 | **Mortgage** | What's owed on the home, and when it's paid off | term, principal, interest, extra payment, payoff schedule |
 | **Forecast** | What each account will have, day by day | forecast item, late, went through, short day, low point, set aside |
-| **Billing** | How a utility's next bill is worked out | biller, meter, template, received bill |
+| **Billing** | What a bill says, which payment it's for, and what the next one is likely to be | biller, meter, reading, template, template line, bill, bill file, charge, estimate, term, renewal |
 | **Budgeting** | What a category is meant to take | plan, placement, pot, budget book |
 | **Importing** | How a bank's file becomes entries | statement, file row, bank link, import key, layout, doubt, placement, fingerprint, payee rule, learned rule, suggested name, bank's words, import record |
 | **Purchases** | What was on a receipt, and which payment it is of | catalogue item, receipt |
 | **Payroll**, **Retirement**, **Investments** | Their own figures | |
 | **Assistance** | What an AI assistant may do, and has done | may read, may change, activity |
 
-Ledger, Scheduling, Calendar, Mortgage, Forecast and Importing have rules so far. The others have their place in the file, and get their rules in
+Ledger, Scheduling, Calendar, Mortgage, Forecast, Importing, Purchases and Billing have rules so far. The others have their place in the file, and get their rules in
 their own phase.
 
 ```mermaid
 flowchart TD
-  Household --> Ledger & Scheduling & Mortgage & Importing & Purchases & Others["Billing, Budgeting, Payroll, Retirement, Investments, Assistance"]
+  Household --> Ledger & Scheduling & Mortgage & Importing & Purchases & Billing & Others["Budgeting, Payroll, Retirement, Investments, Assistance"]
   Importing --> Ledger
   Purchases --> Ledger
   Mortgage --> Scheduling & Ledger & Calendar
   Forecast --> Mortgage & Scheduling & Ledger & Calendar
   Scheduling --> Calendar
+  Billing --> Scheduling & Calendar
   V5["Version 5 file"] -- "translated (anti-corruption layer)" --> Household
 ```
 
@@ -50,6 +51,9 @@ Every domain may use the shared kernel. A domain uses another only through its `
 - **File row / entry.** A file row is a line of a bank's file. It becomes an entry only when it's new: its fingerprint (account, day, amount, words, and which
   one of its like it is) says whether it's here already.
 - **Doubt.** What a file leaves open, such as which way its amounts go. A doubt is asked or refused, never guessed.
+- **Template / estimate / bill.** A template says how a biller's bills are made up. An estimate is what a payment is likely to be by it. A bill is one that
+  came: its payment is what it charged, and the template is worked out from it again.
+- **Term.** What's paid once for longer than a month, such as a year's insurance. Its bill is paid when the term starts, not after the day on it.
 - **Move / transfer.** A move is money that changed accounts. A transfer is a scheduled item that will make one.
 
 ## How a change is made

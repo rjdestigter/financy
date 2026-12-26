@@ -1,6 +1,6 @@
 import { Match, Result, Schema } from "effect"
-import type { CatalogueItemId, CategoryId } from "../../shared-kernel/index.ts"
-import { alsoWritten, type Catalogue, type CatalogueItem, itemCalled, mergedInto, nameKey, notWritten, withItem, withoutItem } from "./catalogue.ts"
+import { type CatalogueItemId, type CategoryId, nameKey } from "../../shared-kernel/index.ts"
+import { alsoWritten, type Catalogue, type CatalogueItem, itemCalled, mergedInto, notWritten, withItem, withoutItem } from "./catalogue.ts"
 
 /* What a person can do with the catalogue. A name, or a way something is written, is one thing's only. */
 

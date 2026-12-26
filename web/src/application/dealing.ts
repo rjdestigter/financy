@@ -1,6 +1,6 @@
 import { Result, Schema } from "effect"
 import {
-  balanceCounts, canMark, entryFor, type ForecastItem, heldFrom, isSamePayment, settledBy, usualDay, type Verb, verbOf, type WentThrough, whyNotOn
+  balanceCounts, canMark, entryFor, type ForecastItem, heldFrom, isSamePayment, madeOf, settledBy, usualDay, type Verb, verbOf, type WentThrough, whyNotOn
 } from "../contexts/forecast/index.ts"
 import { change, type Household, type HouseholdCommand, schedulingFacts } from "../contexts/household/index.ts"
 import { accountPostings, findAccount, type RecordedEntry } from "../contexts/ledger/index.ts"
@@ -84,7 +84,7 @@ export const choicesFor = (h: Household, item: ForecastItem, today: Day): Choice
 const entryIn = (h: Household, item: ForecastItem, items: ReadonlyArray<ForecastItem>, went: Omit<WentThrough, "held">, { id, now }: Fresh) =>
   entryFor(item, { ...went, held: heldFrom(h.ledger, item, items, went.amount) }, {
     entry: id() as EntryId, left: id() as RowId, arrived: id() as RowId,
-    interest: id() as LineId, principal: id() as LineId, tax: id() as LineId, recordedAt: now
+    lines: madeOf(item, h.ledger.categories).map(() => id() as LineId), recordedAt: now
   }, { categories: h.ledger.categories, mortgagePayment: h.mortgage?.paymentRuleID })
 
 const recording = (entry: RecordedEntry, fresh: Fresh): HouseholdCommand => ({
