@@ -264,8 +264,9 @@ describe("names and things", () => {
     expect(["food › groceries", "Food>Groceries", " groceries ", "Garden", "", "Food > Garden"].map(named)).toEqual([groceries, groceries, groceries, undefined, undefined, undefined])
     const twice = categoryCalled([...h.ledger.categories, { kind: "inside", id: id() as CategoryId, name: "Groceries", parent: supplies }])
     expect([twice("Groceries"), twice("Food > Groceries")]).toEqual([undefined, groceries])
-    const top = { kind: "top", isIncome: false, isIrregular: false, colorKey: "blue" } as const, onTop = categoryCalled([...h.ledger.categories, { ...top, id: id() as CategoryId, name: "Groceries" }])
-    expect([onTop("Groceries"), onTop("Food > Groceries")]).toEqual([undefined, groceries])
+    const top = { kind: "top", isIncome: false, isIrregular: false, colorKey: "blue" } as const, its = id() as CategoryId, onTop = categoryCalled([...h.ledger.categories, { ...top, id: its, name: "Groceries" }])
+    // The name of one that's in no other is its path too, the only one it has.
+    expect([onTop("Groceries"), onTop("Food > Groceries")]).toEqual([its, groceries])
     const samePath = categoryCalled([...h.ledger.categories, { kind: "inside", id: id() as CategoryId, name: "Groceries", parent: food }])
     expect(samePath("Food > Groceries")).toBeUndefined()
   })
