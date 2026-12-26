@@ -2,7 +2,7 @@ import { Result } from "effect"
 import { type Household, schedulingFacts } from "../contexts/household/index.ts"
 import { downloadPage, type Freshness, freshnessOf, type ImportRecord, readDownloadPage } from "../contexts/importing/index.ts"
 import { type Account, balanceOn, findAccount, isImported, register, settledCount } from "../contexts/ledger/index.ts"
-import { itemOccurrences, recognisedThrough, type ScheduledItem, settlements } from "../contexts/scheduling/index.ts"
+import { itemOccurrences, periodDays, recognisedThrough, type ScheduledItem, settlements } from "../contexts/scheduling/index.ts"
 import { type AccountId, type Day, Days, type Moment } from "../shared-kernel/index.ts"
 import type { Dealt } from "./dealing.ts"
 
@@ -19,14 +19,14 @@ export interface AccountFreshness extends Freshness {
   readonly explains: string
 }
 
-/** A year and a week, which reaches a yearly payment that a weekend moved. */
-const lookAhead = 373
+/** A week past the next one, which reaches a payment that a weekend moved. */
+const nextWithin = (item: ScheduledItem): number => Math.max(periodDays(item.schedule), 366) + 7
 
 /** Whether the forecast still shows a payment of it: one to come, or one that's late and not dealt with. */
 const hasPaymentToCome = (h: Household, item: ScheduledItem, today: Day): boolean => {
-  const { recurrence: r, start } = item.schedule, set = [today, start, ...(item.moved ?? []).map((m) => m.to), ...(r.kind === "once" ? [r.on] : r.kind === "dates" ? r.on : [])]
+  const { recurrence: r, start } = item.schedule, set = [today, start, ...(item.moved ?? []).map((m) => m.to), ...(item.skipped ?? []), ...(r.kind === "once" ? [r.on] : r.kind === "dates" ? r.on : [])]
   const { isMatched, isSkipped } = settlements(settledCount(h.ledger), [item])
-  return itemOccurrences(item, Days.addDays(today, -recognisedThrough), Days.addDays(set.reduce(Days.latest), lookAhead), schedulingFacts(h).calendar)
+  return itemOccurrences(item, Days.addDays(today, -recognisedThrough), Days.addDays(set.reduce(Days.latest), nextWithin(item)), schedulingFacts(h).calendar)
     .some((o) => !isMatched(item.id, o) && !isSkipped(item.id, o) && !(item.isEstimate && o.actual < today))
 }
 
