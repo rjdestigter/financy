@@ -22,7 +22,7 @@ test("UA-59: the month's budget, its sections in order and no total across them"
   await page.getByRole("button", { name: "Next month" }).click()
   await expect(page.getByText("January 2027")).toBeVisible()
   await expect(page.getByText("Planned from your schedule and your budget. Nothing's spent yet.")).toBeVisible()
-  await page.getByRole("button", { name: "This month" }).click()
+  await page.getByRole("button", { name: "This month", exact: true }).click()
   await page.getByText("Until payday", { exact: true }).click()
   await expect(page.getByText("Yours to spend until payday, Fri Dec 11")).toBeVisible()
 })
@@ -40,7 +40,7 @@ test("a plan changes with what it does beside it, and Undo takes it back", async
   await page.getByRole("button", { name: "Next month" }).click()
   await expect(row(page, "Takeout").locator(".plan-box")).toHaveText("$300")
   await banner(page).getByRole("button", { name: "Undo" }).click()
-  await page.getByRole("button", { name: "This month" }).click()
+  await page.getByRole("button", { name: "This month", exact: true }).click()
   await expect(row(page, "Takeout").locator(".plan-box")).toHaveText("$300")
 })
 
@@ -70,7 +70,7 @@ test("closing last month moves its leftover, once", async ({ page }) => {
 test("UA-64, UA-66: cleared, built again and added to, all here", async ({ page }) => {
   await open(page)
   await page.getByRole("button", { name: "Clear my budget…" }).click()
-  await page.getByRole("dialog").getByRole("button", { name: /^Clear/ }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Clear my budget" }).click()
   await expect(page.getByText("Nothing's planned for day to day yet")).toBeVisible()
   await banner(page).getByRole("button", { name: "Undo" }).click()
   await expect(row(page, "Groceries").locator(".plan-box")).toHaveText("$1,150")
