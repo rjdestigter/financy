@@ -83,7 +83,10 @@ test("⌘F finds a transaction in any account, and opens it", async ({ page }) =
   const from = page.locator(".account", { hasText: "Rewards Visa" })
   await from.focus()
   // On a Greek keyboard.
-  await page.evaluate(() => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "φ", code: "KeyF", ctrlKey: true, bubbles: true, cancelable: true })))
+  await page.evaluate(() => {
+    const onMac = navigator.platform.startsWith("Mac")
+    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "φ", code: "KeyF", metaKey: onMac, ctrlKey: !onMac, bubbles: true, cancelable: true }))
+  })
   const find = page.getByRole("dialog", { name: "Find a transaction" }), field = find.getByRole("combobox")
   await expect(field).toBeFocused()
   await expect(find.getByRole("status")).toContainText("Type a payee, a note, or an amount like 42.17")
