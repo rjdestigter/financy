@@ -160,6 +160,10 @@ describe("changing one", () => {
     expect(receipts(after(bought, changeTransaction(bought, opened(bought), { ...opened(bought).typed, account: b.id }, today, fresh())))).toEqual([[b.id, uid(13)]])
     const moved = home([a, b], [], [{ ...base, isMove: true, postings: [side(a, -30, 3), side(b, 30, 4)] }]), was = opened(moved)
     expect(receipts(after(moved, changeTransaction(moved, was, { ...was.typed, account: b.id, to: a.id }, today, fresh())))).toEqual([[b.id, uid(14)], [a.id, uid(13)]])
+    // Seen only where it arrived, until where it's from is told: the receipt is still that side's alone.
+    const arrived = home([a, b], [], [{ kind: "recorded", id: uid(9) as EntryId, day: d("2026-12-08"), payee: "Transfer", memo: "", isMove: true, postings: [side(b, 30, 5), { to: "transit", amount: $(-30) }] }])
+    const told = after(arrived, changeTransaction(arrived, opened(arrived), { ...opened(arrived).typed, to: a.id }, today, fresh()))
+    expect(receipts(told).filter(([, r]) => r !== undefined)).toEqual([[b.id, uid(15)]])
   })
   it("nothing is typed in for a mortgage, but what's there can be changed", () => {
     const a = chequing(), owed = account("Mortgage", -900, "2026-12-06", { kind: "mortgage" })
