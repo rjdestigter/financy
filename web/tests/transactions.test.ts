@@ -216,6 +216,16 @@ describe("split into lines", () => {
     expect(partsOf(split)).toEqual([[-55, loans, "TV"], [-25, food, undefined]])
     expect(accountPostings(last(split))[0]).toMatchObject({ bank: { fingerprint: "x" }, amount: $(-80) })
   })
+  it("a statement's row of nothing, split into what was bought and a discount, keeps which is which", () => {
+    const a = chequing(), line = (n: number, name: string) => ({ id: uid(n) as LineId, name })
+    const h = home([a], [], [{ kind: "recorded", id: uid(1) as EntryId, day: d("2026-12-08"), payee: "Store", memo: "", isMove: false, postings: [
+      { to: "account", account: a.id, amount: $(0), row: uid(2) as RowId, bank: { fingerprint: "x" } },
+      { to: "category", category: food, amount: $(20), line: line(3, "Milk") }, { to: "category", category: food, amount: $(-20), line: line(4, "Coupon") }
+    ] }]), was = opened(h), had = partsOf(h), lines = was.typed.lines!
+    expect(lines.map((l) => l.amount)).toEqual([$(20), $(-20)])
+    const more = lines.map((l, i) => (i === 0 ? { ...l, line: { ...l.line, quantity: 2 } } : l))
+    expect(partsOf(after(h, changeTransaction(h, was, { ...was.typed, lines: more }, today, fresh())))).toEqual(had)
+  })
   it("parts that aren't lines stay with a note, and saving them another way says they become one", () => {
     const a = chequing(), base = { kind: "recorded" as const, id: uid(1) as EntryId, day: d("2026-12-08"), payee: "Roof", memo: "", isMove: false }
     const h = home([a], [], [{ ...base, postings: [
