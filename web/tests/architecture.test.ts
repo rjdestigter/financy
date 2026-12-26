@@ -21,7 +21,7 @@ const domain = (path: string) => path.split("/")[1]!
 
 /** Each domain, and the ones it may use. */
 const uses: Readonly<Record<string, ReadonlyArray<string>>> = {
-  calendar: [], ledger: [], purchases: ["ledger"], payroll: ["calendar", "scheduling"], retirement: [], investments: [], assistance: [], budgeting: ["ledger"],
+  calendar: [], ledger: [], purchases: ["ledger"], payroll: ["calendar", "scheduling"], retirement: ["calendar", "ledger"], investments: [], assistance: [], budgeting: ["ledger"],
   importing: ["ledger"], billing: ["calendar", "scheduling"], scheduling: ["calendar"], mortgage: ["calendar", "ledger", "scheduling"],
   forecast: ["budgeting", "calendar", "ledger", "mortgage", "scheduling"],
   regularity: ["calendar", "ledger", "scheduling"],
