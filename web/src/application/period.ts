@@ -77,6 +77,8 @@ export interface DayOver {
   readonly moneyOut: Cents
   /** How many things, not counting what's skipped. */
   readonly count: number
+  /** All of them move money between accounts here. Growth and a corrected balance don't. */
+  readonly isAllTransfers: boolean
   readonly hasPay: boolean
   /** At its end, in the accounts counted as cash on hand. */
   readonly cash: Cents | undefined
@@ -315,7 +317,7 @@ export const period = (h: Household, start: Day, end: Day, today: Day): Period =
     days: Array.from({ length: last }, (_, i) => {
       const day = Days.addDays(start, i), real = (byDay.get(day) ?? []).filter((m) => m.kind !== "skipped"), arriving = movements.filter((m) => m.arrivesOn === day)
       return {
-        day, ...inAndOut(real), count: real.length + arriving.length, hasPay: real.some((m) => m.isPay),
+        day, ...inAndOut(real), count: real.length + arriving.length, isAllTransfers: real.every((m) => m.isTransfer), hasPay: real.some((m) => m.isPay),
         cash: totalOf(cash.map((a) => at(a, i + 1))), isLow: accounts.some((a) => isLow(a, at(a, i + 1)))
       }
     }),
