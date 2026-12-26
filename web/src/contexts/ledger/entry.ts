@@ -15,7 +15,9 @@ export const Line = Schema.Struct({
   billLine: opt(PartId),
   item: opt(CatalogueItemId),
   /** It has no category of its own: it goes wherever the whole payment is filed. */
-  followsPayment: opt(Schema.Boolean)
+  followsPayment: opt(Schema.Boolean),
+  /** The app worked out its amount, and does so again when it knows better. Gone once a person says what the payment was made of. */
+  workedOut: opt(Schema.Boolean)
 })
 export type Line = typeof Line.Type
 

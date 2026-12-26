@@ -22,23 +22,49 @@ export const separatorOf = (text: string): Separator => {
   return best.lines === 0 ? "," : best.mark
 }
 
-/** The file as rows of cells, without the space around each. A quoted cell can hold the separator, a line end, and quotes written twice. */
-export const table = (text: string, separator: Separator): ReadonlyArray<Row> => {
+export interface Sheet {
+  readonly rows: ReadonlyArray<Row>
+  /** Where a quoted cell runs on past its end, taking the rows after it into itself. */
+  readonly runsOn: number | undefined
+}
+
+/**
+ * The file as rows of cells, without the space around each. A quoted cell can hold the separator, a line end, and quotes written
+ * twice. A quote anywhere else is a mark like any other, as in 12" PIPE.
+ */
+export const sheetIn = (text: string, separator: Separator): Sheet => {
   const rows: Array<Array<string>> = []
-  let row: Array<string> = [], field = "", isQuoted = false
+  let row: Array<string> = [], field = "", isQuoted = false, opened = 0, hasMark = false, hasLineEnd = false, runsOn: number | undefined
   const endField = () => {
     row.push(field.trim())
     field = ""
   }
+  /** Whether nothing but space stands between a quote and the end of its cell. */
+  const isAtEnd = (from: number): boolean => {
+    let i = from
+    while (text[i] === " " || text[i] === "\r") i++
+    return i >= text.length || text[i] === separator || text[i] === "\n"
+  }
   for (let i = 0; i < text.length; i++) {
     const c = text[i]!
     if (isQuoted) {
-      if (c !== '"') field += c
-      else if (text[i + 1] === '"') {
+      if (c !== '"') {
+        field += c
+        hasLineEnd ||= c === "\n"
+      } else if (text[i + 1] === '"') {
         field += '"'
         i++
-      } else isQuoted = false
-    } else if (c === '"') isQuoted = true
+      } else if (isAtEnd(i + 1)) {
+        isQuoted = false
+        // A cell over more than one line, with a quote inside it: that quote opened the next cell, and this one never closed.
+        if (hasMark && hasLineEnd) runsOn ??= opened
+      } else {
+        field += c
+        hasMark = true
+      }
+    } else if (c === '"' && field.trim() === "") {
+      ;[isQuoted, hasMark, hasLineEnd, opened] = [true, false, false, rows.length + 1]
+    }
     else if (c === separator) endField()
     else if (c === "\n") {
       endField()
@@ -50,8 +76,9 @@ export const table = (text: string, separator: Separator): ReadonlyArray<Row> =>
     endField()
     rows.push(row)
   }
-  return rows.filter((r) => r.length > 1 || cell(r, 0) !== "")
+  return { rows: rows.filter((r) => r.length > 1 || cell(r, 0) !== ""), runsOn: isQuoted ? runsOn ?? opened : runsOn }
 }
+export const table = (text: string, separator: Separator): ReadonlyArray<Row> => sheetIn(text, separator).rows
 
 const plain = (text: string): string => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
 /** A column's name as it's compared: "Date Posted", " date-posted" and "DATE POSTED" are one. */
@@ -94,6 +121,11 @@ export const dayIn = (written: string, order: DateOrder = "monthFirst"): Day | u
     : isYearFirst ? [number(a, 4), number(b, 2), number(c, 2)]
     : order === "monthFirst" ? [year(c), number(a, 2), number(b, 2)] : [year(c), number(b, 2), number(a, 2)]
   return real(y, m, d)
+}
+/** Written as a day with its month's name, whether or not there is such a day: "31 Nov 2026". */
+export const namesAMonth = (written: string): boolean => {
+  const parts = written.trim().split(/[ /\-.,]+/).filter((t) => t !== "")
+  return parts.length >= 3 && parts.slice(0, 3).filter((t) => /^\d{1,4}$/.test(t)).length === 2 && parts.slice(0, 2).some((t) => monthNamed(t) !== undefined)
 }
 export const isDay = (text: string): boolean => dayIn(text, "monthFirst") !== undefined || dayIn(text, "dayFirst") !== undefined
 
