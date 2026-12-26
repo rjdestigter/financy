@@ -92,6 +92,8 @@ h2 { font-size: 15px; font-weight: 600; }
 .segments button[data-selected] { background: var(--accSoft); color: var(--acc); font-weight: 600; }
 .segments button[data-focus-visible] { outline-offset: -2px; }
 .chart { position: relative; }
+.unseen { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+.chart:has(.unseen:focus-visible) { outline: 2px solid var(--acc); outline-offset: 4px; border-radius: 4px; }
 .chart svg { display: block; touch-action: pan-y; }
 .chart text { font-size: 10px; font-weight: 500; fill: var(--mute); font-variant-numeric: tabular-nums; }
 .chart .axis { fill: var(--mute); }

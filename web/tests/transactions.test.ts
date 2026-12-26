@@ -4,10 +4,10 @@ import { markAsDone } from "../src/application/dealing.ts"
 import { householdForecast } from "../src/application/household-forecast.ts"
 import { beforeDeleting, changeTransaction, deleteTransaction, fileUnder, recordTransaction, standsFor } from "../src/application/transactions.ts"
 import { change, type Household } from "../src/contexts/household/index.ts"
-import { type Account, accountPostings, balanceOn, type RecordedEntry, registerRows, tell, type TypedIn, unsound } from "../src/contexts/ledger/index.ts"
+import { type Account, accountPostings, balanceOn, postingFor, type RecordedEntry, registerRows, type RowPart, tell, type TypedIn, unsound } from "../src/contexts/ledger/index.ts"
 import type { ScheduledItem } from "../src/contexts/scheduling/index.ts"
 import { read, writeHousehold } from "../src/infrastructure/household-file/codec.ts"
-import { type CategoryId, Days, type EntryId, type LineId, type Moment, type ReceiptId, type RowId } from "../src/shared-kernel/index.ts"
+import { type CategoryId, type Cents, Days, type EntryId, type LineId, type Moment, type ReceiptId, type RowId } from "../src/shared-kernel/index.ts"
 import { $, account, bill, d, ledger, monthly, row, transfer } from "./support/build.ts"
 import { demo } from "./support/fixtures.ts"
 
@@ -205,6 +205,22 @@ describe("deleting one", () => {
       const marked = after(h, markAsDone(h, ahead(h).items.find((i) => i.name === name)!, today, fresh()))
       expect(after(marked, deleteTransaction(marked, opened(marked), fresh()))).toEqual(h)
     }
+  })
+  it("filed under another category, a receipt's lines stay, and only those with a category of their own keep it", () => {
+    const a = chequing(), line = (name: string) => ({ id: uid(name.length) as LineId, name, quantity: 2 })
+    const milk = { amount: $(-10), line: { ...line("Milk"), followsPayment: true } }, soap = { amount: $(-15), category: loans, line: line("Soap!") }
+    const made = (cents: Cents, bank: object, parts: ReadonlyArray<RowPart>): RecordedEntry =>
+      ({ kind: "recorded", id: uid(1) as EntryId, day: d("2026-12-08"), payee: "Superstore", memo: "", isMove: false, postings: [{ to: "account", account: a.id, amount: cents, row: uid(2) as RowId, ...bank }, ...parts.map(postingFor)] })
+    for (const bank of [{ bank: { fingerprint: "x" } }, {}]) {
+      const h = home([a], [], [made($(-30), bank, [milk, soap, { amount: $(-5) }])]), id = rowOf(h)
+      const filed = [{ ...milk, category: food }, soap, { amount: $(-5), category: food }]
+      expect(registerRows(last(after(h, fileUnder(h, id, food))))[0]!.parts).toEqual(filed)
+      const was = opened(h), changed = after(h, changeTransaction(h, was, { ...was.typed, category: food }, today, fresh()))
+      expect(registerRows(last(changed))[0]!.parts).toEqual(filed)
+    }
+    // Lines that are all of it: the payment's own category stays known.
+    const whole = home([a], [], [made($(-25), {}, [milk, soap])])
+    expect(opened(after(whole, fileUnder(whole, rowOf(whole), food))).typed.category).toBe(food)
   })
   it("a transfer whose imported side stays keeps what that was for", () => {
     const a = chequing(), b = savings(), parts = [{ amount: $(-20), category: loans }, { amount: $(-10), category: food }]

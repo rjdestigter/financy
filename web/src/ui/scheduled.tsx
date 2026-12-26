@@ -180,7 +180,7 @@ const Editor = ({ focusName, household, item, onDelete, onSend, today }: {
           <Popover placement="bottom end" className="popover"><Menu><MenuItem onAction={onDelete}>Delete…</MenuItem></Menu></Popover>
         </MenuTrigger>
       </div>
-      {!item.isActive ? <p className="detail warn">Paused. It isn't part of the forecast.</p> : next && (
+      {!item.isActive ? <p className="detail warn">Paused. It isn't part of the projection.</p> : next && (
         <p className="detail">
           Next: <span className="now">{Days.shortDate(next.day)}, {Money.formatMoney(next.amount, { sign: true })}</span> {next.amount > 0 ? "into" : "from"} {name(next.account)}
         </p>

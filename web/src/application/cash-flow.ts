@@ -180,10 +180,12 @@ const describing = (h: Household) => {
       const name = other && findAccount(h.ledger, other.account)?.name
       return name === undefined ? "Transfer" : `Transfer ${r.amount > 0 ? "from" : "to"} ${name}`
     }
-    return r.parts.length > 1 ? split(r.parts) : r.category === undefined ? undefined : path(r.category)
+    const category = r.category ?? r.parts[0]?.category
+    return r.parts.length > 1 ? split(r.parts) : category === undefined ? undefined : path(category)
   }
   const past = (r: RegisterRow, fit: Fit, other: RegisterRow | undefined, balance: Cents | undefined, isLow: boolean, accountName?: string): PastRow => {
     const what = about(r, other), typed = !isImported(r.posting)
+    const needsCategory = !r.isMove && r.parts.some((p) => p.category === undefined)
     const hasParts = r.parts.length > 1 || r.parts.some((p) => p.line)
     return {
       kind: "past", key: r.row, row: r.row, day: r.day, name: r.payee || "No name",
@@ -192,7 +194,7 @@ const describing = (h: Household) => {
         what ?? "Needs a category", typed ? "Added in Financy" : undefined,
         r.posting.settles ? "Matched to a scheduled item" : undefined, r.posting.bank?.foreignAmount, typed ? r.memo : undefined
       ),
-      isWarning: what === undefined, needsCategory: what === undefined, isImported: !typed,
+      isWarning: needsCategory, needsCategory, isImported: !typed,
       amount: fit.amount, balance, isLow, isMove: fit.isMove, colour: colour(r.category ?? fit.parts[0]?.category, r.isMove),
       parts: hasParts ? fit.parts.map((p) => ({
         name: p.line?.name ?? (r.parts.some((x) => x.line) ? "Rest of it" : what ?? ""), amount: p.amount,

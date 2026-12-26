@@ -60,11 +60,22 @@ const Chart = ({ alert, days, line, onOpenDay, today, width }: {
     const along = (e.clientX - e.currentTarget.getBoundingClientRect().left) / inner
     setOver(Days.addDays(from, Math.round(Math.max(0, Math.min(1, along)) * (to - from))))
   }
+  const reading = (day: Day): string => {
+    const balance = points.findLast((p) => p.day <= day)?.balance
+    const items = day < today ? [] : line.itemsOn(day).map((i) => `${i.name} ${Money.formatMoney(i.amount, { sign: true })}`)
+    return [`${Days.mediumDate(day)}: ${balance === undefined ? "" : Money.formatMoney(balance)}`, ...items].join(", ")
+  }
   const line_ = steps(ahead, x, y)
   // Near the right edge the label sits to the left of the point, clear of the month names.
   const nearEnd = low !== undefined && low.day - today > days * 0.85
   return (
     <div className="chart">
+      {/* Reads the chart a day at a time with the arrow keys, and to a screen reader. */}
+      <input
+        type="range" className="unseen" aria-label="Balance on a day" min={from} max={to} step={1} value={over ?? today}
+        aria-valuetext={reading(over ?? today)}
+        onFocus={() => setOver((d) => d ?? today)} onBlur={() => setOver(undefined)} onChange={(e) => setOver(Days.addDays(from, Number(e.target.value) - from))}
+      />
       <svg
         width={width} height={height} role="img"
         aria-label={low ? `Balance chart. Lowest ${whole(low.balance)} on ${Days.mediumDate(low.day)}` : "Balance chart"}
