@@ -111,8 +111,10 @@ const isOnCard = (r: Receipt, row: RegisterRow, payers: ReadonlyArray<Payer>): b
   return ending !== undefined && payers.some((p) => p.id === row.account && p.endings.has(ending))
 }
 const namesStore = (r: Receipt, row: RegisterRow): boolean => {
-  const text = nameKey(`${row.payee} ${row.memo}`)
-  return nameKey(r.store).split(" ").some((w) => w.length >= 3 && !/^\d+$/.test(w) && text.includes(w))
+  const said = nameKey(`${row.payee} ${row.memo}`).split(" ")
+  // Banks cut words short and run them together, so the start of a longer one will do. "Ace" isn't in "Facebook".
+  const isSame = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)))
+  return nameKey(r.store).split(" ").some((w) => w.length >= 3 && !/^\d+$/.test(w) && said.some((x) => isSame(w, x)))
 }
 type Rank = readonly [onCard: number, named: number, days: number]
 /** The likeliest first: on its card, then naming the store, then the nearest day. */
