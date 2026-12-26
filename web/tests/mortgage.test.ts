@@ -155,6 +155,12 @@ describe("what a mortgage payment was made of", () => {
       paid(late, "2026-12-01", "2026-12-15"), paid(late, "2026-12-15")
     ])!.interest)
     expect(first! + second!).toBeGreaterThan($(300))
+    // Nor one that went through late, the day before the next.
+    const dayBefore = asOf("2026-12-15", 154_021, { paymentSchedule: twiceMonthly(1, 15) })
+    expect(split(dayBefore, { nominal: "2026-12-01", day: d("2026-12-14") }, [
+      bank("2026-11-16", 1500, 156_000), bank("2026-12-14", 1500, 155_300), bank("2026-12-15", 1500, 154_021),
+      paid(dayBefore, "2026-12-01", "2026-12-14"), paid(dayBefore, "2026-12-15")
+    ])!.interest).toBeGreaterThan($(400))
   })
   it("PT-69: worked back from the balance before it, from the schedule after it", () => {
     const m = terms()
@@ -225,6 +231,12 @@ describe("what a mortgage payment was made of", () => {
     const moved = { ...m, extras: m.extras.map((p) => ({ ...p, schedule: { ...monthly(20), start: d("2027-02-01") } })) }
     expect(splits(m).every((i) => i! > 0)).toBe(true)
     expect(splits(moved)).toEqual(splits(m))
+  })
+  it("PT-73: of two extras due on one date, the one not recorded is still counted as planned", () => {
+    const plan = extra("Twice", 1000, twiceMonthly(30, "last")), m = asOf("2027-05-10", 195_000, { extras: [plan] })
+    const entries = [paid(m, "2027-04-01"), paid(m, "2027-05-01"), row(chequing, -1000, "2027-04-30", settling(plan, "2027-04-30"), home)]
+    const both = [...entries, row(chequing, -1000, "2027-04-30", settling(plan, "2027-04-30"), home)]
+    expect(split(m, { nominal: "2027-05-01" }, entries)).toEqual(split(m, { nominal: "2027-05-01" }, both))
   })
   it("PT-74, FC-41: two payments due on one date keep their turns by the order recorded", () => {
     const base = { paymentSchedule: twiceMonthly(30, "last"), balanceDate: d("2027-05-15") }

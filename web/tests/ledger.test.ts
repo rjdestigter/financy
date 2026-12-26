@@ -3,9 +3,9 @@ import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
 import {
   type Account, balanceOn, countsSinceKnown, emptyLedger, handle, type Ledger, type LedgerCommand, postingsOf, rateFor,
-  type RecordedEntry
+  type RecordedEntry, type RowPart
 } from "../src/contexts/ledger/index.ts"
-import { type AccountId, type Cents, Days, type EntryId, type Moment, Money, type RowId } from "../src/shared-kernel/index.ts"
+import { type AccountId, type CategoryId, type Cents, Days, type EntryId, type Moment, Money, type RowId } from "../src/shared-kernel/index.ts"
 
 const d = (iso: string) => Days.fromIso(iso)!
 let next = 0
@@ -124,6 +124,59 @@ describe("the ledger", () => {
       }),
       { numRuns: 300 }
     )
+  })
+})
+
+describe("taking out and refiling", () => {
+  const taken = (l: Ledger, row: RowId) => handle(l, { kind: "removeRow", row, adjustments: [id<EntryId>(), id<EntryId>()] })
+  const onDays = (l: Ledger, a: Account) => Array.from({ length: 60 }, (_, i) => balanceOn(l, a.id, Days.addDays(d("2026-11-01"), i)))
+
+  it("DM-75: whatever was typed in, and whenever, taking it out puts every balance back", () => {
+    return fc.assert(fc.property(fc.integer({ min: 0, max: 55 }), fc.boolean(), fc.integer({ min: -9_000, max: 9_000 }), (on, typed, amount) => {
+      const a = account("Chequing", 200_000, d("2026-12-01"))
+      const before = run(open(a), purchase(a.id, -500, d("2026-11-20")))
+      const command = purchase(a.id, amount, Days.addDays(d("2026-11-01"), on), typed ? 100 : undefined)
+      const with_ = Result.getOrThrow(handle(before, command))
+      const { row } = (command as Extract<LedgerCommand, { kind: "recordEntry" }>).entry.postings[0] as { row: RowId }
+      const after = Result.getOrThrow(taken(with_, row))
+      // The history can start earlier than it did: what was there before it isn't known either way.
+      expect(onDays(after, a).slice(19)).toEqual(onDays(before, a).slice(19))
+      expect(total(after)).toBe(0)
+    }))
+  })
+  it("one taken out after a new balance was set doesn't change that balance", () => {
+    const a = account("Chequing", 200_000, d("2026-12-01")), command = purchase(a.id, -3_000, d("2026-12-05"), 10)
+    const l = run(open(a), command, { kind: "setKnownBalance", account: a.id, known: { amount: 150_000 as Cents, day: d("2026-12-08"), setAt: at(20) }, adjustment: id<EntryId>(), today: d("2026-12-08") })
+    const { row } = (command as Extract<LedgerCommand, { kind: "recordEntry" }>).entry.postings[0] as { row: RowId }
+    expect(balanceOn(Result.getOrThrow(taken(l, row)), a.id, d("2026-12-08"))).toBe(150_000)
+  })
+  it("both sides of a typed-in move go; a side from a statement stays, on its way somewhere", () => {
+    const a = account("Chequing", 200_000, d("2026-12-01")), b = account("Savings", 0, d("2026-12-01"))
+    const [out, typed, printed] = [row(a.id, -5_000, { recordedAt: at(9) }), row(b.id, 5_000, { recordedAt: at(9) }), row(b.id, 5_000, { bank: { fingerprint: "x" } })]
+    const move = (other: typeof typed | typeof printed): LedgerCommand => ({
+      kind: "recordEntry", adjustments: [id<EntryId>(), id<EntryId>()],
+      entry: { kind: "recorded", id: id<EntryId>(), day: d("2026-12-04"), payee: "To savings", memo: "", isMove: true, postings: [out, other] }
+    })
+    const both = Result.getOrThrow(taken(run(open(a), open(b), move(typed)), out.row))
+    expect([a, b].map((x) => balanceOn(both, x.id, d("2026-12-31")))).toEqual([200_000, 0])
+    const one = Result.getOrThrow(taken(run(open(a), open(b), move(printed)), out.row))
+    expect([a, b].map((x) => balanceOn(one, x.id, d("2026-12-31")))).toEqual([200_000, 5_000])
+    expect(total(one)).toBe(0)
+    expect(Result.isFailure(taken(both, out.row))).toBe(true)
+  })
+  it("UA-78: filing changes the words and the category, never what the bank said", () => {
+    const a = account("Chequing", 200_000, d("2026-12-01")), printed = row(a.id, -8_412, { bank: { fingerprint: "x", description: "GROCER 123" }, needsReview: true }), { needsReview: _, ...kept } = { needsReview: true, ...printed }
+    const food = { kind: "top" as const, id: id<CategoryId>(), name: "Food", isIncome: false, isIrregular: false, colorKey: "food" }
+    const l: Ledger = { ...run(open(a), {
+      kind: "recordEntry", adjustments: [id<EntryId>()],
+      entry: { kind: "recorded", id: id<EntryId>(), day: d("2026-12-04"), payee: "GROCER", memo: "", isMove: false, postings: [printed, { to: "unfiled", amount: 8_412 as Cents }] }
+    }), categories: [food] }
+    const file = (parts: ReadonlyArray<RowPart>) => handle(l, { kind: "fileRow", row: printed.row, payee: "Corner Grocer", memo: "weekly", parts })
+    expect(Result.getOrThrow(file([{ amount: -8_412 as Cents, category: food.id }])).entries.at(-1)).toMatchObject({
+      day: d("2026-12-04"), payee: "Corner Grocer", memo: "weekly", postings: [kept, { to: "category", category: food.id, amount: 8_412 }]
+    })
+    expect(Result.isFailure(file([{ amount: -8_000 as Cents }]))).toBe(true)
+    expect(Result.isFailure(file([{ amount: -8_412 as Cents, category: id<CategoryId>() }]))).toBe(true)
   })
 })
 
