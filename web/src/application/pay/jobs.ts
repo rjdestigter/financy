@@ -1,15 +1,12 @@
-import { Result } from "effect"
-import { change, type Household, type HouseholdCommand, jobsOf } from "../../contexts/household/index.ts"
+import { type Household, type HouseholdCommand, jobsOf } from "../../contexts/household/index.ts"
 import type { Category, CategoryRole } from "../../contexts/ledger/index.ts"
 import { type Job, mostGross } from "../../contexts/payroll/index.ts"
 import { type ScheduledItem, timesAYear } from "../../contexts/scheduling/index.ts"
 import { type CategoryId, type Cents, type Day, Money, nameKey, type ScheduledItemId } from "../../shared-kernel/index.ts"
-import { type Dealt, type Fresh, NotDealt, refuse } from "../dealing.ts"
+import { type Dealing, doing, type Fresh, refuse, together } from "../dealing.ts"
 import { inflationOf } from "../looking-ahead.ts"
 
 /* Adding a job: where it's deposited, and the categories that a pay is filed under. */
-
-const together = (commands: ReadonlyArray<HouseholdCommand>): HouseholdCommand => (commands.length === 1 ? commands[0]! : { domain: "together", commands })
 
 /** Money coming in on a schedule that no job is paid by yet. */
 export const unusedDeposits = (h: Household): ReadonlyArray<ScheduledItem> => {
@@ -58,11 +55,9 @@ export interface JobTyped {
 }
 
 /** A new job, worked out from its gross from now on, with raises that keep up with prices. */
-export const addJob = (h: Household, { deposit, employer, gross, periodsPerYear }: JobTyped, today: Day, fresh: Fresh): Result.Result<Dealt, NotDealt> => {
+export const addJob = (h: Household, { deposit, employer, gross, periodsPerYear }: JobTyped, today: Day, fresh: Fresh): Dealing => {
   if (gross <= 0) return refuse("Say what one pay comes to before anything is taken off.")
   if (gross > mostGross) return refuse("More than $10,000,000 a pay isn't forecast.")
   const command = adding(h, jobFor({ employer, periodsPerYear, ruleID: deposit, salary: [{ from: today, gross }], yearlyRaise: inflationOf(h) }), fresh)
-  return Result.mapBoth(change(h, command), {
-    onFailure: ({ message }) => new NotDealt({ message }), onSuccess: () => ({ command, says: `Added ${employer.trim()}: its pays are worked out from now on.` })
-  })
+  return doing(h, command, `Added ${employer.trim()}: its pays are worked out from now on.`)
 }

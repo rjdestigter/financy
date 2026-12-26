@@ -7,7 +7,7 @@ import { budgetFacts, change, type Household, type HouseholdCommand } from "../.
 import { canSpendFrom, type Category, findAccount, lineage, problemWithNewCategory } from "../../contexts/ledger/index.ts"
 import type { ScheduledItem } from "../../contexts/scheduling/index.ts"
 import { type AccountId, type CategoryId, type Cents, type Day, Days, Money, type PartId } from "../../shared-kernel/index.ts"
-import { type Dealt, type Fresh, NotDealt, refuse } from "../dealing.ts"
+import { type Dealing, type Dealt, doing, type Fresh, type NotDealt, refuse } from "../dealing.ts"
 import { householdForecast, outlook } from "../household-forecast.ts"
 import { budgetFor } from "./budget.ts"
 import { partsOf, pastSpending } from "./counting.ts"
@@ -19,18 +19,11 @@ import { estimatedAMonth, estimatedIn } from "./forecast-lines.ts"
  * household, and words for the person.
  */
 
-type Doing = Result.Result<Dealt, NotDealt>
 
 const whole = (c: Cents): string => Money.formatMoney(c, { decimals: false })
 const named = (h: Household, id: CategoryId): string => h.ledger.categories.find((c) => c.id === id)?.name ?? "that category"
 const budgeting = (command: BudgetingCommand): HouseholdCommand => ({ domain: "budgeting", command })
 const writing = ({ id }: Pick<Fresh, "id">, many: number) => ({ action: id() as PartId, ids: Array.from({ length: many }, () => id() as PartId) })
-
-/** The change, or why the household refuses it. */
-const tried = (h: Household, command: HouseholdCommand, says: string | ((after: Household) => string)): Doing =>
-  Result.mapBoth(change(h, command), {
-    onFailure: ({ message }) => new NotDealt({ message }), onSuccess: (after): Dealt => ({ command, says: typeof says === "string" ? says : says(after) })
-  })
 
 /** What to say when a change makes the forecast follow the budget: "" when it did already, or still doesn't. */
 const nowFollows = (h: Household, today: Day) => (after: Household): string => {
@@ -53,9 +46,9 @@ export interface PlanTyped {
 const settingPlan = ({ amount, category, month, onlyThisMonth }: PlanTyped, fresh: Pick<Fresh, "id">): HouseholdCommand =>
   budgeting({ kind: "setPlan", category, amount, month, onlyThisMonth, ...writing(fresh, 1) })
 
-export const planFor = (h: Household, typed: PlanTyped, today: Day, fresh: Fresh): Doing => {
+export const planFor = (h: Household, typed: PlanTyped, today: Day, fresh: Fresh): Dealing => {
   const month = Days.monthName(typed.month), follows = nowFollows(h, today)
-  return tried(h, settingPlan(typed, fresh), (after) =>
+  return doing(h, settingPlan(typed, fresh), (after) =>
     `Planned ${whole(typed.amount)} for ${named(h, typed.category)} ${typed.onlyThisMonth ? `for ${month}` : `a month from ${month}`}.${follows(after)}`)
 }
 
@@ -67,9 +60,9 @@ const goneFrom = (categories: ReadonlyArray<CategoryId>, month: Day): HouseholdC
 
 const placeIn = (h: Household, category: CategoryId, month: Day, today: Day) => placeOf(budgetFor(h, today)(month), category)
 
-export const removeFromBudget = (h: Household, category: CategoryId, month: Day, today: Day): Doing => {
+export const removeFromBudget = (h: Household, category: CategoryId, month: Day, today: Day): Dealing => {
   const name = named(h, category)
-  return tried(h, goneFrom([category], month), (after) => {
+  return doing(h, goneFrom([category], month), (after) => {
     const place = placeIn(after, category, month, today), gone = `Took ${name} out of your budget from ${Days.monthName(month)} on.`
     return place.kind === "shares" ? `${gone} It shares ${place.holder}'s plan now.`
       : place.kind === "ownRow" ? `${gone} What covering or closing moved into it for ${Days.monthName(month)} keeps it on the list this month.`
@@ -77,8 +70,8 @@ export const removeFromBudget = (h: Household, category: CategoryId, month: Day,
   })
 }
 
-export const showUnder = (h: Household, category: CategoryId, section: Section | undefined): Doing =>
-  tried(h, budgeting({ kind: "placeCategory", category, section }), section === undefined ? `${named(h, category)} is back where Financy puts it.` : `Moved ${named(h, category)} to ${sectionName(section)}.`)
+export const showUnder = (h: Household, category: CategoryId, section: Section | undefined): Dealing =>
+  doing(h, budgeting({ kind: "placeCategory", category, section }), section === undefined ? `${named(h, category)} is back where Financy puts it.` : `Moved ${named(h, category)} to ${sectionName(section)}.`)
 
 /** What was spent under a category and everything inside it, in up to a year of months before one. */
 export const spentBefore = (h: Household, category: CategoryId, month: Day, today: Day): ReadonlyArray<MonthSpent> => {
@@ -90,10 +83,10 @@ export const spentBefore = (h: Household, category: CategoryId, month: Day, toda
 export const suggestedPlan = (h: Household, category: CategoryId, month: Day, today: Day): Cents =>
   upToTen(lastThreeAverage(historyBefore(pastSpending(h), [category], month, today)) ?? Money.zero)
 
-export const planLess = (h: Household, month: Day, cuts: ReadonlyArray<Cut>): Doing => {
+export const planLess = (h: Household, month: Day, cuts: ReadonlyArray<Cut>): Dealing => {
   const shown = cuts.slice(0, 3).map((c) => `${c.name} ${whole(c.amount)}`).join(", ")
   return cuts.length === 0 ? refuse("There's nothing left in the plans to take from.")
-    : tried(h, planningLess(h, month, cuts), `Planned ${whole(Money.sum(cuts.map((c) => c.amount)))} less for ${Days.monthName(month)}: ${shown}${cuts.length > 3 ? " and others" : ""}.`)
+    : doing(h, planningLess(h, month, cuts), `Planned ${whole(Money.sum(cuts.map((c) => c.amount)))} less for ${Days.monthName(month)}: ${shown}${cuts.length > 3 ? " and others" : ""}.`)
 }
 
 export interface CategoryTyped {
@@ -129,9 +122,9 @@ export const whereItGoes = (h: Household, { month, parent, plan }: Omit<Category
 }
 
 /** A category with a plan of its own, when it's more than nothing. */
-export const addCategory = (h: Household, typed: CategoryTyped, today: Day, fresh: Fresh): Doing => {
+export const addCategory = (h: Household, typed: CategoryTyped, today: Day, fresh: Fresh): Dealing => {
   const problem = problemWithCategory(h, typed), id = fresh.id() as CategoryId, name = typed.name.trim(), { month, plan } = typed, follows = nowFollows(h, today)
-  return problem !== undefined ? refuse(problem) : tried(h, adding(typed, id, fresh), (after) => {
+  return problem !== undefined ? refuse(problem) : doing(h, adding(typed, id, fresh), (after) => {
     const place = placeIn(after, id, month, today), section = place.kind === "elsewhere" ? place.section : undefined
     return plan > 0 ? `Added ${name} with ${whole(plan)} a month${section === "setAside" ? " set aside" : ""} from ${Days.monthName(month)}.${follows(after)}`
       : place.kind === "shares" ? `Added ${name}. It shares ${place.holder}'s plan until you give it one.`
@@ -160,7 +153,7 @@ export interface Clearing {
 export const clearBudget = (h: Household, from: Day, today: Day): Result.Result<Clearing, NotDealt> => {
   const month = monthOf(from), gone = dayToDayPlans(h, month, today), command = goneFrom(gone, month)
   if (gone.length === 0) return refuse("There's nothing planned for day to day.")
-  return Result.map(tried(h, command, (now) => {
+  return Result.map(doing(h, command, (now) => {
     const spends = householdForecast(now, today, { through: Days.addMonths(today, 1) }).dayToDay, estimate = estimatedAMonth(now, today)
     return spends ? `What covering and closing moved into this month's plans stays on them, so Cash flow and the Calendar keep following your budget for that ${whole(spends.planned)}.`
       : estimate > 0 ? `Cash flow and the Calendar go back to your ${whole(estimate)}-a-month spending estimate on Scheduled.`
@@ -187,13 +180,13 @@ export const budgetToBuild = (h: Household, month: Day, today: Day): Built => {
 
 const cushionName = "Cushion"
 
-export const useBudget = (h: Household, plans: ReadonlyArray<Omit<Suggestion, "category"> & { readonly category: CategoryId }>, cushion: Cents, from: Day, today: Day, fresh: Fresh): Doing => {
+export const useBudget = (h: Household, plans: ReadonlyArray<Omit<Suggestion, "category"> & { readonly category: CategoryId }>, cushion: Cents, from: Day, today: Day, fresh: Fresh): Dealing => {
   const month = monthOf(from), old = cushionOf(h.ledger.categories), makes = old === undefined && cushion > 0, id = old?.id ?? (fresh.id() as CategoryId), follows = nowFollows(h, today)
   const commands: ReadonlyArray<HouseholdCommand> = [
     ...(makes ? [{ domain: "ledger", command: { kind: "addCategory", category: { id, name: cushionName, parent: undefined } } } as const, budgeting({ kind: "placeCategory", category: id, section: "dayToDay" })] : []),
     budgeting({ kind: "replacePlans", month, plans: [...plans, ...(makes || old ? [{ category: id, amount: cushion, covers: [] }] : [])] })
   ]
-  return tried(h, { domain: "together", commands }, (after) => `Planned ${whole(Money.sum([...plans.map((p) => p.amount), cushion]))} a month for day to day.${follows(after)}`)
+  return doing(h, { domain: "together", commands }, (after) => `Planned ${whole(Money.sum([...plans.map((p) => p.amount), cushion]))} a month for day to day.${follows(after)}`)
 }
 
 // ── Covering, and closing ───────────────────────────────────────────────────────────────────────────────────────────
@@ -213,8 +206,8 @@ export const coverChoices = (b: BudgetMonth, row: PlanRow, today: Day): Readonly
   { from: "nextMonth", name: `${Days.monthName(nextMonth(b.month))}'s ${row.node.category.name}`, left: undefined, amount: coverAmount(row, "nextMonth") }
 ]
 
-export const cover = (h: Household, { month }: BudgetMonth, row: PlanRow, { amount, from, name }: CoverChoice, fresh: Fresh): Doing =>
-  tried(h, budgeting({ kind: "coverPlan", category: row.node.category.id, amount, month, from, ...writing(fresh, 4) }),
+export const cover = (h: Household, { month }: BudgetMonth, row: PlanRow, { amount, from, name }: CoverChoice, fresh: Fresh): Dealing =>
+  doing(h, budgeting({ kind: "coverPlan", category: row.node.category.id, amount, month, from, ...writing(fresh, 4) }),
     `Covered ${whole(amount)} of ${row.node.category.name} from ${from === "nextMonth" ? `${Days.monthName(nextMonth(month))}'s plan` : name}.`)
 
 /** What a category has set aside, and what's due out of it. */
@@ -259,8 +252,8 @@ export const closeChoices = (h: Household, month: Day, left: Cents, today: Day):
   ]
 }
 
-export const closeMonth = (h: Household, { left, month }: BudgetMonth, { name, to }: Pick<CloseChoice, "name" | "to">, fresh: Fresh): Doing =>
-  tried(h, budgeting({ kind: "closeMonth", month, leftover: left, to, destination: name, ...writing(fresh, 3) }),
+export const closeMonth = (h: Household, { left, month }: BudgetMonth, { name, to }: Pick<CloseChoice, "name" | "to">, fresh: Fresh): Dealing =>
+  doing(h, budgeting({ kind: "closeMonth", month, leftover: left, to, destination: name, ...writing(fresh, 3) }),
     `Closed ${Days.monthName(month)}: ${left >= 0 ? `${whole(left)} went to ${name}` : `${name} covers ${whole(Money.negate(left))}`}.`)
 
 /** Last month, when there's something in it to decide. */
@@ -275,15 +268,15 @@ export const monthToClose = (h: Household, today: Day): BudgetMonth | undefined 
 
 export const canBeSpentFrom = (h: Household) => h.ledger.accounts.filter(canSpendFrom)
 
-export const spendFrom = (h: Household, account: AccountId): Doing => {
+export const spendFrom = (h: Household, account: AccountId): Dealing => {
   const there = findAccount(h.ledger, account)
   return !there || !canSpendFrom(there) ? refuse("Pick another account to spend from.")
-    : tried(h, { domain: "preferences", command: { kind: "setBudgetAccount", account } }, `Day-to-day spending comes out of ${there.name} in the forecast.`)
+    : doing(h, { domain: "preferences", command: { kind: "setBudgetAccount", account } }, `Day-to-day spending comes out of ${there.name} in the forecast.`)
 }
 
 /** Counts a scheduled item beside the budget without asking any more, or asks again. */
-export const keepWithBudget = (h: Household, item: ScheduledItem, keeps: boolean, today: Day): Doing =>
-  tried(h, { domain: "scheduling", command: { kind: "editItem", item: item.id, today, edit: { keptWithBudget: keeps || undefined } } },
+export const keepWithBudget = (h: Household, item: ScheduledItem, keeps: boolean, today: Day): Dealing =>
+  doing(h, { domain: "scheduling", command: { kind: "editItem", item: item.id, today, edit: { keptWithBudget: keeps || undefined } } },
     keeps ? `${item.name} is counted on top of your budget.` : `Financy says so again when ${item.name} is counted on top of your budget.`)
 
 /** The spending estimate that's still spent in a month with this plan: until its plans add up to it. Undefined when none is. */

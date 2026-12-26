@@ -9,7 +9,7 @@ import {
   waitingReceipts, whyWaiting
 } from "../contexts/purchases/index.ts"
 import { type AccountId, type CatalogueItemId, type Day, Days, type EntryId, type LineId, Money, type ReceiptId, remembered, type RowId } from "../shared-kernel/index.ts"
-import { type Dealt, type Fresh, NotDealt } from "./dealing.ts"
+import { type Dealt, type Fresh, NotDealt, together } from "./dealing.ts"
 
 /*
  * Receipts: a payment put in the lines of what was bought. One that comes before its statement waits for it, and nothing here moves any
@@ -39,7 +39,6 @@ const start = (h: Household): Working => ({ h, commands: [] })
 const then = ({ commands, h }: Working, ...more: ReadonlyArray<HouseholdCommand>): Working => ({
   h: Result.getOrThrow(change(h, together(more))), commands: [...commands, ...more]
 })
-const together = (commands: ReadonlyArray<HouseholdCommand>): HouseholdCommand => (commands.length === 1 ? commands[0]! : { domain: "together", commands })
 
 // ── Reading one into the household ──────────────────────────────────────────────────────────────────────────────────
 

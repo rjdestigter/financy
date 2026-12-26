@@ -5,7 +5,7 @@ import {
 } from "../contexts/importing/index.ts"
 import { categoryPath, filedAs, isFiledByRule, register, type RegisterRow, type ReviewChoice, type Told, toReview, waits } from "../contexts/ledger/index.ts"
 import type { CategoryId, PartId, RowId } from "../shared-kernel/index.ts"
-import { type Dealt, type Fresh, NotDealt } from "./dealing.ts"
+import { type Dealing, type Dealt, doing, type Fresh, refuse, together } from "./dealing.ts"
 import { fold } from "./find.ts"
 
 /*
@@ -13,15 +13,8 @@ import { fold } from "./find.ts"
  * else: no amount, day, account or balance.
  */
 
-type Doing = Result.Result<Dealt, NotDealt>
-const refuse = (message: string): Doing => Result.fail(new NotDealt({ message }))
 const ledger = (command: Extract<HouseholdCommand, { domain: "ledger" }>["command"]): HouseholdCommand => ({ domain: "ledger", command })
 const rules = (command: Extract<HouseholdCommand, { domain: "importing" }>["command"]): HouseholdCommand => ({ domain: "importing", command })
-const together = (commands: ReadonlyArray<HouseholdCommand>): HouseholdCommand => (commands.length === 1 ? commands[0]! : { domain: "together", commands })
-/** Said once it's certain that it can be done. */
-const doing = (h: Household, command: HouseholdCommand, says: string): Doing =>
-  Result.match(change(h, command), { onFailure: ({ message }) => refuse(message), onSuccess: () => Result.succeed({ command, says }) })
-
 const categoryName = (h: Household, id: string | undefined): string | undefined => h.ledger.categories.find((c) => c.id === id)?.name
 
 // ── The list ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -114,7 +107,7 @@ const learning = (h: Household, command: HouseholdCommand, rows: ReadonlyMap<Row
 }
 
 /** Takes rows off the list as chosen. A category picked for one that had none makes a rule for its payee, while `learns` is on. */
-export const reviewRows = (h: Household, rows: ReadonlySet<RowId>, choice: ReviewChoice, fresh: Fresh, { learns }: { readonly learns: boolean }): Doing => {
+export const reviewRows = (h: Household, rows: ReadonlySet<RowId>, choice: ReviewChoice, fresh: Fresh, { learns }: { readonly learns: boolean }): Dealing => {
   const command = ledger({ kind: "reviewRows", rows: [...rows], choice })
   const waiting = toReview(h.ledger).filter((r) => rows.has(r.row)), after = change(h, command)
   if (Result.isFailure(after)) return refuse(after.failure.message)
@@ -142,13 +135,13 @@ export const reviewRows = (h: Household, rows: ReadonlySet<RowId>, choice: Revie
 }
 
 /** Everything a rule filed is right. */
-export const keepFiledByRules = (h: Household, fresh: Fresh): Doing =>
+export const keepFiledByRules = (h: Household, fresh: Fresh): Dealing =>
   reviewRows(h, new Set(toReview(h.ledger).filter(isFiledByRule).map((r) => r.row)), { kind: "leaveAsIs" }, fresh, { learns: false })
 
 const count = (n: number): string => `${n} transaction${n === 1 ? "" : "s"}`
 
 /** A rule for payees like this one, by what the bank calls it, and everything waiting that it fits. It comes before the others that file. */
-export const fileAllLike = (h: Household, row: RegisterRow, to: Pick<PayeeRule, "categoryID" | "isTransfer">, { id }: Fresh): Doing => {
+export const fileAllLike = (h: Household, row: RegisterRow, to: Pick<PayeeRule, "categoryID" | "isTransfer">, { id }: Fresh): Dealing => {
   const { payeeRules } = h.importing, words = bankWords(payeeRules, row) ?? row.payee, rule = ruleLike(words, id() as PartId, to)
   if (!rule) return refuse(`“${row.payee}” is too short to go by. File it on its own.`)
   const found = filedBy([rule], [rule, ...payeeRules], register(h.ledger))
@@ -161,7 +154,7 @@ export const fileAllLike = (h: Household, row: RegisterRow, to: Pick<PayeeRule, 
 }
 
 /** Files what waits by the rules as they are now. */
-export const reapplyRules = (h: Household): Doing => {
+export const reapplyRules = (h: Household): Dealing => {
   const all = h.importing.payeeRules, found = filedBy(all, all, register(h.ledger)), n = [...found.values()].flat().length
   return n === 0 ? refuse("No uncategorized transactions match your rules.") : doing(h, together(filing(found)), `Filed ${count(n)} by your rules.`)
 }
@@ -169,21 +162,21 @@ export const reapplyRules = (h: Household): Doing => {
 // ── Changing rules ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** An empty one, to be filled in. It fits nothing until it has words. */
-export const newRule = (h: Household, { id }: Fresh): Doing =>
+export const newRule = (h: Household, { id }: Fresh): Dealing =>
   doing(h, rules({ kind: "addRule", at: "last", rule: { id: id() as PartId, contains: [], isTransfer: false } }), "Added a rule.")
-export const changeRule = (h: Household, rule: PayeeRule): Doing => {
+export const changeRule = (h: Household, rule: PayeeRule): Dealing => {
   // One that came with short words keeps them: only what's typed now is held to it.
   const had = new Set(h.importing.payeeRules.find((r) => r.id === rule.id)?.contains), short = rule.contains.find((t) => !had.has(t) && t.trim().length < shortestText)
   return short === undefined ? doing(h, rules({ kind: "changeRule", rule }), `Changed the rule for ${ruleWords(rule)}.`)
     : refuse(`“${short}” would fit payees you didn't mean. Use ${shortestText} letters or more.`)
 }
-export const removeRule = (h: Household, rule: PayeeRule): Doing => doing(h, rules({ kind: "removeRule", rule: rule.id }), `Removed the rule for ${ruleWords(rule)}. What it filed stays filed.`)
+export const removeRule = (h: Household, rule: PayeeRule): Dealing => doing(h, rules({ kind: "removeRule", rule: rule.id }), `Removed the rule for ${ruleWords(rule)}. What it filed stays filed.`)
 const ruleWords = ({ contains }: PayeeRule): string => (contains.length === 0 ? "nothing yet" : `“${contains.join("”, “")}”`)
 
 // ── Filing elsewhere ────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Files one under a category from its row on another screen. */
-export const fileUnder = (h: Household, row: RowId, category: CategoryId, fresh: Fresh, how: { readonly learns: boolean }): Doing => {
+export const fileUnder = (h: Household, row: RowId, category: CategoryId, fresh: Fresh, how: { readonly learns: boolean }): Dealing => {
   const it = register(h.ledger).find((r) => r.row === row)
   if (!it) return refuse("That transaction isn't there any more.")
   if (waits(it)) return reviewRows(h, new Set([row]), { kind: "category", category }, fresh, how)
@@ -239,7 +232,7 @@ export const suggestions = (h: Household, all: ReadonlyArray<SuggestedName>): Re
   })
 
 /** Makes the rule, and gives these the name too, with the bank's words as their note where they have none. */
-export const takeSuggestion = (h: Household, s: SuggestedName, renaming: ReadonlySet<RowId>, { id }: Fresh): Doing => {
+export const takeSuggestion = (h: Household, s: SuggestedName, renaming: ReadonlySet<RowId>, { id }: Fresh): Dealing => {
   const { payeeRules } = h.importing, rows = register(h.ledger), rule = nameRule(payeeRules, rows, s)
   if (!rule) return refuse("That doesn't fit any more: the payee or its rule was changed since.")
   const others = rule.others.filter((r) => renaming.has(r.row)), renamed = rows.find((r) => r.row === s.row)!

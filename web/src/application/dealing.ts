@@ -26,9 +26,15 @@ export interface Dealt {
 }
 
 export class NotDealt extends Schema.TaggedError<NotDealt>()("NotDealt", { message: Schema.String }) {}
-type Dealing = Result.Result<Dealt, NotDealt>
+export type Dealing = Result.Result<Dealt, NotDealt>
 
 export const refuse = (message: string) => Result.fail(new NotDealt({ message }))
+/** A change with what to say of it, or why the household refuses it. */
+export const doing = (h: Household, command: HouseholdCommand, says: string | ((after: Household) => string)): Dealing =>
+  Result.mapBoth(change(h, command), {
+    onFailure: ({ message }) => new NotDealt({ message }), onSuccess: (after): Dealt => ({ command, says: typeof says === "string" ? says : says(after) })
+  })
+export const together = (commands: ReadonlyArray<HouseholdCommand>): HouseholdCommand => (commands.length === 1 ? commands[0]! : { domain: "together", commands })
 
 // ── What applies ────────────────────────────────────────────────────────────────────────────────────────────────────
 
