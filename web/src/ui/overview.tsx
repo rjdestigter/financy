@@ -1,4 +1,3 @@
-import { useState } from "react"
 import { Button } from "react-aria-components"
 import { markAllAsDone, markAsDone } from "../application/dealing.ts"
 import type { Expected, Overview } from "../application/overview.ts"
@@ -11,6 +10,7 @@ import { dealNow, MarkWithChanges, RowMenu } from "./dealing.tsx"
 import { Check, Warning } from "./icons.tsx"
 import { MoneyText } from "./money.tsx"
 import { type Session, useServices } from "./services.ts"
+import { useSheet } from "./use-sheet.ts"
 import { relativeDay, relativeDayInline } from "./words.ts"
 
 interface Dealing {
@@ -68,14 +68,14 @@ const What = ({ detail, isLate = false, row: { accountName, colour, item } }: { 
 const Due = ({ row, verb, ...dealing }: Dealing & { readonly row: Expected; readonly verb: Verb }) => {
   const { household, session, today } = dealing, { item } = row
   const { fresh } = useServices()
-  const [changing, setChanging] = useState(false)
+  const [sheet, setSheet] = useSheet<"change">(session)
   const says = item.isLate ? `Expected ${Days.shortDate(item.lateSince ?? item.moved?.to ?? item.nominal)}, not marked or in your statements yet` : item.detail
   return (
     <li>
       <What row={row} detail={says} isLate={item.isLate} />
-      <Button className="link" aria-label={`Change ${item.name}…`} onPress={() => setChanging(true)}>Change…</Button>
+      <Button className="link" aria-label={`Change ${item.name}…`} onPress={() => setSheet("change")}>Change…</Button>
       <Button className="button" aria-label={`Mark ${item.name} as ${verb}`} onPress={() => dealNow(session, markAsDone(household, item, today, fresh()))}>Mark {verb}</Button>
-      {changing && <MarkWithChanges {...dealing} item={item} verb={verb} onClose={() => setChanging(false)} />}
+      {sheet && <MarkWithChanges {...dealing} item={item} verb={verb} onClose={() => setSheet(undefined)} />}
     </li>
   )
 }

@@ -11,6 +11,7 @@ import { showCents } from "./field-number.ts"
 import { More } from "./icons.tsx"
 import { Problem } from "./problem.tsx"
 import { type Session, useServices } from "./services.ts"
+import { useSheet } from "./use-sheet.ts"
 
 /* What can be said of a payment ahead, from its row. */
 
@@ -97,7 +98,7 @@ const MoveThisOne = ({ household, item, move, onClose, session, today }: SheetPr
 /** The menu at the end of a row ahead. Nothing is shown for one there's nothing to say of. */
 export const RowMenu = ({ coming: { choices, isSkipped, item }, household, session, today }: Dealing & { readonly coming: { readonly choices: Choices; readonly isSkipped?: boolean; readonly item: ForecastItem } }) => {
   const { fresh } = useServices()
-  const [sheet, setSheet] = useState<"mark" | "move">()
+  const [sheet, setSheet] = useSheet<"mark" | "move">(session)
   const { canSkip, mark, move } = choices
   if (!isSkipped && !mark && !canSkip && !move) return null
   const now = (dealt: ReturnType<typeof dontSkip>) => dealNow(session, dealt)

@@ -93,9 +93,8 @@ const recording = (entry: RecordedEntry, fresh: Fresh): HouseholdCommand => ({
 })
 
 /** One shown a while ago may have been dealt with elsewhere since, so it's looked for again. */
-const stillExpected = (h: Household, shown: ForecastItem, today: Day, through: Day = shown.day) => {
-  const near = outlook(h, today)
-  const { items } = through <= near.through ? near : householdForecast(h, today, { through })
+const stillExpected = (h: Household, shown: ForecastItem, today: Day) => {
+  const { items } = outlook(h, today)
   const item = items.find((i) => isSamePayment(i, shown))
   return item && { item, items }
 }
@@ -174,9 +173,7 @@ const movedWords = (item: ForecastItem, planned: Day, to: Day): string => {
 }
 
 export const moveThisOne = (h: Household, shown: ForecastItem, to: Day, today: Day): Dealing => {
-  // The payment after it says how far it can go, so that one has to be in the forecast too.
-  const months = Math.max(3, Math.ceil((shown.day - today) / 28) + 3)
-  const item = stillExpected(h, shown, today, Days.addMonths(today, months))?.item
+  const item = stillExpected(h, shown, today)?.item
   if (!item) return goneSince()
   const can = movable(h, item, today)
   if (!can) return refuse("Only a bill, payment or set transfer can be moved: a pay, a transfer worked out on its day and a spending estimate can't.")

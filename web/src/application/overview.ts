@@ -7,7 +7,7 @@ import { payoffSchedule } from "../contexts/mortgage/index.ts"
 import { businessCalendar } from "../contexts/calendar/index.ts"
 import { type AccountId, type Cents, type Day, Days, Money } from "../shared-kernel/index.ts"
 import { type Choices, choicesFor } from "./dealing.ts"
-import { notCounted, outlook } from "./household-forecast.ts"
+import { notCounted, outlook, usualEnd } from "./household-forecast.ts"
 
 /* "Will chequing hold?", then what needs doing today. */
 
@@ -89,13 +89,13 @@ const whySoLow = (f: Forecast, { id, lowBalanceAlert: alert }: Account, low: Low
   return [...against, ...(large.length === 0 ? [] : [`It reaches that after ${list(large)}${before}.`])].join(" ")
 }
 
-const headline = (f: Forecast, account: Account, days: number): Headline | undefined => {
+const headline = (f: Forecast, account: Account, days: number, until: Day): Headline | undefined => {
   const low = lowPoint(f, account.id, days, account.lowBalanceAlert)
   if (!low) return undefined
   const below = firstDayBelow(f, account.id, Money.zero)
   return {
     low, days, why: whySoLow(f, account, low),
-    belowZero: below === undefined || below <= f.today ? undefined : {
+    belowZero: below === undefined || below <= f.today || below > until ? undefined : {
       day: below,
       withExtras: f.items.some((i) => i.source.kind === "mortgageExtra" && i.account === account.id && i.day <= below)
     }
@@ -178,7 +178,7 @@ export const overview = (h: Household, today: Day): Overview | undefined => {
   const account = mainAccount(h)
   if (!account) return undefined
   const f = outlook(h, today)
-  const top = headline(f, account, h.preferences.lookAheadDays)
+  const top = headline(f, account, h.preferences.lookAheadDays, usualEnd(h, today))
   if (!top) return undefined
   const expected = expectedIn(h, account, today)
   return {

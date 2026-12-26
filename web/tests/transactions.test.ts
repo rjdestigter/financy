@@ -4,7 +4,7 @@ import { markAsDone } from "../src/application/dealing.ts"
 import { householdForecast } from "../src/application/household-forecast.ts"
 import { beforeDeleting, changeTransaction, deleteTransaction, fileUnder, recordTransaction, standsFor } from "../src/application/transactions.ts"
 import { change, type Household } from "../src/contexts/household/index.ts"
-import { type Account, accountPostings, balanceOn, type RecordedEntry, tell, type TypedIn, unsound } from "../src/contexts/ledger/index.ts"
+import { type Account, accountPostings, balanceOn, type RecordedEntry, registerRows, tell, type TypedIn, unsound } from "../src/contexts/ledger/index.ts"
 import type { ScheduledItem } from "../src/contexts/scheduling/index.ts"
 import { read, writeHousehold } from "../src/infrastructure/household-file/codec.ts"
 import { type CategoryId, Days, type EntryId, type LineId, type Moment, type ReceiptId, type RowId } from "../src/shared-kernel/index.ts"
@@ -102,7 +102,7 @@ describe("changing one", () => {
       ({ to: "account" as const, account: account.id, amount: $(amount), row: uid(account.name.length) as RowId, recordedAt: 5 as Moment, ...more })
     const line = (amount: number, name: string) => ({ amount: $(amount), category: food, line: { id: uid(name.length) as LineId, name } })
     const base = { kind: "recorded" as const, id: uid(1) as EntryId, day: d("2026-12-08"), payee: "It", memo: "old", isMove: false }
-    const all: ReadonlyArray<Omit<RecordedEntry, "id">> = [
+    const all: Array<Omit<RecordedEntry, "id">> = [
       // Seen only where it came in.
       { ...base, isMove: true, postings: [side(a, 500), { to: "transit", amount: $(-500) }] },
       { ...base, isMove: true, postings: [side(a, -500, { filedUnder: loans }), { to: "transit", amount: $(500), category: loans }] },
@@ -112,6 +112,12 @@ describe("changing one", () => {
       // The two sides on different days, in other words.
       { ...base, isMove: true, postings: [side(a, -500), side(b, 500, { day: d("2026-12-09"), payee: "From chequing" })] }
     ]
+    all.push(
+      // An older one seen from one side, in lines.
+      { ...base, isMove: true, postings: [side(a, -30), { to: "transit", ...line(20, "Principal") }, { to: "transit", amount: $(10) }] },
+      // Filed where it arrived.
+      { ...base, isMove: true, postings: [side(a, -30), side(b, 30, { filedUnder: loans, parts: [line(20, "Apples"), line(10, "Milk")] })] }
+    )
     for (const e of all) {
       const { id: _, ...given } = { ...base, ...e }
       // The side that arrived had the entry's note too, and keeps it.
@@ -172,7 +178,7 @@ describe("deleting one", () => {
     for (const e of old.ledger.entries) delete e["workedBackFrom"]
     const read_ = Result.getOrThrow(read(JSON.stringify(old))).household
     expect(read_).toEqual(h)
-    const now = after(read_, deleteTransaction(read_, rowOf(read_), fresh()))
+    const now = after(read_, deleteTransaction(read_, opened(read_), fresh()))
     expect(["2026-11-10", "2026-11-30", "2026-12-06"].map((x) => balanceOn(now.ledger, a.id, d(x)))).toEqual([$(3000), $(3000), $(3000)])
   })
   it("FC-67: marked and then deleted, everything is what it was", () => {
@@ -181,14 +187,26 @@ describe("deleting one", () => {
     const ahead = (x: Household) => householdForecast(x, today, { through: Days.addMonths(today, 3) })
     for (const name of ["Rent", "Save"]) {
       const marked = after(h, markAsDone(h, ahead(h).items.find((i) => i.name === name)!, today, fresh()))
-      expect(after(marked, deleteTransaction(marked, rowOf(marked), fresh()))).toEqual(h)
+      expect(after(marked, deleteTransaction(marked, opened(marked), fresh()))).toEqual(h)
     }
+  })
+  it("a transfer whose imported side stays keeps what that was for", () => {
+    const a = chequing(), b = savings(), parts = [{ amount: $(-20), category: loans }, { amount: $(-10), category: food }]
+    const h = home([a, b], [], [row(a, -30, "2026-12-08", undefined, b, { bank: { fingerprint: "x" }, parts })])
+    const arrived = tell(h.ledger, accountPostings(last(h))[1]!.row)!, now = after(h, deleteTransaction(h, arrived, fresh()))
+    expect(balances(now, a, b)).toEqual([$(2970), $(100)])
+    expect(registerRows(last(now)).map((r) => r.parts)).toEqual([parts])
+  })
+  it("one changed elsewhere while it was asked about stays", () => {
+    const a = chequing(), h = home([a]), one = after(h, recordTransaction(h, spent(a), today, fresh())), was = opened(one)
+    const changed = after(one, changeTransaction(one, was, spent(a, { amount: $(5) }), today, fresh()))
+    expect(why(deleteTransaction(changed, was, fresh()))).toContain("changed somewhere else")
   })
   it("says what comes of it first", () => {
     const a = chequing(), b = savings(), h = home([a, b], [], [row(a, -5, "2026-12-08", undefined, undefined, { bank: { fingerprint: "x" } })])
     expect(beforeDeleting(tell(h.ledger, rowOf(h))!)).toContain("importing that statement again brings it back")
     const typed = after(h, recordTransaction(h, spent(a, { kind: "transfer", to: b.id }), today, fresh()))
     expect(beforeDeleting(tell(typed.ledger, rowOf(typed))!)).toBe("Balances go back to what they were without it. Both sides of the transfer are removed.")
-    expect(why(deleteTransaction(h, "nothing" as RowId, fresh()))).toBe("That transaction isn't there any more.")
+    expect(why(deleteTransaction(home([a]), opened(h), fresh()))).toBe("That transaction isn't there any more.")
   })
 })

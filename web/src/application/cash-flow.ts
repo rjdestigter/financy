@@ -5,7 +5,7 @@ import {
 } from "../contexts/ledger/index.ts"
 import { type AccountId, type CategoryId, type Cents, type Day, Days, Money, type RowId } from "../shared-kernel/index.ts"
 import { type Choices, choicesFor } from "./dealing.ts"
-import { householdForecast, notCounted, outlook } from "./household-forecast.ts"
+import { notCounted, outlook } from "./household-forecast.ts"
 
 /*
  * Cash flow: an account's past and future in one list, a month at a time, or what's happened in all of them together. A
@@ -368,8 +368,7 @@ export const cashFlow = (h: Household, choices: CashFlowChoices, today: Day): Ca
   if (!account) {
     return { ...shared, stats: [], months: monthsOf(past, [], today, isFiltered, () => undefined), balance: undefined, notCounted: [], shortDays: [] }
   }
-  const near = outlook(h, today), lines = statement(h.ledger, account.id)
-  const f = choices.through <= near.through ? near : householdForecast(h, today, { through: choices.through })
+  const f = outlook(h, today), lines = statement(h.ledger, account.id)
   const low = isCash(account) ? lowPoint(f, account.id, choices.through - today, account.lowBalanceAlert) : undefined
   return {
     ...shared,

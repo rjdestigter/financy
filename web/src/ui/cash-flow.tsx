@@ -15,6 +15,7 @@ import { MoneyText } from "./money.tsx"
 import { Picker } from "./picker.tsx"
 import { type Session, useServices } from "./services.ts"
 import { DeleteTransaction, TransactionSheet } from "./transaction-sheet.tsx"
+import { useSheet } from "./use-sheet.ts"
 
 interface Dealing {
   readonly household: Household
@@ -217,7 +218,7 @@ export const CashFlowScreen = ({ account, onPickAccount, onUpdateBalance, ...dea
   const [filter, setFilter] = useState(noFilter)
   // Months opened or closed by hand. The rest are as they start: up to next month open.
   const [toggled, setToggled] = useState<ReadonlyMap<Day, boolean>>(new Map())
-  const [sheet, setSheet] = useState<{ readonly kind: "record" } | { readonly kind: "edit" | "delete"; readonly was: Told }>()
+  const [sheet, setSheet] = useSheet<{ readonly kind: "record" } | { readonly kind: "edit" | "delete"; readonly was: Told }>(dealing.session)
   const span = back.find((b) => b.id === since)!
   const view = useMemo(() => cashFlow(household, {
     account, filter, showsTransfers, from: span.from(today), through: ahead.find((a) => a.id === range)!.through(today)

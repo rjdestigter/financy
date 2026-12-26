@@ -6,7 +6,7 @@ import type { Household } from "../contexts/household/index.ts"
 import { categoryPath, findAccount, isDebt, problemWith, takesTypedIn, type Told, type TypedIn } from "../contexts/ledger/index.ts"
 import { type AccountId, type CategoryId, type Day, Days, type Moment, Money } from "../shared-kernel/index.ts"
 import { AmountField, DayField, fromDateValue, readAmount, Sheet, toDateValue } from "./amount-and-day.tsx"
-import { dealNow, send } from "./dealing.tsx"
+import { send } from "./dealing.tsx"
 import { showCents } from "./field-number.ts"
 import { Picker } from "./picker.tsx"
 import { Problem } from "./problem.tsx"
@@ -87,6 +87,7 @@ export const TransactionSheet = ({ account, household, onClose, onDelete, sessio
     else setRefused(why)
   }
 
+  const other = typed.to === undefined ? undefined : findAccount(household.ledger, typed.to)
   const picks = accounts.map((a) => ({ id: a.id, name: a.name }))
   return (
     <Sheet
@@ -145,7 +146,7 @@ export const TransactionSheet = ({ account, household, onClose, onDelete, sessio
         </p>
       )}
       {stands && <p className="hint">{stands} {!isFixed && <Button className="link" onPress={() => setUnlinked(true)}>Unlink</Button>}</p>}
-      {isTransfer && !isFixed && !isArrival && typed.to !== undefined && isDebt(findAccount(household.ledger, typed.to)!) && (
+      {isTransfer && !isFixed && !isArrival && other && isDebt(other) && (
         <p className="hint">It lowers what's owed there.</p>
       )}
     </Sheet>
@@ -155,18 +156,21 @@ export const TransactionSheet = ({ account, household, onClose, onDelete, sessio
 /** Asks before a transaction is taken out. */
 export const DeleteTransaction = ({ household, onClose, session, was }: Omit<SheetProps, "today"> & { readonly was: Told }) => {
   const { fresh } = useServices()
+  const [refused, setRefused] = useState<string>()
   return (
     <Modal className="sheet" isOpen isDismissable onOpenChange={(open) => !open && onClose()}>
       <Dialog role="alertdialog">
         <Heading slot="title">Delete {was.typed.payee || "this transaction"}?</Heading>
         <p className="subtitle">{beforeDeleting(was)}</p>
+        {refused && <Problem text={refused} />}
         <div className="buttons">
           <Button className="button" autoFocus onPress={onClose}>Cancel</Button>
           <Button
             className="button danger"
             onPress={() => {
-              dealNow(session, deleteTransaction(household, was.row, fresh()))
-              onClose()
+              const why = send(session, deleteTransaction(household, was, fresh()))
+              if (why === undefined) onClose()
+              else setRefused(why)
             }}
           >
             Delete

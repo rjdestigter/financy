@@ -74,17 +74,22 @@ export const householdForecast = (h: Household, today: Day, { scenario, through 
   })
 
 const aYear = 366
+/** Where the household's own forecast ends, for what's told of the time ahead as a whole: a year, or as far as it looks. */
+export const usualEnd = ({ preferences }: Household, today: Day): Day =>
+  Days.latest(Days.addDays(today, aYear), Days.addMonths(today, preferences.projectionMonths))
+/** The last day any screen looks ahead to: twenty years on, or as far as the household looks. */
+export const lastDayAhead = ({ preferences }: Household, today: Day): Day => Days.addMonths(today, Math.max(240, preferences.projectionMonths))
+
 const looked = new WeakMap<Household, { readonly today: Day; readonly forecast: Forecast }>()
 
 /**
- * The one forecast every screen's figures come from: a year, or as far as the household looks. How far it goes can change
- * where a moved card payment fits, so another length could show another balance for the same day.
+ * The one forecast every screen's figures come from, and every payment is looked up in. How far it goes can change where a
+ * moved card payment fits, so another length could show another balance for the same day.
  */
 export const outlook = (h: Household, today: Day): Forecast => {
   const known = looked.get(h)
   if (known?.today === today) return known.forecast
-  const through = Days.latest(Days.addDays(today, aYear), Days.addMonths(today, h.preferences.projectionMonths))
-  const forecast = householdForecast(h, today, { through })
+  const forecast = householdForecast(h, today, { through: lastDayAhead(h, today) })
   looked.set(h, { today, forecast })
   return forecast
 }

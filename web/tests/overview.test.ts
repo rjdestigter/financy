@@ -2,6 +2,7 @@ import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { accountGroups } from "../src/application/account-view.ts"
 import { markAllAsDone } from "../src/application/dealing.ts"
+import { cashFlow, noFilter } from "../src/application/cash-flow.ts"
 import { balanceLine, mainAccount, overview } from "../src/application/overview.ts"
 import { change, type Household } from "../src/contexts/household/index.ts"
 import type { Account } from "../src/contexts/ledger/index.ts"
@@ -74,6 +75,13 @@ describe("the figures", () => {
       const side = new Map(accountGroups(h, on).flatMap((g) => g.accounts.map((a) => [a.account.id, a.balance])))
       expect(v.balance).toBe(side.get(v.account.id))
       expect(balanceLine(h, v.account, on, 90).ahead[0]).toEqual({ day: on, balance: v.balance })
+    }
+  })
+  it("are the same on a day however far ahead Cash flow looks", () => {
+    const h = demo(), v = overview(h, d(today))!
+    for (const m of [2, 60, 240]) {
+      const f = cashFlow(h, { account: v.account.id, through: Days.addMonths(d(today), m), from: d(today), showsTransfers: true, filter: noFilter }, d(today))
+      expect(f.months.find((x) => x.name === "Jan 2027")!.closing).toBe(balanceLine(h, v.account, d(today), 90).ahead.find((p) => p.day === d("2027-01-31"))!.balance)
     }
   })
   it("the chart's past is what the bank printed, joined to today", () => {

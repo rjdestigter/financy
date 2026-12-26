@@ -9,7 +9,7 @@ import { Window } from "./window.tsx"
 const lookEvery = 5_000
 
 const isBusyTyping = (): boolean =>
-  document.querySelector("[role=dialog]") !== null || document.activeElement instanceof HTMLInputElement
+  document.querySelector("[role=dialog], [role=alertdialog]") !== null || document.activeElement instanceof HTMLInputElement
 
 /** Records what's due of the items set to record themselves: when the app opens, after each change, and on a new day. */
 const useKeepingUp = (session: Session, { fresh, today }: Services): void => {

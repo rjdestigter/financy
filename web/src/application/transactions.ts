@@ -1,7 +1,7 @@
 import { Result } from "effect"
 import type { Household, HouseholdCommand } from "../contexts/household/index.ts"
 import {
-  accountPostings, entryTyped, entryWith, findAccount, problemWith, type RecordedEntry, register, registerRows, tell, type Told, type TypedIn
+  accountPostings, entryTyped, findAccount, problemWith, type RecordedEntry, register, tell, type Told, type TypedIn
 } from "../contexts/ledger/index.ts"
 import { type CategoryId, type Day, Days, type EntryId, Money, type RowId } from "../shared-kernel/index.ts"
 import { type Dealt, type Fresh, NotDealt } from "./dealing.ts"
@@ -51,16 +51,17 @@ const fileAgain = ({ row, typed: was }: Told, { category, memo, payee }: TypedIn
   })
 }
 
+/** Whether one is as it was when it was opened. Another window or device can have changed it since. */
+const isAsOpened = (now: Told, was: Told): boolean => now.entry === was.entry || JSON.stringify(now.entry) === JSON.stringify(was.entry)
+const changedSince = () => refuse("That transaction was changed somewhere else while this was open. Close this and open it again.")
+
 /** Saves what was changed in the sheet it was opened in. `unlink` says it wasn't the scheduled payment it stood for. */
 export const changeTransaction = (
   h: Household, was: Told, typed: TypedIn, today: Day, fresh: Fresh, { unlink = false }: { readonly unlink?: boolean } = {}
 ): Doing => {
   const { row } = was, now = tell(h.ledger, row)
   if (!now) return goneSince()
-  // Another window or device can have changed it while its sheet was open.
-  if (now.entry !== was.entry && JSON.stringify(now.entry) !== JSON.stringify(was.entry)) {
-    return refuse("That transaction was changed somewhere else while this was open. Close this and open it again.")
-  }
+  if (!isAsOpened(now, was)) return changedSince()
   if (was.isImported) return fileAgain(was, typed)
   const wrong = problemWith(h.ledger, typed, today, was)
   if (wrong) return refuse(wrong.message)
@@ -83,12 +84,13 @@ export const fileUnder = (h: Household, row: RowId, category: CategoryId): Doing
   }) : goneSince()
 }
 
-export const deleteTransaction = (h: Household, row: RowId, fresh: Fresh): Doing => {
-  const entry = entryWith(h.ledger, row)
-  if (!entry) return goneSince()
+export const deleteTransaction = (h: Household, was: Told, fresh: Fresh): Doing => {
+  const { entry, row, typed } = was, now = tell(h.ledger, row)
+  if (!now) return goneSince()
+  if (!isAsOpened(now, was)) return changedSince()
   return Result.succeed({
     command: ledger({ kind: "removeRow", row, adjustments: idsFor(entry, fresh) }),
-    says: `Deleted ${registerRows(entry).find((r) => r.row === row)?.payee || "that transaction"}.`
+    says: `Deleted ${typed.payee || "that transaction"}.`
   })
 }
 

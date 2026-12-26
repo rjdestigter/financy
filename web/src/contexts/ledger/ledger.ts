@@ -8,6 +8,7 @@ import {
   accountPostings, type AccountPosting, type AdjustmentEntry, Entry, isBalanced, movements, type OpeningEntry,
   partsAddUp, type Posting, type RecordedEntry, type RowPart
 } from "./entry.ts"
+import { registerRows } from "./register.ts"
 
 /** The first thing that comes twice, if any. */
 const repeated = (ids: ReadonlyArray<string>): string | undefined => {
@@ -218,7 +219,8 @@ const absorb = (ledger: Ledger, entry: RecordedEntry, posting: AccountPosting, i
   if (!account) return []
   const opening = openingOf(ledger, posting.account), where = madeUpIn(account, opening, entry, posting)
   const day = Days.earliest(opening?.day ?? Infinity as Day, Days.addDays(posting.day ?? entry.day, -1))
-  const restated = opening && { ...opening, day, amount: where === "opening" ? Money.subtract(opening.amount, posting.amount) : opening.amount }
+  // Its day can change here; what it was worked back from can't.
+  const restated = opening && { ...opening, workedBackFrom: opening.workedBackFrom ?? { day: opening.day }, day, amount: where === "opening" ? Money.subtract(opening.amount, posting.amount) : opening.amount }
   return [
     ...(restated && (restated.day !== opening.day || restated.amount !== opening.amount) ? [{ kind: "openingRestated", opening: restated } as const] : []),
     ...(where === "adjustment" ? adjust(ledger, posting.account, account.known.day, Money.negate(posting.amount), id) : [])
@@ -299,18 +301,25 @@ const release = (ledger: Ledger, entry: RecordedEntry, posting: AccountPosting, 
     : []
 }
 
+/** What's left of a transfer when its other side is taken out: what it was for stays with it. */
+const withoutOtherSide = (entry: RecordedEntry, kept: AccountPosting): RecordedEntry => {
+  const { parts: _, ...mine } = kept, was = registerRows(entry).find((r) => r.row === kept.row)
+  return {
+    ...entry,
+    postings: [mine, ...(was?.parts ?? [{ amount: kept.amount }]).map(({ amount, ...forWhat }: RowPart): Posting => ({ to: "transit", amount: Money.negate(amount), ...forWhat }))]
+  }
+}
+
 const decideRemoveRow = (ledger: Ledger, { adjustments, row }: Extract<LedgerCommand, { kind: "removeRow" }>): Decision => {
   const found = findRow(ledger, row)
   if (!found) return notThere()
   const { entry } = found
-  const kept = accountPostings(entry).filter((p) => p.row !== row && isImported(p))
-  const gone = accountPostings(entry).filter((p) => !kept.includes(p))
+  const kept = accountPostings(entry).find((p) => p.row !== row && isImported(p))
+  const gone = accountPostings(entry).filter((p) => p !== kept)
   if (adjustments.length < gone.length) return refuse("missingId", "Each account in the entry needs an id for its adjustment.")
   if (repeated([...adjustments, ...ledger.entries.map((e) => e.id)])) return refuse("alreadyThere", "The id for an adjustment is taken.")
   return Result.succeed([
-    kept.length === 0
-      ? { kind: "entryRemoved", entry: entry.id }
-      : { kind: "entryRestated", entry: { ...entry, postings: [...kept, { to: "transit", amount: Money.negate(Money.sum(kept.map((p) => p.amount))) }] } },
+    kept ? { kind: "entryRestated", entry: withoutOtherSide(entry, kept) } : { kind: "entryRemoved", entry: entry.id },
     ...gone.flatMap((p, i) => release(ledger, entry, p, adjustments[i] as EntryId))
   ])
 }

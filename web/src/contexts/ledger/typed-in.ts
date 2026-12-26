@@ -164,9 +164,16 @@ export const entryTyped = (ledger: Ledger, given: TypedIn, ids: TypedIds, was?: 
   // Its category, where the other side was never seen, or the tax a bank kept back.
   const rest = was && isSameMove ? elsewhere(was.entry) : []
   if (to === undefined) {
+    if (isSameAmount && rest.length > 0) return entry([from, ...rest])
     const known = rest.find((p) => p.to === "transit")
     return entry([from, { ...(known ?? { to: "transit" }), amount: Money.negate(signed) }])
   }
   const held = isSameAmount ? rest : []
-  return entry([from, side(to, Money.subtract(amount, Money.sum(held.map((p) => p.amount))), ids.arrived), ...held])
+  const arrived = side(to, Money.subtract(amount, Money.sum(held.map((p) => p.amount))), ids.arrived)
+  // What the side it arrives on was filed under stays with it, and what it was made of while that still fits.
+  const there = isSameMove ? before.find((p) => p.account === to) : undefined
+  return entry([from, {
+    ...arrived, ...(there?.filedUnder === undefined ? {} : { filedUnder: there.filedUnder }),
+    ...(there?.parts && there.amount === arrived.amount ? { parts: there.parts } : {})
+  }, ...held])
 }

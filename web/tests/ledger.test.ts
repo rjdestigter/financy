@@ -3,7 +3,7 @@ import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
 import {
   type Account, balanceOn, countsSinceKnown, emptyLedger, handle, type Ledger, type LedgerCommand, postingsOf, rateFor,
-  type RecordedEntry, type RowPart
+  type RecordedEntry, register, type RowPart
 } from "../src/contexts/ledger/index.ts"
 import { type AccountId, type CategoryId, type Cents, Days, type EntryId, type Moment, Money, type RowId } from "../src/shared-kernel/index.ts"
 
@@ -128,6 +128,15 @@ describe("the ledger", () => {
 })
 
 describe("taking out and refiling", () => {
+  it("an opening that doesn't say what it was worked back from still gives back what it took", () => {
+    const a = account("Chequing", 200_000, d("2026-12-01")), opened = run(open(a))
+    const before: Ledger = {
+      ...opened, entries: opened.entries.flatMap((e) => (e.kind === "opening" ? [{ kind: e.kind, id: e.id, account: e.account, amount: e.amount, day: d("2026-11-01") }] : []))
+    }
+    const spent = purchase(a.id, -3000, d("2026-10-20")), one = Result.getOrThrow(handle(before, spent))
+    const none = Result.getOrThrow(handle(one, { kind: "removeRow", row: register(one)[0]!.row, adjustments: [id<EntryId>()] }))
+    for (const day of ["2026-11-01", "2026-11-30", "2026-12-01"]) expect(balanceOn(none, a.id, d(day))).toBe(200_000)
+  })
   const taken = (l: Ledger, row: RowId) => handle(l, { kind: "removeRow", row, adjustments: [id<EntryId>(), id<EntryId>()] })
   const onDays = (l: Ledger, a: Account) => Array.from({ length: 60 }, (_, i) => balanceOn(l, a.id, Days.addDays(d("2026-11-01"), i)))
 
