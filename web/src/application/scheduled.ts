@@ -10,7 +10,7 @@ import { type AccountId, type Cents, type Day, Days, Money, type ScheduledItemId
 import { type CountedOnTop, countedOnTop } from "./budget/counted-on-top.ts"
 import { colourKey } from "./colour.ts"
 import { type Dealt, type Fresh, NotDealt } from "./dealing.ts"
-import { comesFromBills, sizeOfBill, typicalOf } from "./expected-bills.ts"
+import { comesFromBills, riseOf, sizeOfBill, typicalOf } from "./expected-bills.ts"
 import { outlook } from "./household-forecast.ts"
 import { inflationOf } from "./looking-ahead.ts"
 
@@ -192,7 +192,7 @@ export const scheduledDetails = (h: Household, item: ScheduledItem, today: Day):
 
 /** What "Rises each year" comes to, in words. */
 export const riseWords = (h: Household, item: Pick<ScheduledItem, "amount" | "id" | "rises">, today: Day): string => {
-  const { amount, rises } = item
+  const { amount } = item, rises = riseOf(h, item)
   if (!rises) return "The forecast keeps today's amount for good. For spending that follows prices (groceries, utilities, insurance), have it rise with inflation."
   const now = typicalOf(h, item, today) ?? typicalAmount(amount), inflation = inflationOf(h), { month, year } = Days.civil(today), first = Days.civil(rises.from).year
   const on = (years: number): Day => Days.day(year + years, month, 1)
