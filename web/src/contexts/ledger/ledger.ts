@@ -477,10 +477,10 @@ const decideFileRow = (ledger: Ledger, { filedUnder: under, memo, parts, payee, 
   if (parts && [under, ...parts.map((p) => p.category)].some((c) => c !== undefined && !categories.has(c))) {
     return refuse("unknownCategory", "That category isn't there any more.")
   }
-  const said = worded(entry, posting, { memo, payee }), { awaitingReview: _, filedUnder, needsReview, ...rest } = said.posting
+  const said = worded(entry, posting, { memo, payee }), { awaitingReview: _, filedUnder, isEstimated, needsReview, ...rest } = said.posting
   const whole = parts ? under : filedUnder
   const isEdited = parts !== undefined && areLinesChanged(registerRows(entry).find((r) => r.row === row)!.parts, parts)
-  const mine: AccountPosting = { ...rest, ...(whole === undefined ? {} : { filedUnder: whole }), ...(isEdited ? { hasOwnLines: true } : {}) }
+  const mine: AccountPosting = { ...rest, ...(whole === undefined ? {} : { filedUnder: whole }), ...(isEdited ? { hasOwnLines: true } : isEstimated ? { isEstimated } : {}) }
   const filed = (one: AccountPosting): RecordedEntry =>
     ({ ...said.entry, postings: parts ? [one, ...parts.map(postingFor)] : entry.postings.map((p) => (p === posting ? one : p)) })
   // Looked at, but still without a category: it goes on waiting for one.
