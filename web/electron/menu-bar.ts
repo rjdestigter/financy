@@ -51,6 +51,7 @@ const known = (given: unknown): InMenuBar | undefined => {
 
 export interface MenuBarItem {
   readonly isShown: () => boolean
+  readonly clear: () => void
 }
 
 /** `bringForward` gives the window, in front and opened again if it was closed. */
@@ -65,7 +66,7 @@ export const showInMenuBar = (
     return Menu.buildFromTemplate([
       { label: heading.replaceAll("&", "&&"), enabled: false },
       ...groups.flatMap(({ lines, name }, i): ReadonlyArray<MenuItemConstructorOptions> => [
-        ...(i > 0 ? [{ type: "separator" as const }] : []), ...(name === undefined ? [] : [{ label: name, enabled: false }]), ...lines.map(line)
+        ...(i > 0 ? [{ type: "separator" as const }] : []), ...(name === undefined ? [] : [{ label: name.replaceAll("&", "&&"), enabled: false }]), ...lines.map(line)
       ]),
       { type: "separator" }, { label: "Open Financy", click: () => void bringForward() }
     ])
@@ -87,5 +88,5 @@ export const showInMenuBar = (
     if (isOwnPage(event.senderFrame?.url)) show(known(given))
   })
   nativeTheme.on("updated", () => show(last))
-  return { isShown: () => tray !== undefined }
+  return { isShown: () => tray !== undefined, clear: () => show(undefined) }
 }

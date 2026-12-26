@@ -108,9 +108,10 @@ const saveBeforeClosing = (window: BrowserWindow): void => {
     e.preventDefault()
     if (state === "asking") return
     state = "asking"
-    const stays = goesOnClosed && !isQuitting && menuBar?.isShown() === true
     const mayClose = async (): Promise<boolean> => {
       if (await isAllSaved(window)) return true
+      // Quitting can ask while it's out of sight.
+      window.show()
       const { response } = await dialog.showMessageBox(window, {
         type: "warning",
         message: "Your last changes aren't saved.",
@@ -122,6 +123,8 @@ const saveBeforeClosing = (window: BrowserWindow): void => {
       return response === 1
     }
     void mayClose().then((may) => {
+      // Looked at now: quitting may have been asked for while the page saved.
+      const stays = goesOnClosed && !isQuitting && menuBar?.isShown() === true
       state = may && !stays ? "closing" : "open"
       if (!may) isQuitting = false
       else if (stays) window.hide()
@@ -147,6 +150,9 @@ const openWindow = (): BrowserWindow => {
   })
   window.webContents.on("will-navigate", (e) => e.preventDefault())
 
+  // Its last figure would only grow old.
+  window.webContents.on("render-process-gone", () => menuBar?.clear())
+
   saveBeforeClosing(window)
   void window.loadURL(`${page}/${testDay ? `?today=${encodeURIComponent(testDay)}` : ""}`)
   return window
@@ -155,6 +161,7 @@ const openWindow = (): BrowserWindow => {
 /** The window in front, out of the Dock or opened again if need be. */
 const bringForward = (): BrowserWindow => {
   const window = BrowserWindow.getAllWindows()[0] ?? openWindow()
+  if (window.webContents.isCrashed()) window.reload()
   if (window.isMinimized()) window.restore()
   window.show()
   window.focus()
