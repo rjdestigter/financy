@@ -1,7 +1,7 @@
 import { Result } from "effect"
 import { type Bill, type BillFile, billFrom, BillRefusal, type FiledBill, totalOfBill } from "../../contexts/billing/index.ts"
 import { change, type Household, type HouseholdCommand, type HouseholdRefusal, schedulingFacts } from "../../contexts/household/index.ts"
-import { afterBill, type BillSplit, findAccount, isImported, register, type RegisterRow } from "../../contexts/ledger/index.ts"
+import { afterBill, type BillSplit, findAccount, isImported, paysInFull, register, type RegisterRow } from "../../contexts/ledger/index.ts"
 import { dueOn, recognisedFrom, recognisedThrough, type ScheduledItem } from "../../contexts/scheduling/index.ts"
 import { type Day, Days, type EntryId, Money, type ScheduledItemId } from "../../shared-kernel/index.ts"
 import type { Dealt, Fresh } from "../dealing.ts"
@@ -52,11 +52,12 @@ const paidAlready = (h: Household, item: ScheduledItem, nominal: Day, fresh: Fre
   const into = `into the bill's ${count(lines.length, "line")}`, other = `${paid}, not the bill's ${money(bill.amount)}, so it's left as it is.`
   const says = ((): string => {
     switch (after.kind) {
+      case "kept": return known ? `What you wrote for ${which} is left as it is.` : `Also matched ${which} to this bill. What you wrote for it is left as it is.`
       case "other": return `T${which.slice(1)} was ${other}`
       case "split": return known ? `Also split ${which} ${into}.` : `Also matched ${which} to this bill and split it ${into}.`
       case "matched": return `Also matched ${which} to this bill. It was ${other}`
       case "corrected": return `Also corrected ${which}, which was recorded from the estimate: ${paid} → ${money(bill.amount)}, split into the bill's lines.`
-      case "replaced": return `Also matched ${which} to this bill${after.split.lines ? ` and split it ${into}` : `. It was ${other.replace(/\.$/, "")}`}. It takes the place of the ${money(Money.negate(after.estimate.amount))} recorded from the estimate.`
+      case "replaced": return `Also matched ${which} to this bill${after.split.lines ? ` and split it ${into}` : paysInFull(row.amount, bill.amount) ? ". What you wrote for it is left as it is" : `. It was ${other.replace(/\.$/, "")}`}. It takes the place of the ${money(Money.negate(after.estimate.amount))} recorded from the estimate.`
     }
   })()
   return { split: after.kind === "other" ? undefined : after.split, says }
