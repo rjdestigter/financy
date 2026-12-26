@@ -2,7 +2,7 @@ import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { amountIn, dayIn, separatorOf, table, tidy } from "../src/contexts/importing/cells.ts"
 import { readByLayout } from "../src/contexts/importing/csv-layout.ts"
-import { type FileRow, guessLayout, type KeptLayout, readBankFile, readingPositiveAs, readKnown, unsure } from "../src/contexts/importing/index.ts"
+import { type FileRow, guessLayout, type KeptLayout, newestBalance, readBankFile, readingPositiveAs, readKnown, unsure } from "../src/contexts/importing/index.ts"
 import { ofxAmount, ofxDay } from "../src/contexts/importing/ofx.ts"
 import { textOf } from "../src/infrastructure/bank-file-text.ts"
 import { type AccountId, type Cents, Days, Money } from "../src/shared-kernel/index.ts"
@@ -361,3 +361,16 @@ describe("the text of a file", () => {
 })
 
 it("the sums are exact", () => expect(Money.sum(file(chequing).rows.map((r) => r.amount))).toBe(60_863 as Cents))
+
+describe("a FullAccount file", () => {
+  const full = (...rows: ReadonlyArray<string>) => `"FullAccount",Date,"Description","ChequeNumber","DebitAmount","CreditAmount","Balance"\n${rows.join("\n")}\n`
+  const rows = ['"cheq-0",12/01/2026,"RENT",,1000.00,,2000.00', '"cheq-0",12/04/2026,"COFFEE",,4.50,,1995.50', '"cheq-0",12/04/2026,"GROCER",,95.50,,1900.00']
+  it("ends on its latest balance, whichever way it runs", () => {
+    for (const some of [rows, rows.toReversed(), rows.slice(1), rows.slice(1).toReversed()]) {
+      expect(newestBalance(file(full(...some)).rows, Days.day(2026, 12, 7))).toMatchObject({ amount: 190_000, day: Days.day(2026, 12, 4) })
+    }
+  })
+  it("is refused for an amount that can't be read, never taken as nothing", () => {
+    expect(whyNot(full(rows[0]!, '"cheq-0",12/02/2026,"SHOES",,CAD 5.00,,'))).toBe("Row 3's amount, CAD 5.00, isn't one Financy can read, so nothing was imported from this file.")
+  })
+})

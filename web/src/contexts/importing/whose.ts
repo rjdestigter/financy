@@ -1,5 +1,5 @@
 import { type AccountId, type Cents, type Day, Days } from "../../shared-kernel/index.ts"
-import type { AccountKind } from "../ledger/index.ts"
+import { type AccountKind, debtKinds } from "../ledger/index.ts"
 import { unnamedAccount } from "./bank-file.ts"
 import type { FileRow } from "./file-row.ts"
 
@@ -31,7 +31,7 @@ export const kindNamed = (name: string): AccountKind | undefined => {
   const text = name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase(), words = ` ${text.split(/\P{L}+/u).filter(Boolean).join(" ")} `
   return beginnings.find(([, some]) => some.some((b) => words.includes(` ${b}`)))?.[0] ??
     // An OFX card statement has no kind of its own.
-    (words.startsWith(" card ") || text.split(/\s+/).some(isCardNumber) ? "creditCard" : undefined)
+    (words.startsWith(" card ") || text.split(/[\s'"]+/).some(isCardNumber) ? "creditCard" : undefined)
 }
 
 // ── The accounts here ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -84,6 +84,17 @@ export const newestBalance = (rows: ReadonlyArray<FileRow>, today: Day): GivenBa
   return newest && { amount: newest.amount, day: newest.day, isAlone: newest.row.isBalanceOnly === true }
 }
 
+/**
+ * The balance a file gives an account, when it's news: as of the day the account's is `known` for or later. Strictly later when
+ * the file has nothing else that's new for it. An account that was added without one takes the first it's given.
+ */
+export const newsOfBalance = (rows: ReadonlyArray<FileRow>, { hasNews, isWaiting, known, today }: {
+  readonly known: Day; readonly today: Day; readonly isWaiting: boolean; readonly hasNews: boolean
+}): GivenBalance | undefined => {
+  const given = newestBalance(rows, today)
+  return given && (isWaiting || given.day > known || (hasNews && !given.isAlone && given.day === known)) ? given : undefined
+}
+
 // ── The ones that aren't here ───────────────────────────────────────────────────────────────────────────────────────
 
 /** An account a file is for that isn't here yet, as far as the file says. */
@@ -133,3 +144,7 @@ export const unknownAccounts = (rows: ReadonlyArray<FileRow>, accounts: Readonly
     }
   })
 }
+
+/** Whether a file's unknown account can be one of this kind: not when what the file says of it rules that out. */
+export const couldBeA = (kind: AccountKind, { kind: said }: Pick<UnknownAccount, "kind">): boolean =>
+  kind !== "asset" && kind !== "cash" && (said === undefined || kind === said || debtKinds.has(kind) === debtKinds.has(said))

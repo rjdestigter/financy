@@ -28,7 +28,7 @@ export type Doubt = (typeof doubts)[number]
 
 /** A file that isn't read, and why. Nothing of it is taken. */
 export class FileRefusal extends Schema.TaggedError<FileRefusal>()("FileRefusal", {
-  reason: Schema.Literals(["unrecognised", "empty", "misdated", "severalAccounts", "unsure", "whichWayIn"]),
+  reason: Schema.Literals(["unrecognised", "empty", "misdated", "illegible", "severalAccounts", "unsure", "whichWayIn"]),
   message: Schema.String
 }) {}
 export type Read<T> = Result.Result<T, FileRefusal>
@@ -45,6 +45,7 @@ export const empty = () => refuse("empty", "The file has no transactions in it."
 export const misdated = (row: string, written: string) => refuse("misdated", written === ""
   ? `${row} has no date, so nothing was imported from this file.`
   : `${row}'s date, ${written}, isn't a real date, so nothing was imported from this file.`)
+export const illegible = (row: string, written: string) => refuse("illegible", `${row}'s amount, ${written}, isn't one Financy can read, so nothing was imported from this file.`)
 export const severalAccounts = (names: ReadonlyArray<string>) => refuse("severalAccounts",
   `This file could be for ${names.join(" or ")}: their statements are laid out the same way, and it doesn't say which account it's from.`)
 

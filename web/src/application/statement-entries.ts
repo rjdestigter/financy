@@ -1,10 +1,10 @@
 import { businessCalendar } from "../contexts/calendar/index.ts"
-import { madeOf } from "../contexts/forecast/index.ts"
+import { madeOf, mortgageLines } from "../contexts/forecast/index.ts"
 import { type Household, paidByJobs } from "../contexts/household/index.ts"
 import { byRules, type FileRow, typedInPairs } from "../contexts/importing/index.ts"
 import {
-  type Account, accountPostings, type AccountPosting, type BankFacts, type Category, type CategoryRole, filedAs, isImported, type Ledger, type Posting, postingFor, type RecordedEntry,
-  register, type RegisterRow, registerRows, type RowPart, type Settles, withoutOtherSide
+  type Account, accountPostings, asTheBankHas, type BankFacts, type Category, type CategoryRole, clearsWithin, filedAs, isFiled, isImported, joined, type Ledger, madeUpOf, onItsWay, otherSideOf,
+  postingFor, type RecordedEntry, register, registerRows, type RowPart, type Settles, withAmount, withoutOtherSide
 } from "../contexts/ledger/index.ts"
 import { paymentOn, splitter } from "../contexts/mortgage/index.ts"
 import { amountOn, occurrences, paymentsNear, type Recognisable, recognise, recognisedFrom, recognisedThrough, scheduledAmount } from "../contexts/scheduling/index.ts"
@@ -67,65 +67,7 @@ const matchTextOf = (h: Household, item: ScheduledItemId | undefined): ReadonlyA
   item === undefined ? [] : h.scheduling.items.find((i) => i.id === item)?.matchText ??
     (h.mortgage?.paymentRuleID === item ? h.mortgage.paymentMatchText : h.mortgage?.extras.find((x) => x.id === item)?.matchText) ?? []
 
-// ── Entries ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-const isFiled = (r: Pick<RegisterRow, "category" | "isMove" | "parts">): boolean => r.isMove || r.category !== undefined || r.parts.every((p) => p.category !== undefined)
-
-/** The other side of a part of a move that was only seen on one side. */
-const onItsWay = ({ amount, category, line }: RowPart): Posting => ({ to: "transit", amount: Money.negate(amount), ...under(category), ...(line && { line }) })
-
-/** The entry with what one of its rows was made of. */
-const madeUpOf = (entry: RecordedEntry, row: RowId, parts: ReadonlyArray<RowPart>, isMove = entry.isMove): RecordedEntry => {
-  const own = accountPostings(entry)
-  return own.length > 1
-    ? { ...entry, postings: entry.postings.map((p) => (p.to === "account" && p.row === row ? { ...p, parts } : p)) }
-    : { ...entry, isMove, postings: [...own, ...parts.map(isMove ? onItsWay : postingFor)] }
-}
-
-/** The entry with what the bank says of one of its rows. The other side of a move keeps its own day and words. */
-const asTheBankHas = (entry: RecordedEntry, posting: AccountPosting, { day, memo, payee }: { readonly day: Day; readonly payee: string; readonly memo: string }, said: Partial<AccountPosting>): RecordedEntry => {
-  const isAlone = accountPostings(entry).length === 1, { day: _, memo: __, payee: ___, ...rest } = posting
-  const own = isAlone ? {} : { ...(day === entry.day ? {} : { day }), ...(payee === entry.payee ? {} : { payee }), ...(memo === entry.memo ? {} : { memo }) }
-  const mine: AccountPosting = { ...rest, ...own, ...said }
-  return { ...entry, ...(isAlone ? { day, memo, payee } : {}), postings: entry.postings.map((p) => (p === posting ? mine : p)) }
-}
-
-/**
- * The entry for a payment that was recorded with another amount than went through. What it was made of doesn't fit any more, so
- * the whole of it goes where most of it did. A side the bank has already seen can't change: it's left on its own.
- */
-const withAmount = (entry: RecordedEntry, r: RegisterRow, amount: Cents): { readonly entry: RecordedEntry; readonly leaves?: RecordedEntry } => {
-  if (r.amount === amount) return { entry }
-  const posted = accountPostings(entry), was = posted.find((p) => p.row === r.row)!, other = posted.find((p) => p !== was)
-  const { parts: _, ...mine } = was, posting = { ...mine, amount }
-  if (!other) return { entry: madeUpOf({ ...entry, postings: [posting] }, r.row, [{ amount, ...under(r.category ?? r.parts[0]?.category) }]) }
-  if (isImported(other)) {
-    const { filedUnder, ...alone } = posting
-    return { entry: { ...entry, postings: [alone, onItsWay({ amount, ...under(filedUnder) })] }, leaves: withoutOtherSide(entry, other) }
-  }
-  const { parts: __, ...theirs } = other, held = entry.postings.filter((p) => p.to !== "account")
-  const arrived = { ...theirs, amount: Money.negate(Money.sum([amount, ...held.map((p) => p.amount)])) }
-  return { entry: { ...entry, postings: entry.postings.map((p) => (p === was ? posting : p === other ? arrived : p)) } }
-}
-
-/** The two sides of a transfer, each seen by its own bank, as the one move they are. */
-const joined = (left: RecordedEntry, arrived: RecordedEntry): RecordedEntry => {
-  const [mine] = accountPostings(left), [theirs] = accountPostings(arrived), [r] = registerRows(left)
-  const { awaitingReview: _, needsReview: __, filedUnder, ...from } = mine!, { awaitingReview: ___, filedUnder: ____, needsReview: _____, parts: ______, ...to } = theirs!
-  const category = filedUnder ?? r!.category, isSplit = r!.parts.length > 1 || r!.parts.some((p) => p.line)
-  return {
-    ...left, isMove: true,
-    postings: [
-      { ...from, ...(category === undefined ? {} : { filedUnder: category }), ...(isSplit ? { parts: r!.parts } : {}) },
-      { ...to, ...(arrived.day === left.day ? {} : { day: arrived.day }), ...(arrived.payee === left.payee ? {} : { payee: arrived.payee }), ...(arrived.memo === left.memo ? {} : { memo: arrived.memo }) }
-    ]
-  }
-}
-
 // ── All of a statement ──────────────────────────────────────────────────────────────────────────────────────────────
-
-/** How far apart the two sides of a transfer can clear, in days. */
-const clearsWithin = 3
 
 /** The entries for rows that aren't here yet, the oldest first. */
 export const statementEntries = (h: Household, rows: ReadonlyArray<NewRow>, { id }: Fresh): StatementEntries => {
@@ -242,9 +184,7 @@ const joinTransfers = (h: Household, before: ReadonlyMap<EntryId, RecordedEntry>
   })
   const used = new Set<EntryId>()
   for (const { entry, r } of alone.filter(({ r }) => r.isMove && r.amount < 0 && goesTo.has(r.posting.settles?.item as ScheduledItemId)).toSorted((a, b) => a.r.day - b.r.day)) {
-    const to = goesTo.get(r.posting.settles!.item), away = (x: RegisterRow) => Math.abs(x.day - r.day)
-    const [side] = alone.filter((x) => x.r.account === to && x.r.amount === -r.amount && away(x.r) <= clearsWithin && !used.has(x.entry.id) && (x.r.isMove || !isFiled(x.r)) && !x.r.posting.settles)
-      .toSorted((a, b) => Number(b.r.isMove) - Number(a.r.isMove) || away(a.r) - away(b.r))
+    const to = goesTo.get(r.posting.settles!.item), side = otherSideOf(r, alone.filter((x) => x.r.account === to && !used.has(x.entry.id)))
     if (!side || !(fresh.has(r.row) || fresh.has(side.r.row))) continue
     used.add(side.entry.id)
     now.set(entry.id, joined(entry, side.entry))
@@ -252,8 +192,6 @@ const joinTransfers = (h: Household, before: ReadonlyMap<EntryId, RecordedEntry>
     else now.delete(side.entry.id)
   }
 }
-
-const ours: ReadonlySet<string> = new Set(["Interest", "Principal", "Property tax"])
 
 /**
  * What each regular mortgage payment was made of, as far as what's recorded now says: a mortgage's own statement has the bank's
@@ -271,7 +209,7 @@ const splitPayments = ({ daysOff, ledger, mortgage }: Household, now: Working, i
     const nominal = r.posting.settles!.nominal!, turn = (turns.get(nominal) ?? 0) + 1
     turns.set(nominal, turn)
     const lines = r.parts.filter((p) => p.line)
-    if (!lines.every((p) => (p.category === undefined ? ours.has(p.line!.name) : roles.has(p.category) || ours.has(p.line!.name)))) continue
+    if (!lines.every((p) => (p.category === undefined ? mortgageLines.has(p.line!.name) : roles.has(p.category) || mortgageLines.has(p.line!.name)))) continue
     const made = split({ nominal, turn, amount: Money.negate(r.amount), day: r.day })
     if (!made) continue
     const parts = madeOf({ split: made }, ledger.categories).map(({ amount, category, name }): RowPart => (

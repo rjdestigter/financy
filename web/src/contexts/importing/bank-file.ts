@@ -2,8 +2,8 @@ import { Result } from "effect"
 import { type AccountId, type Cents, Days, Money } from "../../shared-kernel/index.ts"
 import { amountIn, cell, dayIn, figure, plainAmount, type Row, table } from "./cells.ts"
 import { type CsvGuess, guessLayout } from "./csv-guess.ts"
-import { type CsvLayout, readByLayout, runOf } from "./csv-layout.ts"
-import { empty, type FileRow, misdated, oneSpaced, type Read, severalAccounts, unrecognised } from "./file-row.ts"
+import { type CsvLayout, numbered, readByLayout, runOf, type Unnumbered } from "./csv-layout.ts"
+import { empty, type FileRow, illegible, misdated, oneSpaced, type Read, severalAccounts, unrecognised } from "./file-row.ts"
 import { isOfx, ofxFormat, readOfx } from "./ofx.ts"
 
 /* A bank's file, whichever kind it is: the first reader that knows it takes it. */
@@ -26,20 +26,23 @@ const needed = ["fullaccount", "date", "description", "debitamount", "creditamou
 /** "FullAccount",Date,"Description","ChequeNumber","DebitAmount","CreditAmount","Balance" */
 const readFullAccount = (all: ReadonlyArray<Row>): Read<ReadonlyArray<FileRow>> => Result.gen(function*() {
   const names = all[0]!.map((c) => c.toLowerCase()), [account, date, description, debit, credit] = needed.map((n) => names.indexOf(n)) as [number, number, number, number, number]
-  const last = Math.max(account, date, description, debit, credit), balance = names.indexOf("balance"), rows: Array<FileRow> = []
+  const last = Math.max(account, date, description, debit, credit), balance = names.indexOf("balance"), rows: Array<Unnumbered> = []
   if ([account, date, description, debit, credit].includes(-1)) return yield* unrecognised()
   for (const [index, row] of all.slice(1).entries()) {
     if (row.length <= last) continue
     const written = cell(row, date).split(" ")[0]!, day = dayIn(written), out = plainAmount(cell(row, debit)), into = plainAmount(cell(row, credit))
     if (day === undefined && out === undefined && into === undefined) continue
     if (day === undefined) return yield* misdated(`Row ${index + 2}`, written)
+    // Left out, it would be money gone without a word.
+    const garbled = [debit, credit].map((c) => cell(row, c)).find((w) => w !== "" && plainAmount(w) === undefined)
+    if (garbled !== undefined) return yield* illegible(`Row ${index + 2}`, garbled)
     const after = balance < 0 ? undefined : plainAmount(cell(row, balance))
     rows.push({
-      accountText: cell(row, account), day, description: oneSpaced(cell(row, description)), amount: Money.subtract(into ?? Money.zero, out ?? Money.zero), index,
+      accountText: cell(row, account), day, description: oneSpaced(cell(row, description)), amount: Money.subtract(into ?? Money.zero, out ?? Money.zero),
       ...(after === undefined ? {} : { balance: after })
     })
   }
-  return rows
+  return numbered(rows)
 })
 
 /** Nothing for an empty cell. Undefined for anything but an amount that isn't below zero. */

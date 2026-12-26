@@ -68,6 +68,9 @@ const mortgageParts = [
   { name: "Property tax", of: "tax", role: "propertyTax" }
 ] as const satisfies ReadonlyArray<{ name: string; of: keyof MortgageSplit; role: CategoryRole }>
 
+/** What those parts are called on its lines. */
+export const mortgageLines: ReadonlySet<string> = new Set(mortgageParts.map((p) => p.name))
+
 /** What a mortgage payment is made of, signed as the row that leaves. Nothing for any other payment. */
 export const madeOf = ({ split }: Pick<ForecastItem, "split">, categories: ReadonlyArray<Category>) =>
   split === undefined ? [] : mortgageParts.flatMap(({ name, of, role }) =>

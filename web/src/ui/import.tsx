@@ -37,7 +37,7 @@ const Whose = ({ household, onLeave, onSay, waiting }: { readonly household: Hou
   const called = calledInFile(unknown), title = called.charAt(0).toUpperCase() + called.slice(1)
   const name = made.name.trim()
   return (
-    <li className="whose" role="group" aria-label={title}>
+    <li><div className="whose" role="group" aria-label={title}>
       <h3>{title}</h3>
       <p className="subtitle">
         {unknown.transactions > 0 ? `${count(unknown.transactions, "transaction")}, ${range(unknown.from, unknown.to)}` : "No transactions"}
@@ -60,7 +60,7 @@ const Whose = ({ household, onLeave, onSay, waiting }: { readonly household: Hou
         <Button className="button" onPress={onLeave}>Not now</Button>
         <Button className="button prominent" isDisabled={!picked && name === ""} onPress={() => setRefused(onSay(picked ? picked.id : { ...made, name }))}>Import</Button>
       </div>
-    </li>
+    </div></li>
   )
 }
 
@@ -116,7 +116,7 @@ export const ImportScreen = ({ household, importing: { onChoose, onLeave, onSay,
               <ul>
                 {waiting.map((w) => (
                   <Whose
-                    key={`${w.unknown.accountText} ${w.files.map((f) => f.name).join()}`} household={household} waiting={w}
+                    key={w.unknown.accountText} household={household} waiting={w}
                     onLeave={() => {
                       onLeave(w)
                       goOn()

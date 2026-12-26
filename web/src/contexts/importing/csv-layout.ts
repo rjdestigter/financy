@@ -91,7 +91,7 @@ export const amountOf = ({ amount, amountFlipped, credit, debit }: CsvLayout, ro
   return paid === undefined || received === undefined ? undefined : Money.cents(Math.abs(received) - Math.abs(paid))
 }
 
-type Unnumbered = Omit<FileRow, "index">
+export type Unnumbered = Omit<FileRow, "index">
 type Line =
   | { readonly kind: "row"; readonly row: Unnumbered; readonly width: number }
   /** An amount without a day that exists. */
@@ -137,7 +137,7 @@ const lineOf = (layout: CsvLayout, used: ReadonlySet<number>, row: Row, name: st
 }
 
 /** Newest first, one account at a time: a file can hold several, one after the other. Dates say which way they run, or on a single day the balance does. */
-const numbered = (rows: ReadonlyArray<Unnumbered>): ReadonlyArray<FileRow> => {
+export const numbered = (rows: ReadonlyArray<Unnumbered>): ReadonlyArray<FileRow> => {
   const places = new Map<Unnumbered, number>()
   for (const mine of Map.groupBy(rows, (r) => r.accountText).values()) {
     const first = mine[0]!.day, last = mine.at(-1)!.day

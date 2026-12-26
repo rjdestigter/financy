@@ -20,7 +20,8 @@ it.each([
   ["4500********5560", "creditCard"], ["5200000000001234", "creditCard"], ["Visa", "creditCard"], ["MASTERCARD 5200000000001234", "creditCard"],
   ["Chequing Plan - 0 - 55501234-cheq-0", "chequing"], ["Compte chèques 12345", "chequing"], ["Épargne", "savings"], ["Prêt auto 55", "loan"], ["Marge de crédit 9", "loan"],
   ["Line of Credit", "loan"], ["Carte de crédit", "creditCard"], ["Hypothèque 1", "mortgage"], ["Mortgage 000-1", "mortgage"], ["01234-5551234", undefined], ["Maple Bank", undefined],
-  ["", undefined], ["Sloan 123", undefined], ["Client card 5560", undefined]
+  ["", undefined], ["Sloan 123", undefined], ["Client card 5560", undefined],
+  ["'5191230000001177'", "creditCard"]
 ])("the kind of account %s is", (name, kind) => expect(kindNamed(name)).toBe(kind))
 
 describe("the account a name in a file is for", () => {

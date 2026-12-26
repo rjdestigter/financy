@@ -3,7 +3,7 @@ import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
 import { markAsDone } from "../src/application/dealing.ts"
 import { householdForecast } from "../src/application/household-forecast.ts"
-import { importFile, importFiles, importWaiting, type NewAccount, proposedAccount } from "../src/application/import-file.ts"
+import { importFile, importFiles, importWaiting, type NewAccount, proposedAccount, waitingWith } from "../src/application/import-file.ts"
 import { recordTransaction } from "../src/application/transactions.ts"
 import { change, type Household } from "../src/contexts/household/index.ts"
 import { type PayeeRule, typedInPairs, typedInWithin } from "../src/contexts/importing/index.ts"
@@ -135,6 +135,13 @@ describe("a statement", () => {
     const said = Result.getOrThrow(importWaiting(h, waiting[0]!, { name: "My card", kind: "creditCard" }, today, fresh())), then = sound(Result.getOrThrow(change(h, said.command)))
     expect([said.waiting, said.isRefused, known(then, "My card")]).toEqual([[], false, [-1286.44, "2026-12-06"]])
     expect(rowsOf(then, then.ledger.accounts.at(-1)!).length).toBe(6)
+  })
+  it("files with one name wait side by side, and one that's read again waits once", () => {
+    const h = home([account("Everyday", 0, "2026-10-01")], { keys: { Everyday: "7781234" } }), name = "accountactivity.ofx"
+    const later = cardOfx.replaceAll("20261205", "20261206").replaceAll("C-", "D-")
+    const one = importFiles(h, [{ name, text: cardOfx }], today, fresh()).waiting, both = importFiles(h, [{ name, text: later }], today, fresh()).waiting
+    expect(waitingWith(one, both).map((w) => [w.files.map((f) => f.text), w.unknown.transactions])).toEqual([[[cardOfx, later], 6]])
+    expect(waitingWith(one, importFiles(h, [{ name, text: cardOfx }], today, fresh()).waiting)).toEqual(one)
   })
   it("IM-08: a quiet month gives its balance alone", () => {
     const { card, h } = both()

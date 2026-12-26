@@ -1,10 +1,10 @@
 import { Result } from "effect"
 import { change, type Household, type HouseholdCommand } from "../contexts/household/index.ts"
 import {
-  type AccountHere, type BankFile, FileRefusal, type FileRow, type FileToPlace, type Found, type Here, type ImportRecord, kindNamed, lookUp, newestBalance, ownersAmong, placeFile,
+  type AccountHere, type BankFile, couldBeA, FileRefusal, type FileRow, type FileToPlace, type Found, type Here, type ImportRecord, kindNamed, lookUp, newsOfBalance, ownersAmong, placeFile,
   type PlacedFile, unknownAccounts, type UnknownAccount, unnamedAccount, whatIsHere
 } from "../contexts/importing/index.ts"
-import { type Account, type AccountKind, findAccount, isDebt, type KnownBalance, register } from "../contexts/ledger/index.ts"
+import { type Account, type AccountKind, findAccount, type KnownBalance, register } from "../contexts/ledger/index.ts"
 import { type AccountId, type Day, Days, type EntryId, type PartId } from "../shared-kernel/index.ts"
 import type { Fresh } from "./dealing.ts"
 import { type NewRow, statementEntries } from "./statement-entries.ts"
@@ -70,15 +70,9 @@ const oldestFirst = (a: FileRow, b: FileRow): number => a.day - b.day || b.index
 const knownDay = (h: Household, { id, known }: Account): Day =>
   h.mortgage?.accountID === id ? Days.latest(known.day, h.mortgage.balanceKnown ?? h.mortgage.balanceDate) : known.day
 
-/**
- * The balance a file gives an account, when it's news: as of the day the account's is known for or later. Strictly later when the
- * file has nothing else that's new for it. An account that was added without one takes the first it's given.
- */
 const newBalance = (h: Household, account: Account, rows: ReadonlyArray<FileRow>, hasNews: boolean, today: Day): Pick<KnownBalance, "amount" | "day"> | undefined => {
-  const given = newestBalance(rows, today), since = knownDay(h, account)
-  if (!given) return undefined
-  const isWaiting = account.waitingForBalance === true && account.known.setAt === undefined
-  return isWaiting || given.day > since || (hasNews && !given.isAlone && given.day === since) ? { amount: given.amount, day: given.day } : undefined
+  const given = newsOfBalance(rows, { hasNews, today, known: knownDay(h, account), isWaiting: account.waitingForBalance === true && account.known.setAt === undefined })
+  return given && { amount: given.amount, day: given.day }
 }
 
 const names = new Intl.ListFormat("en", { type: "conjunction", style: "long" })
@@ -162,8 +156,7 @@ export const keepRefusal = (file: string, { message }: FileRefusal, { id, now }:
 // ── Saying whose it is ──────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The accounts a file's unknown one can be: not one whose kind rules it out. */
-export const couldBe = (h: Household, { kind }: UnknownAccount): ReadonlyArray<Account> =>
-  h.ledger.accounts.filter((a) => a.kind !== "asset" && a.kind !== "cash" && (kind === undefined || a.kind === kind || isDebt(a) === (kind === "creditCard" || kind === "loan" || kind === "mortgage")))
+export const couldBe = (h: Household, unknown: UnknownAccount): ReadonlyArray<Account> => h.ledger.accounts.filter((a) => couldBeA(a.kind, unknown))
 
 /** A new account for what a file calls one, as the person put it. */
 export interface NewAccount {
@@ -209,11 +202,12 @@ export const waitingWith = (waiting: ReadonlyArray<Waiting>, more: ReadonlyArray
   const isSame = (o: Waiting) => o.unknown.importKey !== undefined && o.unknown.importKey === w.unknown.importKey
   const had = all.find(isSame)
   if (!had) return [...all, w]
-  const [older, newer] = had.unknown.to > w.unknown.to ? [w.unknown, had.unknown] : [had.unknown, w.unknown]
-  const names = new Set(w.files.map((f) => f.name))
-  const both: Waiting = {
+  // A file can be read again while it waits. Banks give different ones the same name, so it's the text that says.
+  const again = (f: FileToImport) => w.files.find((n) => n.name === f.name && n.text === f.text)
+  const files = had.files.map((f) => again(f) ?? f), more = w.files.filter((f) => !files.includes(f)), [older, newer] = had.unknown.to > w.unknown.to ? [w.unknown, had.unknown] : [had.unknown, w.unknown]
+  const both: Waiting = more.length === 0 ? { ...had, files } : {
     unknown: { ...newer, balance: newer.balance ?? older.balance, from: Days.earliest(older.from, newer.from), transactions: older.transactions + newer.transactions },
-    files: [...had.files.filter((f) => !names.has(f.name)), ...w.files]
+    files: [...files, ...more]
   }
   return all.map((o) => (o === had ? both : o))
 }, waiting)
