@@ -1,4 +1,4 @@
-import { balanceAt, type ForecastItem, itemsFor, type LowPoint, lowPoint } from "../contexts/forecast/index.ts"
+import { balanceAt, type Forecast, type ForecastItem, itemsFor, type LowPoint, lowPoint } from "../contexts/forecast/index.ts"
 import type { Household } from "../contexts/household/index.ts"
 import {
   type Account, type AccountKind, balancesOn, categoryPath, findAccount, isCash, statement, type StatementLine
@@ -24,12 +24,28 @@ const groups: ReadonlyArray<{ name: string; owed: boolean; kinds: ReadonlyArray<
   { name: "Loans owed", owed: true, kinds: ["mortgage", "loan"] }
 ]
 
+/** How far ahead an account is looked at. */
+export const daysAhead = 60
+
+const looked = new WeakMap<Household, { readonly today: Day; readonly forecast: Forecast }>()
+/**
+ * The one forecast every figure here comes from. How far it goes can change where a moved card payment fits, so another
+ * length could show another balance for the same day.
+ */
+const outlook = (h: Household, today: Day): Forecast => {
+  const known = looked.get(h)
+  if (known?.today === today) return known.forecast
+  const forecast = householdForecast(h, today, { through: Days.addDays(today, daysAhead) })
+  looked.set(h, { today, forecast })
+  return forecast
+}
+
 /**
  * What each account has today, everywhere it's shown: the forecast's first day. That's what's recorded, with what's due
  * today or late taken as gone through.
  */
 const balancesToday = (h: Household, today: Day): ReadonlyMap<AccountId, Cents> => {
-  const f = householdForecast(h, today, { through: today })
+  const f = outlook(h, today)
   return new Map([...balancesOn(h.ledger, today)].map(([id, recorded]) => [id, balanceAt(f, id, today) ?? recorded]))
 }
 
@@ -79,11 +95,8 @@ export interface AccountView {
   readonly categoryName: (id: Parameters<ReturnType<typeof categoryPath>>[0]) => string
 }
 
-/** How far ahead an account is looked at. */
-export const daysAhead = 60
-
 const aheadOf = (h: Household, account: Account, today: Day): Ahead | undefined => {
-  const f = householdForecast(h, today, { through: Days.addDays(today, daysAhead) })
+  const f = outlook(h, today)
   const end = balanceAt(f, account.id, f.through)
   if (end === undefined) return undefined
   return {

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { accountGroups, accountView, daysAhead } from "../src/application/account-view.ts"
+import { householdForecast } from "../src/application/household-forecast.ts"
+import { balanceAt } from "../src/contexts/forecast/index.ts"
 import type { Household } from "../src/contexts/household/index.ts"
 import { accountPostings, balancesOn } from "../src/contexts/ledger/index.ts"
 import type { ScheduledItem } from "../src/contexts/scheduling/index.ts"
@@ -22,6 +24,26 @@ describe("what the window shows of an account", () => {
     expect(accountGroups(household, today).map((g) => [g.name, Money.compactMoney(g.total)])).toEqual([
       ["Cash", "$18.4k"], ["Investments", "$121.1k"], ["Home & assets", "$585k"], ["Credit cards owed", "$3.6k"], ["Loans owed", "$333k"]
     ])
+  })
+  it("today's balance is the one what's coming up starts from, also after a card payment was moved", () => {
+    const card = household.ledger.accounts.find((a) => a.name === "Cashback Mastercard")!
+    for (let day = today; day < today + 45; day++) {
+      const on = Days.addDays(day, 0), gym = household.scheduling.items.find((i) => i.name === "Gym membership")!
+      const h: Household = {
+        ...household,
+        ledger: {
+          ...household.ledger,
+          accounts: household.ledger.accounts.map((a) => a.id !== card.id ? a : {
+            ...a, movedPayments: [{ kind: "charge", item: gym.id, nominal: Days.fromIso("2026-12-15")!, to: on }]
+          })
+        }
+      }
+      const f = householdForecast(h, on, { through: Days.addDays(on, daysAhead) })
+      for (const { account, balance } of accountGroups(h, on).flatMap((g) => g.accounts)) {
+        expect(balance).toBe(balanceAt(f, account.id, on) ?? balance)
+        expect(accountView(h, account.id, on)!.balance).toBe(balance)
+      }
+    }
   })
   it("every past line carries the balance after it, ending at today's", () => {
     const { balance, past } = view()
