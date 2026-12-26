@@ -10,16 +10,19 @@ import { Picker } from "./picker.tsx"
 
 /* When something is due: how it repeats, from when, until when, and what a weekend does to it. */
 
-type Repeats = "once" | "weekly" | "biweekly" | "monthly" | "twiceMonthly" | "everyMonths" | "yearly" | "dates"
+type Repeats = "once" | "weekly" | "biweekly" | "everyWeeks" | "monthly" | "twiceMonthly" | "everyMonths" | "yearly" | "dates"
 const repeats: ReadonlyArray<{ readonly id: Repeats; readonly name: string }> = [
   { id: "once", name: "Once" }, { id: "weekly", name: "Every week" }, { id: "biweekly", name: "Every 2 weeks" }, { id: "monthly", name: "Monthly" },
   { id: "twiceMonthly", name: "Twice a month" }, { id: "everyMonths", name: "Every few months" }, { id: "yearly", name: "Yearly" }, { id: "dates", name: "On specific dates" }
 ]
-const repeatsOf = (r: Recurrence): Repeats => (r.kind === "weekly" ? (r.weeks > 1 ? "biweekly" : "weekly") : r.kind)
+const repeatsOf = (r: Recurrence): Repeats => (r.kind !== "weekly" ? r.kind : r.weeks === 1 ? "weekly" : r.weeks === 2 ? "biweekly" : "everyWeeks")
+/** The ways to pick from. Three weeks or more apart is only there while it's what an item has. */
+const waysFor = (r: Recurrence): typeof repeats =>
+  (r.kind === "weekly" && r.weeks > 2 ? repeats.toSpliced(3, 0, { id: "everyWeeks", name: `Every ${r.weeks} weeks` }) : repeats)
 
 const on = (day: number): MonthDay => ({ kind: "day", day })
 /** The way to repeat, from a date it happened on. */
-const from: { readonly [K in Exclude<Repeats, "once">]: (day: Day) => Recurrence } = {
+const from: { readonly [K in Exclude<Repeats, "once" | "everyWeeks">]: (day: Day) => Recurrence } = {
   weekly: (anchor) => ({ kind: "weekly", weeks: 1, anchor }),
   biweekly: (anchor) => ({ kind: "weekly", weeks: 2, anchor }),
   monthly: (day) => ({ kind: "monthly", on: on(Days.civil(day).day) }),
@@ -85,8 +88,8 @@ export const ScheduleEditor = ({ dates, onSave, schedule }: {
     <>
       <div className="fields">
         <Picker
-          label="Repeats" options={repeats} value={repeatsOf(recurrence)}
-          onPick={(way) => way !== repeatsOf(recurrence) && onSave(way === "once" ? onceOn(schedule, placedOn(schedule)) : repeatingFrom(schedule, from[way]))}
+          label="Repeats" options={waysFor(recurrence)} value={repeatsOf(recurrence)}
+          onPick={(way) => way !== repeatsOf(recurrence) && way !== "everyWeeks" && onSave(way === "once" ? onceOn(schedule, placedOn(schedule)) : repeatingFrom(schedule, from[way]))}
         />
         {recurrence.kind === "once" && <DayInPlace label="Date" value={recurrence.on} onSave={(day) => onSave(onceOn(schedule, day))} />}
         <Repeating recurrence={recurrence} onSave={(r) => set({ recurrence: r })} />
