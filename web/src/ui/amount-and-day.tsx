@@ -48,17 +48,20 @@ export const DayField = ({ autoFocus = false, label, max, min, onChange, problem
   </DateField>
 )
 
-export const Sheet = ({ action, children, onClose, onSave, subtitle, title }: {
+export const Sheet = ({ action, aside, children, isWide = false, onClose, onSave, subtitle, title }: {
   readonly title: string; readonly subtitle?: string; readonly action: string; readonly children: ReactNode
   readonly onSave: () => void; readonly onClose: () => void
+  /** What else can be done, away from the buttons. */
+  readonly aside?: ReactNode; readonly isWide?: boolean
 }) => (
-  <Modal className="sheet" isOpen isDismissable onOpenChange={(open) => !open && onClose()}>
+  <Modal className={isWide ? "sheet wide" : "sheet"} isOpen isDismissable onOpenChange={(open) => !open && onClose()}>
     <Dialog>
       <Form onSubmit={(e) => { e.preventDefault(); onSave() }} validationBehavior="aria">
         <Heading slot="title">{title}</Heading>
         {subtitle && <p className="subtitle">{subtitle}</p>}
         {children}
         <div className="buttons">
+          {aside && <span className="aside">{aside}</span>}
           <Button className="button" onPress={onClose}>Cancel</Button>
           <Button className="button prominent" type="submit">{action}</Button>
         </div>

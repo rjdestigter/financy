@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState } from "react"
 import { Button, Menu, MenuItem, MenuTrigger, Popover } from "react-aria-components"
-import { accountGroups, accountView } from "../application/account-view.ts"
+import { accountGroups } from "../application/account-view.ts"
 import { mainAccount, overview } from "../application/overview.ts"
 import { canUndo, isSaving } from "../application/session.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { type AccountId, Days } from "../shared-kernel/index.ts"
-import { AccountScreen } from "./account-screen.tsx"
+import { CashFlowScreen } from "./cash-flow.tsx"
 import { Check, Close, More, Warning } from "./icons.tsx"
 import { download, KeptCopies } from "./kept-copies.tsx"
 import { useOpenFile } from "./open-file.ts"
@@ -93,20 +93,20 @@ export const Window = ({ household, session, state }: {
 }) => {
   const today = useServices().today()
   const [screen, setScreen] = useState<Screen>("overview")
-  const [picked, setPicked] = useState<AccountId>()
+  const [picked, setPicked] = useState<AccountId | "all">()
   const [updating, setUpdating] = useState(false)
   // A balance half typed was for the household that was here. It isn't carried over to another one.
   if (updating && !state.matches("ready")) setUpdating(false)
   const groups = useMemo(() => accountGroups(household, today), [household, today])
   const main = mainAccount(household)?.id ?? groups[0]?.accounts[0]?.account.id
-  const selected = household.ledger.accounts.some((a) => a.id === picked) ? picked : main
-  const view = useMemo(() => selected && accountView(household, selected, today), [household, selected, today])
+  const selected = household.ledger.accounts.find((a) => a.id === picked)?.id ?? main
+  const shown = groups.flatMap((g) => g.accounts).find((a) => a.account.id === selected)
   const over = useMemo(() => overview(household, today), [household, today])
   const openAccount = (id: AccountId) => {
     setPicked(id)
     setScreen("cashFlow")
   }
-  const isElsewhere = screen === "cashFlow" && selected !== main
+  const isElsewhere = screen === "cashFlow" && picked !== "all" && selected !== main
 
   return (
     <div className="window">
@@ -128,13 +128,23 @@ export const Window = ({ household, session, state }: {
             ? over
               ? <OverviewScreen view={over} household={household} session={session} today={today} onOpenAccount={openAccount} />
               : <NoChequing />
-            : view
-            ? <AccountScreen key={view.account.id} view={view} household={household} session={session} today={today} onUpdateBalance={() => setUpdating(true)} />
-            : <p className="none">This household has no accounts yet.</p>}
+            : shown
+            ? (
+              <CashFlowScreen
+                account={picked === "all" ? undefined : selected} household={household} session={session} today={today}
+                onPickAccount={(id) => setPicked(id ?? "all")} onUpdateBalance={() => setUpdating(true)}
+              />
+            )
+            : (
+              <>
+                <h1>Cash flow</h1>
+                <p className="none">This household has no accounts yet.</p>
+              </>
+            )}
         </div>
       </main>
-      {updating && view && (
-        <UpdateBalance account={view.account} balance={view.balance} session={session} onClose={() => setUpdating(false)} />
+      {updating && shown && (
+        <UpdateBalance account={shown.account} balance={shown.balance} session={session} onClose={() => setUpdating(false)} />
       )}
     </div>
   )

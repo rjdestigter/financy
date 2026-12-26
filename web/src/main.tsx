@@ -10,7 +10,7 @@ import { browserFolder } from "./infrastructure/household-file/browser-folder.ts
 import { read, writeHousehold } from "./infrastructure/household-file/codec.ts"
 import { Folder } from "./infrastructure/household-file/folder.ts"
 import { fileRepository } from "./infrastructure/household-file/repository.ts"
-import { Days, type EntryId, momentFromDate } from "./shared-kernel/index.ts"
+import { Days, type EntryId, dateFromMoment, momentFromDate } from "./shared-kernel/index.ts"
 import { App } from "./ui/app.tsx"
 import type { Services } from "./ui/services.ts"
 import "./ui/styles.css"
@@ -58,6 +58,10 @@ const services: Services = {
     return chosenDay ?? Days.day(now.getFullYear(), now.getMonth() + 1, now.getDate())
   },
   now: () => momentFromDate(new Date()),
+  sayWhen: (at) => {
+    const then = dateFromMoment(at), day = Days.day(then.getFullYear(), then.getMonth() + 1, then.getDate())
+    return `${Days.mediumDate(day)} at ${then.toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit", hour12: true }).replace("a.m.", "AM").replace("p.m.", "PM")}`
+  },
   newEntryId: () => newId() as EntryId,
   fresh: () => ({ now: momentFromDate(new Date()), id: newId }),
   readFile: async (file) => {

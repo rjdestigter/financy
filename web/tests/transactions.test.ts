@@ -27,6 +27,7 @@ const after = (h: Household, doing: ReturnType<typeof deleteTransaction>): House
 const why = (doing: ReturnType<typeof deleteTransaction>) => (Result.isFailure(doing) ? doing.failure.message : undefined)
 const last = (h: Household): RecordedEntry => h.ledger.entries.findLast((e): e is RecordedEntry => e.kind === "recorded")!
 const rowOf = (h: Household): RowId => accountPostings(last(h))[0]!.row
+const opened = (h: Household) => tell(h.ledger, rowOf(h))!
 const balances = (h: Household, ...of: ReadonlyArray<Account>) => of.map((a) => balanceOn(h.ledger, a.id, today))
 const [food, loans] = ["Groceries", "Car loan"].map((name) => demo().ledger.categories.find((c) => c.name === name)!.id) as [CategoryId, CategoryId]
 
@@ -64,14 +65,14 @@ describe("changing one", () => {
       domain: "ledger",
       command: { kind: "setKnownBalance", account: a.id, known: { amount: $(2900), day: d("2026-12-09"), setAt: 200 as Moment }, adjustment: fresh().id() as EntryId, today }
     }))
-    const now = after(set, changeTransaction(set, rowOf(set), spent(a, { day: d("2026-12-08"), amount: $(90), payee: "Grocer" }), today, fresh(300)))
+    const now = after(set, changeTransaction(set, opened(set), spent(a, { day: d("2026-12-08"), amount: $(90), payee: "Grocer" }), today, fresh(300)))
     expect(balances(now, a)).toEqual([$(2900)])
     expect(tell(now.ledger, rowOf(now))).toMatchObject({ recordedAt: 100, typed: { payee: "Grocer", amount: $(90), category: food } })
     // From one kind to another, and to another account.
     const b = savings(), two = home([a, b]), one = after(two, recordTransaction(two, spent(a), today, fresh()))
-    const moved = after(one, changeTransaction(one, rowOf(one), spent(a, { kind: "transfer", to: b.id, category: undefined }), today, fresh()))
+    const moved = after(one, changeTransaction(one, opened(one), spent(a, { kind: "transfer", to: b.id, category: undefined }), today, fresh()))
     expect(balances(moved, a, b)).toEqual([$(2915.88), $(184.12)])
-    expect(balances(after(moved, changeTransaction(moved, rowOf(moved), spent(b), today, fresh())), a, b)).toEqual([$(3000), $(15.88)])
+    expect(balances(after(moved, changeTransaction(moved, opened(moved), spent(b), today, fresh())), a, b)).toEqual([$(3000), $(15.88)])
   })
   it("FC-72: a loan payment keeps its category when only its note changes, and still stands for its payment", () => {
     const a = chequing(), car = account("Car", -5000, "2026-12-06", { kind: "loan" })
@@ -81,18 +82,28 @@ describe("changing one", () => {
     const opened = tell(paid.ledger, accountPostings(last(paid))[1]!.row)!
     expect(opened.typed).toMatchObject({ kind: "transfer", account: a.id, to: car.id, amount: $(150) })
     expect(standsFor(paid, opened)).toBe("Counts as Car payment on Dec 10, 2026, so it comes off the forecast.")
-    const noted = after(paid, changeTransaction(paid, opened.row, { ...opened.typed, memo: "early" }, today, fresh()))
+    const noted = after(paid, changeTransaction(paid, opened, { ...opened.typed, memo: "early" }, today, fresh()))
     const [left, arrived] = accountPostings(last(noted))
     expect([left!.filedUnder, left!.settles?.item, arrived!.filedUnder]).toEqual([loans, h.scheduling.items[0]!.id, undefined])
-    const unlinked = after(paid, changeTransaction(paid, opened.row, opened.typed, today, fresh(), { unlink: true }))
+    const unlinked = after(paid, changeTransaction(paid, opened, opened.typed, today, fresh(), { unlink: true }))
     expect(householdForecast(unlinked, today).items.some((i) => i.nominal === today)).toBe(true)
   })
   it("UA-78: an imported one keeps its amount, day and account, whatever is asked", () => {
     const a = chequing(), h = home([a], [], [row(a, -84.12, "2026-12-08", undefined, undefined, { bank: { fingerprint: "x", description: "GROCER 12" } })])
-    const now = after(h, changeTransaction(h, rowOf(h), spent(a, { amount: $(1), day: d("2026-12-01"), payee: "Grocer" }), today, fresh()))
+    const now = after(h, changeTransaction(h, opened(h), spent(a, { amount: $(1), day: d("2026-12-01"), payee: "Grocer" }), today, fresh()))
     expect(balances(now, a)).toEqual(balances(h, a))
     expect(tell(now.ledger, rowOf(now))!.typed).toMatchObject({ amount: $(84.12), day: d("2026-12-08"), payee: "Grocer", category: food })
     expect(tell(after(h, fileUnder(h, rowOf(h), food)).ledger, rowOf(h))!.typed.category).toBe(food)
+  })
+})
+
+describe("changed elsewhere", () => {
+  it("UA-80: a sheet left open doesn't write over what changed since", () => {
+    const a = chequing(), h = home([a]), one = after(h, recordTransaction(h, spent(a), today, fresh())), was = opened(one)
+    const other = after(one, recordTransaction(one, spent(a, { payee: "Other" }), today, fresh()))
+    expect(after(other, changeTransaction(other, was, spent(a, { memo: "x" }), today, fresh())).ledger.entries).toHaveLength(3)
+    const changed = after(one, changeTransaction(one, was, spent(a, { amount: $(5) }), today, fresh()))
+    expect(why(changeTransaction(changed, was, spent(a), today, fresh()))).toContain("changed somewhere else")
   })
 })
 

@@ -11,13 +11,13 @@ const openDemo = async (page: Page) => {
   await chooser.setFiles(demo)
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Overview")
   await page.getByRole("button", { name: "Cash flow", exact: true }).click()
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Everyday Chequing")
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Cash flow")
 }
 const account = (page: Page, name: string) => page.getByRole("option", { name })
 const setBalance = async (page: Page, amount: string) => {
   await page.getByRole("button", { name: "Update balance…" }).click()
-  await page.getByRole("textbox").fill(amount)
-  await page.getByRole("button", { name: "Save" }).click()
+  await page.getByRole("dialog").getByRole("textbox").fill(amount)
+  await page.getByRole("button", { name: "Save", exact: true }).click()
 }
 
 test("a version 5 file opens with the balances the Mac app shows", async ({ page }) => {
@@ -31,11 +31,10 @@ test("a version 5 file opens with the balances the Mac app shows", async ({ page
 test("the balance ahead is shown, and follows a change", async ({ page }) => {
   await openDemo(page)
   const stat = (label: string) => page.locator(".stats > div", { hasText: label }).locator(".figure")
-  const coming = page.getByRole("region", { name: "Coming up" })
-  await expect(stat("Lowest in 60 days")).toHaveText("$1,668.84")
-  await expect(coming.getByRole("row", { name: /Rewards Visa payment/ }).first()).toContainText("−$1,798.83")
+  await expect(stat("Lowest")).toHaveText("$1,669")
+  await expect(page.locator("tr.expected").filter({ hasText: "Rewards Visa payment" }).first()).toContainText("−$1,798.83")
   await setBalance(page, "1,184.52")
-  await expect(stat("Lowest in 60 days")).toHaveText("−$331.16")
+  await expect(stat("Lowest")).toHaveText("−$331")
 })
 
 test("a new balance is saved by itself, can be undone, and is there after a reload", async ({ page }) => {
@@ -62,7 +61,7 @@ test("something that isn't an amount isn't saved", async ({ page }) => {
   await openDemo(page)
   await setBalance(page, "lots")
   await expect(page.getByText("Type an amount, such as 1,250.00.")).toBeVisible()
-  await page.getByRole("textbox").fill("1,000,000,000.01")
+  await page.getByRole("dialog").getByRole("textbox").fill("1,000,000,000.01")
   await expect(page.getByText("a billion dollars at most")).toBeVisible()
 })
 
@@ -110,7 +109,7 @@ test("a balance can't be dated ahead of today", async ({ page }) => {
   await openDemo(page)
   await page.getByRole("button", { name: "Update balance…" }).click()
   await page.getByRole("spinbutton", { name: /year/ }).fill("2027")
-  await page.getByRole("button", { name: "Save" }).click()
+  await page.getByRole("button", { name: "Save", exact: true }).click()
   await expect(page.getByText("Pick today or an earlier day.")).toBeVisible()
 })
 

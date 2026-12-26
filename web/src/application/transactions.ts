@@ -57,12 +57,16 @@ const fileAgain = ({ row, typed: was }: Told, { category, memo, payee }: TypedIn
   })
 }
 
-/** Saves what was changed in its sheet. `unlink` says it wasn't the scheduled payment it stood for. */
+/** Saves what was changed in the sheet it was opened in. `unlink` says it wasn't the scheduled payment it stood for. */
 export const changeTransaction = (
-  h: Household, row: RowId, typed: TypedIn, today: Day, fresh: Fresh, { unlink = false }: { readonly unlink?: boolean } = {}
+  h: Household, was: Told, typed: TypedIn, today: Day, fresh: Fresh, { unlink = false }: { readonly unlink?: boolean } = {}
 ): Doing => {
-  const was = tell(h.ledger, row)
-  if (!was) return goneSince()
+  const { row } = was, now = tell(h.ledger, row)
+  if (!now) return goneSince()
+  // Another window or device can have changed it while its sheet was open.
+  if (now.entry !== was.entry && JSON.stringify(now.entry) !== JSON.stringify(was.entry)) {
+    return refuse("That transaction was changed somewhere else while this was open. Close this and open it again.")
+  }
   if (was.isImported) return fileAgain(was, typed)
   const why = whyNotRecorded(typed, today, was)
   if (why !== undefined) return refuse(why)

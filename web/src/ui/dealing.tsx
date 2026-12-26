@@ -2,8 +2,7 @@ import type { DateValue } from "@internationalized/date"
 import { Result } from "effect"
 import { useState } from "react"
 import { Button, Menu, MenuItem, MenuTrigger, Popover } from "react-aria-components"
-import type { ComingUp } from "../application/account-view.ts"
-import { dontSkip, markAsDone, moveThisOne, type Movable, otherBudget, skipThisOne } from "../application/dealing.ts"
+import { type Choices, dontSkip, markAsDone, moveThisOne, type Movable, otherBudget, skipThisOne } from "../application/dealing.ts"
 import { type ForecastItem, usualDay, type Verb } from "../contexts/forecast/index.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { type Day, Days, Money } from "../shared-kernel/index.ts"
@@ -26,7 +25,7 @@ interface SheetProps extends Dealing {
 }
 
 /** Sends what was decided to the household. What's refused comes back in words. */
-const send = (session: Session, dealt: ReturnType<typeof dontSkip>): string | undefined =>
+export const send = (session: Session, dealt: ReturnType<typeof dontSkip>): string | undefined =>
   Result.match(dealt, {
     onFailure: ({ message }) => message,
     onSuccess: ({ command, says }) => {
@@ -96,7 +95,7 @@ const MoveThisOne = ({ household, item, move, onClose, session, today }: SheetPr
 }
 
 /** The menu at the end of a row ahead. Nothing is shown for one there's nothing to say of. */
-export const RowMenu = ({ coming: { choices, isSkipped, item }, household, session, today }: Dealing & { readonly coming: Pick<ComingUp, "choices" | "isSkipped" | "item"> }) => {
+export const RowMenu = ({ coming: { choices, isSkipped, item }, household, session, today }: Dealing & { readonly coming: { readonly choices: Choices; readonly isSkipped?: boolean; readonly item: ForecastItem } }) => {
   const { fresh } = useServices()
   const [sheet, setSheet] = useState<"mark" | "move">()
   const { canSkip, mark, move } = choices

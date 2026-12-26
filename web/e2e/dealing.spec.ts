@@ -3,7 +3,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test"
 
 const cashFlow = async (page: Page) => {
   await page.getByRole("button", { name: "Cash flow", exact: true }).click()
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Everyday Chequing")
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Cash flow")
 }
 const open = async (page: Page, day: string, name = "household.json", change = (h: string) => h) => {
   await page.goto(`/?today=${day}`)
@@ -13,21 +13,18 @@ const open = async (page: Page, day: string, name = "household.json", change = (
   await chooser.setFiles({ name, mimeType: "application/json", buffer: Buffer.from(change(await readFile("src/sample/household.json", "utf8"))) })
   await cashFlow(page)
 }
-const coming = (page: Page) => page.getByRole("region", { name: "Coming up" })
-const row = (page: Page, name: string): Locator => coming(page).getByRole("row", { name }).first()
+const coming = (page: Page) => page.locator("tr.expected")
+const row = (page: Page, name: string): Locator => coming(page).filter({ hasText: name }).first()
 const choose = async (page: Page, name: string, choice: string) => {
-  await row(page, name).getByRole("button").click()
+  await row(page, name).getByRole("button", { name: `${name}, ` }).click()
   await page.getByRole("menuitem", { name: choice, exact: true }).click()
 }
-/** Only the first few are listed until all are asked for. */
-const showAll = (page: Page) => coming(page).getByRole("button", { name: /^Show all/ }).click()
 /** Every row ahead, as words. */
-const rows = (page: Page) => coming(page).getByRole("row").allInnerTexts()
+const rows = (page: Page) => coming(page).allInnerTexts()
 const undo = (page: Page) => page.getByRole("button", { name: "Undo" }).click()
 
 test("a payment is skipped, put back, and skipped again for good", async ({ page }) => {
   await open(page, "2026-12-07")
-  await showAll(page)
   const before = await rows(page)
   await choose(page, "Enmax", "Skip this one")
   await expect(page.getByRole("status")).toContainText("Skipped Enmax on Dec 20, 2026.")
@@ -39,13 +36,11 @@ test("a payment is skipped, put back, and skipped again for good", async ({ page
   await page.waitForTimeout(1_000)
   await page.reload()
   await cashFlow(page)
-  await showAll(page)
   await expect(row(page, "Enmax")).toContainText("Skipped")
 })
 
 test("FC-68: a payment marked as paid moves to the transactions, and Undo takes it back", async ({ page }) => {
   await open(page, "2026-12-07")
-  await showAll(page)
   const before = await rows(page)
   await choose(page, "Enmax", "Mark as paid with changes…")
   const sheet = page.getByRole("dialog")
@@ -57,14 +52,13 @@ test("FC-68: a payment marked as paid moves to the transactions, and Undo takes 
   await sheet.getByRole("button", { name: "Mark as paid" }).click()
   await expect(sheet).toHaveCount(0)
   await expect(page.getByRole("status")).toContainText("Marked Enmax as paid: −$123.45 from Everyday Chequing today.")
-  await expect(page.getByRole("row", { name: /Today\s+Enmax|Dec 7\s+Enmax/ })).toContainText("−$123.45")
+  await expect(page.locator("tr.past").filter({ hasText: "Enmax" }).last()).toContainText("−$123.45")
   await undo(page)
   await expect.poll(() => rows(page)).toEqual(before)
 })
 
 test("FC-59: one payment is moved, says so, and is put back", async ({ page }) => {
   await open(page, "2026-12-07")
-  await showAll(page)
   const before = await rows(page)
   await choose(page, "Enmax", "Move this one…")
   const sheet = page.getByRole("dialog")
@@ -90,7 +84,7 @@ test("FC-69: a bill that records itself does so once, on opening and with the ap
   })
   await expect(page.getByRole("status")).toContainText("Recorded automatically: Enmax")
   await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0)
-  const recorded = page.getByRole("row", { name: /(Today|Dec 20)\s+Enmax/ })
+  const recorded = page.locator("tr.past").filter({ hasText: /Dec 20\s*Enmax/ })
   await expect(recorded).toHaveCount(1)
   await page.waitForTimeout(6_000)
   await page.reload()
