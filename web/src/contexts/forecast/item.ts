@@ -1,4 +1,5 @@
 import type { AccountId, CategoryId, Cents, Day, ScheduledItemId } from "../../shared-kernel/index.ts"
+import type { CardPaymentKey } from "../ledger/index.ts"
 import type { MortgageSplit } from "../mortgage/index.ts"
 
 /** What makes the forecast expect something. */
@@ -11,11 +12,6 @@ export type Source =
   | { readonly kind: "growth"; readonly account: AccountId }
   /** Tax the bank keeps from a withdrawal: which one, by its id. */
   | { readonly kind: "taxHeldBack"; readonly from: string }
-
-/** Which card payment it is, whatever becomes of its day or amount. */
-export type CardPaymentKey =
-  | { readonly kind: "statement"; readonly closing: Day }
-  | { readonly kind: "charge"; readonly item: ScheduledItemId; readonly nominal: Day }
 
 /** The days a card payment can go on, and what sets them. */
 export interface CardPaymentSlot {

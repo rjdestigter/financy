@@ -1,9 +1,13 @@
 import { useState } from "react"
 import { Button } from "react-aria-components"
-import { type AccountView, type Ahead, type ComingUp, daysAhead } from "../application/account-view.ts"
+import { type AccountView, type Ahead, type ComingUp } from "../application/account-view.ts"
+import { daysAhead } from "../application/household-forecast.ts"
+import type { Household } from "../contexts/household/index.ts"
 import type { StatementLine } from "../contexts/ledger/index.ts"
 import { type Day, Days, Money } from "../shared-kernel/index.ts"
+import { RowMenu } from "./dealing.tsx"
 import { MoneyText } from "./money.tsx"
+import type { Session } from "./services.ts"
 
 const monthsShown = 3
 
@@ -11,11 +15,18 @@ const relativeDay = (d: Day, today: Day): string =>
   d === today ? "Today" : d === today + 1 ? "Tomorrow" : d === today - 1 ? "Yesterday" : Days.shortDate(d)
 
 /** The words under a payment ahead: what it is, whether it's late, and why it isn't on its date. */
-const saying = ({ item }: ComingUp): string =>
-  [item.detail, item.isLate ? `Expected ${Days.monthDay(item.lateSince ?? item.moved?.to ?? item.nominal)}, not in your transactions yet` : "", item.movedReason]
+const saying = ({ isSkipped, item }: ComingUp): string =>
+  [isSkipped ? "Skipped" : "", item.detail, item.isLate ? `Expected ${Days.monthDay(item.lateSince ?? item.moved?.to ?? item.nominal)}, not in your transactions yet` : "", item.movedReason]
     .filter((x) => x).join(" · ")
 
-const Coming = ({ ahead: { comingUp: all, notCounted, shortDays }, today }: { readonly ahead: Ahead; readonly today: Day }) => {
+interface Dealing {
+  readonly household: Household
+  readonly session: Session
+  readonly today: Day
+}
+
+const Coming = ({ ahead: { comingUp: all, notCounted, shortDays }, ...dealing }: Dealing & { readonly ahead: Ahead }) => {
+  const { today } = dealing
   const [open, setOpen] = useState(false)
   const shown = open ? all : all.slice(0, 6)
   return (
@@ -31,15 +42,16 @@ const Coming = ({ ahead: { comingUp: all, notCounted, shortDays }, today }: { re
       {all.length === 0 && <p className="none">Nothing is expected in this account.</p>}
       {all.length > 0 && (
         <table className="register ahead">
-          <thead><tr><th>Date</th><th>Description</th><th className="amount">Amount</th><th className="amount">Balance</th></tr></thead>
+          <thead><tr><th>Date</th><th>Description</th><th className="amount">Amount</th><th className="amount">Balance</th><th aria-label="What to do" /></tr></thead>
           <tbody>
             {shown.map((c, i) => (
               // Two equal charges paid on one day have the same id.
-              <tr key={`${c.item.id}|${i}`}>
+              <tr key={`${c.item.id}|${i}`} className={c.isSkipped ? "skipped" : undefined}>
                 <td className="when">{relativeDay(c.item.day, today)}</td>
                 <td className="what"><span>{c.item.name}</span><span className={`detail${c.item.isLate ? " warn" : ""}`}>{saying(c)}</span></td>
                 <td className="amount"><MoneyText cents={c.amount} sign /></td>
-                <td className="amount"><MoneyText cents={c.balance} quiet /></td>
+                <td className="amount">{!c.isSkipped && <MoneyText cents={c.balance} quiet />}</td>
+                <td className="do"><RowMenu coming={c} {...dealing} /></td>
               </tr>
             ))}
           </tbody>
@@ -75,6 +87,7 @@ const filing = (line: Extract<StatementLine, { kind: "row" }>, view: AccountView
   const { row } = line
   const own = row.category && view.categoryName(row.category)
   if (own) return own
+  if (row.isMove && row.parts.some((p) => !p.category)) return "Transfer"
   const parts = new Set(row.parts.flatMap((p) => (p.category ? [view.categoryName(p.category)] : [])))
   if (parts.size > 0) return [...parts].join(", ")
   return row.isMove ? "Transfer" : "Not filed yet"
@@ -124,8 +137,8 @@ const Past = ({ today, view }: { readonly view: AccountView; readonly today: Day
   )
 }
 
-export const AccountScreen = ({ onUpdateBalance, today, view }: {
-  readonly view: AccountView; readonly today: Day; readonly onUpdateBalance: () => void
+export const AccountScreen = ({ onUpdateBalance, view, ...dealing }: Dealing & {
+  readonly view: AccountView; readonly onUpdateBalance: () => void
 }) => (
   <>
     <header className="page-header">
@@ -137,8 +150,8 @@ export const AccountScreen = ({ onUpdateBalance, today, view }: {
       </div>
       <Button className="button" onPress={onUpdateBalance}>Update balance…</Button>
     </header>
-    <Heading {...view} today={today} />
-    {view.ahead && <Coming ahead={view.ahead} today={today} />}
-    <Past view={view} today={today} />
+    <Heading {...view} today={dealing.today} />
+    {view.ahead && <Coming ahead={view.ahead} {...dealing} />}
+    <Past view={view} today={dealing.today} />
   </>
 )

@@ -26,7 +26,12 @@ export const CardHabit = Schema.Union([
 ])
 export type CardHabit = typeof CardHabit.Type
 
-/** One card payment moved to another day, known by its statement's closing day or by the charge it covers. */
+/** Which of a card's payments it is, whatever becomes of its day or amount: its statement's closing day, or its charge. */
+export type CardPaymentKey =
+  | { readonly kind: "statement"; readonly closing: Day }
+  | { readonly kind: "charge"; readonly item: ScheduledItemId; readonly nominal: Day }
+
+/** One card payment moved to another day. */
 export const CardPaymentMove = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("statement"), closing: Day, to: Day }),
   Schema.Struct({ kind: Schema.Literal("charge"), item: ScheduledItemId, nominal: Day, to: Day })

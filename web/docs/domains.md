@@ -9,7 +9,7 @@ undone as one, and each part of it belongs to one domain.
 | **Scheduling** | What's expected, and when | scheduled item, flow, schedule, occurrence, nominal date, turn, skipped, moved |
 | **Calendar** | Which days are business days | province, holiday, day off, bank and payroll calendar |
 | **Mortgage** | What's owed on the home, and when it's paid off | term, principal, interest, extra payment, payoff schedule |
-| **Forecast** | What each account will have, day by day | forecast item, late, short day, low point, set aside |
+| **Forecast** | What each account will have, day by day | forecast item, late, went through, short day, low point, set aside |
 | **Billing** | How a utility's next bill is worked out | biller, meter, template, received bill |
 | **Budgeting** | What a category is meant to take | plan, placement, pot, budget book |
 | **Importing** | How a bank's file becomes entries | bank link, payee rule, import record |

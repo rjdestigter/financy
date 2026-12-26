@@ -76,3 +76,7 @@ export const pay = (wanted: Cents, from: Account, to: Account | undefined, holdi
   // What a round amount takes can come out a few cents over.
   return net(taken) > wanted ? { ...taken, held: Money.subtract(taken.gross, wanted) } : taken
 }
+
+/** What leaves an account for an amount to arrive, whatever's in it: what went through was there. */
+export const withTax = (wanted: Cents, from: Account, to: Account | undefined): Taken =>
+  pay(wanted, from, to, Money.cents(Number.MAX_SAFE_INTEGER))

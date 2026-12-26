@@ -83,6 +83,9 @@ h2 { font-size: 15px; font-weight: 600; }
 .register .what > span { display: block; }
 .register .what > span:first-child { font-weight: 500; }
 .register .amount { text-align: right; width: 130px; }
+.register .do { width: 36px; text-align: right; }
+.register .skipped td { color: var(--mute); }
+.register .skipped .what > span:first-child, .register .skipped .amount { text-decoration: line-through; }
 .register .month th { font-size: 12px; font-weight: 600; color: var(--ink); padding: 18px 0 6px; }
 .register tbody:first-of-type .month th { padding-top: 6px; }
 
@@ -99,6 +102,7 @@ h2 { font-size: 15px; font-weight: 600; }
 .register + .link { margin-top: 12px; }
 
 .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 16px 0 12px; }
+.fields.one { grid-template-columns: 1fr; }
 .fields > div { display: flex; flex-direction: column; gap: 6px; }
 .fields label, .fields > div > span:first-child { font-size: 12px; color: var(--mute); }
 .input { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--field); border-radius: 6px; min-height: 28px; padding: 5px 10px; width: 100%; display: flex; }

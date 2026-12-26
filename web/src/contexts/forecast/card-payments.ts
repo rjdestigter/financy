@@ -1,7 +1,7 @@
 import { type AccountId, type Cents, type Day, Days, Money } from "../../shared-kernel/index.ts"
 import { adjusted, type BusinessCalendar } from "../calendar/index.ts"
-import type { Account, CardHabit, RegisterRow } from "../ledger/index.ts"
-import type { CardPaymentKey, CardPaymentSlot, ForecastItem } from "./item.ts"
+import type { Account, CardHabit, CardPaymentKey, RegisterRow } from "../ledger/index.ts"
+import type { CardPaymentSlot, ForecastItem } from "./item.ts"
 import { balanceCounts } from "./scheduled.ts"
 
 /*
@@ -54,7 +54,7 @@ export const movesOnto = (card: AccountId, items: ReadonlyArray<ForecastItem>): 
 
 // ── Payments that can be moved ──────────────────────────────────────────────────────────────────────────────────────
 
-const keyText = (k: CardPaymentKey): string => (k.kind === "statement" ? `s|${k.closing}` : `c|${k.item}|${k.nominal}`)
+export const keyText = (k: CardPaymentKey): string => (k.kind === "statement" ? `s|${k.closing}` : `c|${k.item}|${k.nominal}`)
 
 /** The day each payment moved by hand goes on. */
 type HandMoves = ReadonlyMap<string, Day>

@@ -78,6 +78,24 @@ describe("a session", () => {
     expect(now().context.household).toBe(household)
     expect(canUndo(now().context)).toBe(false)
   })
+  it("what the app does by itself is saved, with news only when there is some, and keeps the Undo for the change before it", async () => {
+    const { actor, now, saved } = await start()
+    const through = (day: string, says?: string): SessionEvent => ({
+      type: "keepUp", says,
+      command: { domain: "scheduling", command: { kind: "noteRecorded", payments: [], through: Days.fromIso(day)! } }
+    })
+    const lookedAt = () => now().context.household?.scheduling.recordedThrough
+    actor.send(setBalance(1))
+    actor.send(through("2026-12-08"))
+    expect([canUndo(now().context), now().context.notice]).toEqual([true, undefined])
+    actor.send({ type: "undo" })
+    expect([knownIn(now().context.household), lookedAt()]).toEqual([knownIn(household), Days.fromIso("2026-12-08")])
+    actor.send(setBalance(2))
+    actor.send(through("2026-12-09", "Recorded automatically: Rent"))
+    expect([canUndo(now().context), now().context.notice]).toEqual([false, { kind: "news", text: "Recorded automatically: Rent" }])
+    await vi.advanceTimersByTimeAsync(400)
+    expect(saved).toEqual([2])
+  })
   it("changed elsewhere: opens those changes, says where the copy is, and drops Undo", async () => {
     const theirs = { ...household, preferences: { ...household.preferences, lookAheadDays: 9 } }
     let file: Household = household
