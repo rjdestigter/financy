@@ -1,7 +1,7 @@
 import { type AccountId, type Cents, type Day, Days, type EntryId, Money, type ScheduledItemId } from "../../shared-kernel/index.ts"
 import type { BusinessCalendar } from "../calendar/index.ts"
 import type { RegisterRow } from "../ledger/index.ts"
-import { amountOn, occurrences, paymentsOn } from "../scheduling/index.ts"
+import { amountOn, occurrences } from "../scheduling/index.ts"
 import { mostYears, payoffSchedule, regularRow } from "./payoff-schedule.ts"
 import { dailyRate, type Mortgage, paymentOn } from "./terms.ts"
 
@@ -45,6 +45,10 @@ const scheduledDay = (m: Mortgage, nominal: Day, calendar: BusinessCalendar): Da
   occurrences(m.paymentSchedule, Days.addDays(nominal, -7), Days.addDays(nominal, 7), calendar)
     .find((o) => o.nominal === nominal)?.actual ?? nominal
 
+/** How many payments are due on a day, after any weekend move: two dates can come to one. */
+const dueOn = (m: Mortgage, day: Day, calendar: BusinessCalendar): number =>
+  occurrences(m.paymentSchedule, Days.addDays(day, -7), Days.addDays(day, 7), calendar).filter((o) => o.actual === day).length
+
 // ── What's recorded ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 const inAccount = (rows: ReadonlyArray<RegisterRow>, account: AccountId): ReadonlyArray<RegisterRow> =>
@@ -52,7 +56,8 @@ const inAccount = (rows: ReadonlyArray<RegisterRow>, account: AccountId): Readon
 
 /**
  * The interest the bank charged on each regular payment, from the balances it printed: payment − tax − drop in what's
- * owed. A payment with another one due between it and the balance before it gets no figure: that drop covers both.
+ * owed. A payment with another one due between it and the balance before it gets no figure: that drop covers both. Neither do two
+ * on one day: a figure is found by its day.
  */
 const bankInterest = (m: Mortgage, rows: ReadonlyArray<RegisterRow>, calendar: BusinessCalendar): ReadonlyMap<Day, Cents> => {
   const known = inAccount(rows, m.accountID)
@@ -71,7 +76,7 @@ const bankInterest = (m: Mortgage, rows: ReadonlyArray<RegisterRow>, calendar: B
   }
   const isExtra = (r: RegisterRow): boolean =>
     r.payee.toLowerCase().includes("principal payment") || isForExtra(r) || isForExtra(sent.get(r.entry))
-  return new Map(known.flatMap(({ owed, row }, i): ReadonlyArray<[Day, Cents]> => {
+  const charged = known.flatMap(({ owed, row }, i): ReadonlyArray<readonly [Day, Cents]> => {
     const before = known[i - 1]
     if (!before || isExtra(row) || before.row.day < m.paymentSchedule.start) return []
     // A payment can go through a few days off its due date, so only one due well inside the two counts.
@@ -79,7 +84,8 @@ const bankInterest = (m: Mortgage, rows: ReadonlyArray<RegisterRow>, calendar: B
     if (due.some((d) => d > from && d < row.day - 3)) return []
     const tax = paymentOn(m, row.day)?.taxPortion ?? 0
     return [[row.day, Money.cents(row.amount - tax - (before.owed - owed))]]
-  }))
+  })
+  return new Map(charged.filter(([day]) => charged.filter(([other]) => other === day).length === 1))
 }
 
 const history = (m: Mortgage, rows: ReadonlyArray<RegisterRow>, calendar: BusinessCalendar): History => {
@@ -263,7 +269,7 @@ export const splitter = (m: Mortgage, rows: ReadonlyArray<RegisterRow>, calendar
       return { interest: Money.cents(interest), principal: Money.cents(amount - tax - interest), tax: Money.cents(tax) }
     }
     // The bank has one figure for a day, so it can't say what each of two payments was made of.
-    const bank = paymentsOn(m.paymentSchedule, nominal, calendar) < 2
+    const bank = dueOn(m, scheduled, calendar) < 2
       ? [day ?? scheduled, scheduled].flatMap((d) => near.map((off) => h.bank.get(Days.addDays(d, off)))).find((i) => i !== undefined)
       : undefined
     if (bank !== undefined) return made(bank)

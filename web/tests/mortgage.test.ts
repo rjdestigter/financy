@@ -141,6 +141,14 @@ describe("what a mortgage payment was made of", () => {
     const s = split(m, { nominal: "2027-01-01", amount: 1600 }, [bank("2026-11-01", 1600, 156_800), bank("2027-01-01", 1600, 155_200)])!
     expect(Math.abs(s.interest - $(550))).toBeLessThan($(15))
   })
+  it("PT-67: two dates that come to one Friday aren't given the bank's one figure for it", () => {
+    const m = asOf("2026-12-11", 153_800, { paymentSchedule: { ...twiceMonthly(12, 13), shift: "before" } })
+    const entries = [
+      bank("2026-11-13", 1500, 156_000), bank("2026-12-11", 1500, 155_100), bank("2026-12-11", 1500, 153_800),
+      paid(m, "2026-12-12", "2026-12-11"), paid(m, "2026-12-13", "2026-12-11")
+    ]
+    expect(["2026-12-12", "2026-12-13"].map((nominal) => split(m, { nominal }, entries)!.interest > $(300))).toEqual([true, false])
+  })
   it("PT-69: worked back from the balance before it, from the schedule after it", () => {
     const m = terms()
     const entries = [paid(m, "2027-01-01"), paid(m, "2027-02-01")]
