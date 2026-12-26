@@ -75,9 +75,9 @@ const noteBegins = `Receipt from `
 /** The note it leaves on a payment that has none. */
 export const noteOf = (r: Receipt): string => `${noteBegins}${r.store}`
 
-/** Its lines came from a receipt that was removed since, so another can take their place. Older ones are known by their note. A bill's are its own. */
+/** Its lines came from a receipt that was removed since, so another can take their place, unless someone changed them. Older ones are known by their note. A bill's are its own. */
 const isFreed = (row: RegisterRow, receipts: ReadonlyArray<StoredReceipt>): boolean =>
-  !row.parts.some((p) => p.line?.billLine !== undefined) &&
+  !row.posting.hasOwnLines && !row.parts.some((p) => p.line?.billLine !== undefined) &&
   (row.posting.receipt !== undefined ? !receipts.some((s) => s.id === row.posting.receipt) : row.memo.startsWith(noteBegins))
 
 const taken = ({ receipts }: Known): ReadonlySet<RowId> => new Set(receipts.flatMap((s) => (s.transactionID === undefined ? [] : [s.transactionID])))
