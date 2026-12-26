@@ -13,8 +13,8 @@ export interface SignedIn {
   readonly email?: string
 }
 
-/** What came of asking. `signedOut`: the sign-in has ended, or there was none. */
-export type Answer<T> = { readonly isDone: true; readonly value: T } | { readonly isDone: false; readonly why: "needsCode" | "signedOut" | "failed"; readonly message: string }
+/** What came of asking. `signedOut`: the sign-in has ended, or there was none. `notYet`: the browser hasn't answered, and can be waited for. */
+export type Answer<T> = { readonly isDone: true; readonly value: T } | { readonly isDone: false; readonly why: "needsCode" | "notYet" | "signedOut" | "failed"; readonly message: string }
 
 /** From which day each part is wanted. */
 export const ToRead = Schema.Struct({

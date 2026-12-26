@@ -176,7 +176,8 @@ export const sessionMachine = setup({
     }),
     /** Nothing asked for is dropped without a word. */
     sayNotNow: assign({
-      notice: { kind: "problem", text: "Financy was still opening or saving the household's file, so that wasn't done. Try it again." }
+      // News, so it stays when that save is done.
+      notice: { kind: "news", text: "Financy was still opening or saving the household's file, so that wasn't done. Try it again." }
     }),
     undo: enqueueActions(({ context: { household, opened, undo }, enqueue }) => {
       if (household && undo) enqueue.emit({ type: "undone", from: household, to: undo.change.before })

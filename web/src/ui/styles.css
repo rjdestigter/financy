@@ -1377,4 +1377,15 @@ button.item-row[data-hovered] { background: var(--soft); }
 .mix-bar span { flex: 1 1 0; min-width: 2px; }
 .investments .plan-notice { align-items: start; margin: 12px 0 16px; }
 .words.one-place { gap: 4px; }
+.connection { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin: 12px 0 20px; }
+.connection .who { flex: 1 1 320px; display: grid; gap: 4px; }
+.connection .signed-in { display: flex; align-items: center; gap: 8px; }
+.connection .signed-in svg { color: var(--acc); }
+.connection .buttons { display: flex; gap: 8px; }
+.linked .checkbox { display: inline-flex; margin-top: 6px; font-size: 12px; }
+.linked :is(th, td):last-child { width: 240px; text-align: left; }
+.linked .currency { margin-left: 6px; font-size: 11px; color: var(--mute); }
+.bring-in { display: grid; justify-items: start; gap: 6px; margin-top: 16px; }
+.sign-in-steps { display: grid; gap: 10px; padding-left: 20px; list-style: decimal; }
+.sign-in-steps .done { color: var(--mute); }
 @media (max-width: 1080px) { .paid-and-charged { grid-template-columns: minmax(0, 1fr); } .charged { max-width: 320px; } }

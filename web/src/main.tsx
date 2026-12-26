@@ -111,7 +111,7 @@ const services: Services = {
       }
     }
   },
-  ...(desktop ? { downloads: desktop.downloads } : {}),
+  ...(desktop ? { downloads: desktop.downloads, wealthsimple: desktop.wealthsimple } : {}),
   planner: browserPlanner(),
   guessedProvince: () => guessProvince(Intl.DateTimeFormat().resolvedOptions().timeZone) ?? "AB",
   keptIn: desktop ? "in Financy's own folder on this computer" : "in this browser, on this computer"

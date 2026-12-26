@@ -41,6 +41,7 @@ import { SuggestName } from "./suggest-name.ts"
 import { useTransactions } from "./transaction-sheet.tsx"
 import { useSheet } from "./use-sheet.ts"
 import { useDownloads } from "./use-downloads.ts"
+import { useWealthsimple } from "./use-wealthsimple.ts"
 import { useCheckIn } from "./use-check-in.ts"
 import { type MenuBar, useMenuBar } from "./use-menu-bar.ts"
 import { useArrangement } from "./use-arrangement.ts"
@@ -145,6 +146,7 @@ export const Window = ({ household, session, state }: {
   const [scheduled, setScheduled] = useState<ReadonlyArray<ScheduledItemId>>([])
   const [updating, setUpdating] = useState<AccountId>()
   useDownloads(session, services.downloads, household.preferences.importFromDownloads === true)
+  const wealthsimple = useWealthsimple(session, household)
   const [paging, setPaging] = useSheet<AccountId>(session)
   const [keptScreens, arrangeScreens] = useArrangement("screens", usualScreens), screenOrder = withAScreen(keptScreens)
   const [groupOrder, arrangeGroups] = useArrangement("groups", usualGroups)
@@ -275,7 +277,7 @@ export const Window = ({ household, session, state }: {
             : screen === "mortgage"
             ? <MortgageScreen household={household} session={session} today={today} />
             : screen === "investments"
-            ? <InvestmentsScreen household={household} session={session} today={today} />
+            ? <InvestmentsScreen at={wealthsimple} household={household} session={session} today={today} />
             : screen === "plan"
             ? <PlanScreen household={household} session={session} today={today} onOpen={open} />
             : screen === "items"

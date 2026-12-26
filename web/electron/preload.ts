@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron"
 import type { Desktop } from "../src/desktop.d.ts"
 
-/** The only door between the page and the computer: what to do with the household's own folder, the bank files in Downloads, the menus, the menu bar, and closing. */
+/** The only door between the page and the computer: what to do with the household's own folder, the bank files in Downloads, reading at Wealthsimple, the menus, the menu bar, and closing. */
 const desktop: Desktop = {
   folder: {
     read: (name) => ipcRenderer.invoke("folder:read", name),
@@ -12,6 +12,15 @@ const desktop: Desktop = {
   downloads: {
     list: () => ipcRenderer.invoke("downloads:list"),
     read: (name) => ipcRenderer.invoke("downloads:read", name)
+  },
+  wealthsimple: {
+    signedIn: () => ipcRenderer.invoke("wealthsimple:signedIn"),
+    signIn: (typed) => ipcRenderer.invoke("wealthsimple:signIn", typed),
+    startPasskey: () => ipcRenderer.invoke("wealthsimple:startPasskey"),
+    finishPasskey: () => ipcRenderer.invoke("wealthsimple:finishPasskey"),
+    stopSigningIn: () => ipcRenderer.invoke("wealthsimple:stopSigningIn"),
+    signOut: () => ipcRenderer.invoke("wealthsimple:signOut"),
+    read: (what) => ipcRenderer.invoke("wealthsimple:read", what)
   },
   menu: {
     show: (screens) => ipcRenderer.send("menu:show", screens),

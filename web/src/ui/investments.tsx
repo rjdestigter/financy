@@ -15,6 +15,8 @@ import { IncomeChart, ValueChart } from "./investment-charts.tsx"
 import { MoneyText } from "./money.tsx"
 import { Segments } from "./plan-parts.tsx"
 import { type Session, useServices } from "./services.ts"
+import type { AtWealthsimpleNow } from "./use-wealthsimple.ts"
+import { WealthsimpleSection } from "./wealthsimple.tsx"
 
 /* Investments: what they're worth, what was put in, what they earned and cost, and what room is left. It looks back, and never advises. */
 
@@ -221,7 +223,7 @@ const HoldingsSection = ({ holdings: { cash, each, managed, mix, total }, househ
   )
 }
 
-export const InvestmentsScreen = ({ household, session, today }: Of) => {
+export const InvestmentsScreen = ({ at, household, session, today }: Of & { readonly at: AtWealthsimpleNow }) => {
   const { dayOf } = useServices(), report = useMemo(() => investmentReport(household, today, dayOf), [household, today, dayOf])
   return (
     <div className="investments">
@@ -241,6 +243,7 @@ export const InvestmentsScreen = ({ household, session, today }: Of) => {
           <HoldingsSection household={household} holdings={report.holdings} inOnePlace={report.inOnePlace} />
         </>
       )}
+      <WealthsimpleSection at={at} household={household} session={session} />
     </div>
   )
 }

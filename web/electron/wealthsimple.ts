@@ -1,6 +1,6 @@
 import { appendFile, rename, stat } from "node:fs/promises"
 import { join } from "node:path"
-import { clipboard, ipcMain, type IpcMainInvokeEvent, net, safeStorage, session } from "electron"
+import { clipboard, ipcMain, type IpcMainInvokeEvent, safeStorage, type Session, session } from "electron"
 import { Schema } from "effect"
 import { type Answer, readEverything, ToRead, type Wealthsimple } from "../src/application/investments/wealthsimple.ts"
 import { type Client, hasEnded, type Outside, Problem, wealthsimpleClient } from "../src/infrastructure/wealthsimple/client.ts"
@@ -24,24 +24,25 @@ const logTo = (path: string) => {
   }
 }
 
-/** A window onto Wealthsimple alone, that keeps nothing on disk. Requests to anywhere else, redirects too, are stopped before they leave. */
-const toWealthsimple = (): Pick<Outside, "fetch" | "cookie"> => {
-  const own = session.fromPartition("wealthsimple", { cache: false })
+/** A session that keeps nothing on disk. Requests to anywhere it isn't for, redirects too, are stopped before they leave. */
+const sessionFor = (name: string, isAllowed: (address: string) => boolean): Session => {
+  const own = session.fromPartition(name, { cache: false })
   own.setUserAgent(browser, "en-CA,en;q=0.9")
-  own.webRequest.onBeforeRequest(({ url }, answer) => answer({ cancel: !isWealthsimple(url) }))
+  own.webRequest.onBeforeRequest(({ url }, answer) => answer({ cancel: !isAllowed(url) }))
+  return own
+}
+const toWealthsimple = (): Pick<Outside, "fetch" | "cookie"> => {
+  const own = sessionFor("wealthsimple", isWealthsimple)
   return {
     fetch: (address, init) => own.fetch(address, init),
     cookie: async (name) => (await own.cookies.get({ domain: "wealthsimple.com", name }))[0]?.value
   }
 }
 /** A copy for checks talks to what stands in for Wealthsimple, or to nobody. */
-const toStandIn = (standIn: string | undefined): Pick<Outside, "fetch" | "cookie"> => ({
-  fetch: async (address, init) => {
-    if (standIn === undefined) throw new Error("A copy for checks doesn't reach Wealthsimple.")
-    return net.fetch(`${standIn}/?to=${encodeURIComponent(address)}`, init)
-  },
-  cookie: async () => undefined
-})
+const toStandIn = (standIn: string | undefined): Pick<Outside, "fetch" | "cookie"> => {
+  const own = sessionFor("stand-in", (address) => standIn !== undefined && address.startsWith(`${standIn}/`))
+  return { fetch: (address, init) => own.fetch(`${standIn ?? "http://nobody.invalid"}/?to=${encodeURIComponent(address)}`, init), cookie: async () => undefined }
+}
 
 const text = (v: unknown): string => {
   if (typeof v !== "string" || v.length > 1000) throw new Error("That isn't text.")
@@ -85,7 +86,7 @@ export const handleWealthsimple = (
     }),
     finishPasskey: () => answer(async ({ finishPasskey }) => {
       const pasted = await clipboard.readText()
-      if (!pasted.includes('"public-key"')) throw new Error("The clipboard doesn't hold the passkey's answer yet. Run the snippet in the browser's console, then click the page.")
+      if (!pasted.includes('"public-key"')) throw new Problem("notYet", "The clipboard doesn't hold the passkey's answer yet. Run the snippet in the browser's console, then click the page.")
       await clipboard.clear()
       return finishPasskey(pasted)
     }),
