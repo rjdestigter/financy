@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { Button, Dialog, Heading, Modal } from "react-aria-components"
+import { Problem } from "./problem.tsx"
 import { useServices } from "./services.ts"
-import { Problem } from "./welcome.tsx"
 
 /** Gives the person a file of their own. */
 export const download = (file: Blob, name: string): void => {

@@ -91,7 +91,8 @@ export const sessionMachine = setup({
         onSuccess: (after) => ({
           household: after,
           undo: { of: event.says, change: undoOf(before, after) },
-          notice: context.notice?.kind === "problem" ? undefined : context.notice
+          // What it says now is this change, with its Undo.
+          notice: undefined
         })
       })
     }),

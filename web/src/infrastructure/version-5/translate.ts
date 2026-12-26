@@ -5,7 +5,7 @@ import type { Household } from "../../contexts/household/index.ts"
 import { fileVersion } from "../../contexts/household/index.ts"
 import {
   type Account, type AccountPosting, type BankFacts, type CardPaymentMove, type Category, countsSinceKnown, type Line,
-  type OpeningEntry, type Posting, type RecordedEntry
+  type OpeningEntry, type Posting, type RecordedEntry, type RowPart
 } from "../../contexts/ledger/index.ts"
 import type { Flow, ScheduledItem } from "../../contexts/scheduling/index.ts"
 import { type CategoryId, type Cents, Days, type EntryId, Money } from "../../shared-kernel/index.ts"
@@ -109,10 +109,8 @@ const accountPosting = (t: Transaction5): AccountPosting => {
   }
 }
 
-/** Where some of a row's money went. `amount` is signed like the row; the posting is the other side of it. */
-const counterpart = (
-  t: Transaction5, amount: Cents, category: CategoryId | undefined, line?: Line
-): Posting => {
+/** Where a part of a row's money went: the posting is the other side of it. */
+const counterpart = (t: Transaction5, { amount, category, line }: RowPart): Posting => {
   const side = { amount: Money.negate(amount), ...present({ line }) }
   if (t.isTransfer) return { to: "transit", ...side, ...present({ category }) }
   return category ? { to: "category", category, ...side } : { to: "unfiled", ...side }
@@ -126,13 +124,25 @@ const line = (l: Line5, follows: boolean): Line => ({
   })
 })
 
-const singleSided = (t: Transaction5, known: Known): RecordedEntry => {
+/** What a row was made of: its lines, and what they leave of it. */
+const partsOf = (t: Transaction5, known: Known): ReadonlyArray<RowPart> => {
   const filedUnder = known(t.categoryID)
   // A line's amount is positive in its transaction's direction.
   const signed = (l: Line5): Cents => (t.amount < 0 ? Money.negate(l.amount) : l.amount)
   const lines = t.lines ?? []
   const rest = Money.subtract(t.amount, Money.sum(lines.map(signed)))
-  const showsRest = lines.length === 0 || rest !== 0
+  return [
+    ...lines.map((l) => {
+      const own = known(l.categoryID)
+      return { amount: signed(l), line: line(l, own === undefined), ...present({ category: own ?? filedUnder }) }
+    }),
+    ...(lines.length === 0 || rest !== 0 ? [{ amount: rest, ...present({ category: filedUnder }) }] : [])
+  ]
+}
+
+const singleSided = (t: Transaction5, known: Known): RecordedEntry => {
+  const parts = partsOf(t, known)
+  const showsRest = parts.some((p) => p.line === undefined)
   return {
     kind: "recorded",
     id: t.id as string as EntryId,
@@ -141,12 +151,8 @@ const singleSided = (t: Transaction5, known: Known): RecordedEntry => {
     memo: t.memo,
     isMove: t.isTransfer,
     postings: [
-      { ...accountPosting(t), ...present({ filedUnder: showsRest ? undefined : filedUnder }) },
-      ...lines.map((l) => {
-        const own = known(l.categoryID)
-        return counterpart(t, signed(l), own ?? filedUnder, line(l, own === undefined))
-      }),
-      ...(showsRest ? [counterpart(t, rest, filedUnder)] : [])
+      { ...accountPosting(t), ...present({ filedUnder: showsRest ? undefined : known(t.categoryID) }) },
+      ...parts.map((p) => counterpart(t, p))
     ]
   }
 }
@@ -157,7 +163,8 @@ const move = ([from, to]: Move, known: Known): RecordedEntry => {
       day: t.date === from.date ? undefined : t.date,
       payee: t.payee === from.payee ? undefined : t.payee,
       memo: t.memo === from.memo ? undefined : t.memo,
-      filedUnder: known(t.categoryID)
+      filedUnder: known(t.categoryID),
+      parts: t.lines?.length ? partsOf(t, known) : undefined
     })
   return {
     kind: "recorded",

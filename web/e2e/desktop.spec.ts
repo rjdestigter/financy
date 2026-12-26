@@ -62,6 +62,9 @@ test("the desktop app keeps the household in a file, saves on closing, and refus
   await writeFile(file, "{ damaged")
   const third = await start(folder)
   await expect(third.page.getByRole("alert")).toContainText("Financy couldn't read this data file.")
+  // What was kept can still be got at.
+  await third.page.getByRole("button", { name: "Kept copies…" }).click()
+  await expect(third.page.getByRole("dialog")).toContainText("There are none.")
   await third.app.close()
   expect(await readFile(file, "utf8")).toBe("{ damaged")
 })

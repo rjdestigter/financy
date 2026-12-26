@@ -85,6 +85,16 @@ describe("saving", () => {
       expect([files.get(main), files.get(backup)]).toEqual([writeHousehold(nth(0)), `{"version": 99}`])
     }))
   })
+  it.effect("a backup that was put right, or taken away, is no longer in the way", () => {
+    const files = new Map([[main, writeHousehold(nth(0))], [backup, `{"version": 99}`]])
+    return using(files)((r) => Effect.gen(function*() {
+      yield* r.open
+      yield* refusalOf(r.save(nth(1)))
+      files.delete(backup)
+      yield* r.save(nth(1))
+      expect([files.get(main), files.get(backup)]).toEqual([writeHousehold(nth(1)), writeHousehold(nth(0))])
+    }))
+  })
   it.effect("a file that was put right can be opened again, and saved", () => {
     const files = new Map([[main, "{ damaged"]])
     return using(files)((r) => Effect.gen(function*() {

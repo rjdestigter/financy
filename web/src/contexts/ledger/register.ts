@@ -1,13 +1,6 @@
 import { type AccountId, type CategoryId, type Cents, type Day, type EntryId, Money, type RowId, type ScheduledItemId } from "../../shared-kernel/index.ts"
 import type { Ledger } from "./ledger.ts"
-import { accountPostings, type AccountPosting, type Line, type Posting, type RecordedEntry } from "./entry.ts"
-
-/** Where part of a row's money went, signed like the row. */
-export interface RowPart {
-  readonly amount: Cents
-  readonly category: CategoryId | undefined
-  readonly line: Line | undefined
-}
+import { accountPostings, type AccountPosting, type Line, type Posting, type RecordedEntry, type RowPart } from "./entry.ts"
 
 /** A row of an account's register: one account's side of an entry, read the way its statement shows it. */
 export interface RegisterRow {
@@ -28,18 +21,17 @@ export interface RegisterRow {
 const categoryOf = (p: Posting): CategoryId | undefined =>
   p.to === "category" || p.to === "transit" ? p.category : undefined
 
+const part = (amount: Cents, category?: CategoryId, line?: Line): RowPart =>
+  ({ amount, ...(category && { category }), ...(line && { line }) })
+
 export const registerRows = (e: RecordedEntry): ReadonlyArray<RegisterRow> => {
   const own = accountPostings(e)
   const others = e.postings.filter((p) => p.to !== "account")
   return own.map((posting) => {
-    // With both sides known, each row is one part: the whole of it.
+    // With both sides known, each row says its own parts, or is one: the whole of it.
     const parts: ReadonlyArray<RowPart> = others.length === 0
-      ? [{ amount: posting.amount, category: posting.filedUnder, line: undefined }]
-      : others.map((p) => ({
-        amount: Money.negate(p.amount),
-        category: categoryOf(p),
-        line: "line" in p ? p.line : undefined
-      }))
+      ? posting.parts ?? [part(posting.amount, posting.filedUnder)]
+      : others.map((p) => part(Money.negate(p.amount), categoryOf(p), "line" in p ? p.line : undefined))
     return {
       row: posting.row,
       entry: e.id,

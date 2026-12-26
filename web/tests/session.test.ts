@@ -109,6 +109,12 @@ describe("a session", () => {
     expect(now().matches({ ready: "saved" })).toBe(true)
     expect(now().context.notice).toBeUndefined()
   })
+  it("the next change takes the place of news, so its Undo shows", async () => {
+    const { actor, now } = await start()
+    actor.send({ type: "tell", notice: { kind: "news", text: "This file was changed somewhere else" } })
+    actor.send(setBalance(1))
+    expect([now().context.notice, canUndo(now().context)]).toEqual([undefined, true])
+  })
   it("a file that can't be read shows why, and no change gets through", async () => {
     const { actor, now, saved } = await start({ open: async () => { throw new FileNewer({ version: 99, reads: 6 }) } })
     actor.send(setBalance(1))

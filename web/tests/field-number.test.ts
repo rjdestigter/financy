@@ -20,6 +20,7 @@ describe("numbers typed in a field", () => {
   it("reads what people type, and refuses what isn't a number", () => {
     expect(["$1,234.56", "(12.00)", "−5", "+5", ".5", "1."].map((t) => readCents(t, "en-CA"))).toEqual([123_456, -1_200, -500, 500, 50, 100])
     // "12,34" could be meant as 12.34, so it's asked about rather than read as 1,234.
+    expect(["1.005", "-1.005", "1.004", "0.0000001"].map((t) => readCents(t, "en-CA"))).toEqual([101, -101, 100, 0])
     expect(["12,34", "1,2345", ",123", "1,,234", "1.50,00", "1,234,56"].map((t) => readCents(t, "en-CA"))).toEqual(Array(6).fill(undefined))
     expect([readCents("12,34,567.5", "hi-IN"), readCents("1.234,5", "de-DE"), readCents("1 23,4", "fr-CA")]).toEqual([123_456_750, 123_450, undefined])
     expect(["", "$", "abc", "1.2.3", "1e5", "12 apples"].map((t) => readCents(t, "en-CA"))).toEqual(Array(6).fill(undefined))

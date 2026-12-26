@@ -67,6 +67,11 @@ describe("what the window shows of an account", () => {
     const h = { ...household, ledger: { ...household.ledger, entries } }
     expect(accountView(h, household.ledger.accounts[0]!.id, today)!.ahead!.notCounted).toContain("pay from a job that has none recorded yet")
   })
+  it("an item that stands for the mortgage's payment isn't a payment of its own beside it", () => {
+    const item = household.scheduling.items.find((i) => i.name === "Enmax")!
+    const h = { ...household, mortgage: { ...household.mortgage!, paymentRuleID: item.id } }
+    expect([daysOf(household, item.name).length > 0, daysOf(h, item.name)]).toEqual([true, []])
+  })
   it("a mortgage payment lowers what's owed by its principal", () => {
     const { ahead, balance } = accountView(household, household.mortgage!.accountID, today)!
     expect(balance + ahead!.comingUp.reduce((n, c) => n + c.amount, 0)).toBe(ahead!.end)

@@ -2,6 +2,7 @@ import { businessCalendar } from "../contexts/calendar/index.ts"
 import { forecast, type Forecast, type SizeOf } from "../contexts/forecast/index.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { type RateScenario, register } from "../contexts/ledger/index.ts"
+import type { ScheduledItem } from "../contexts/scheduling/index.ts"
 import { type Day, Days, type ScheduledItemId, type Cents } from "../shared-kernel/index.ts"
 
 /** Prices go up this much a year unless the household's plan says otherwise. */
@@ -56,6 +57,12 @@ export const notCounted = (h: Household, today: Day): ReadonlyArray<string> => [
   ...(h.retirement ? ["your retirement plan"] : [])
 ]
 
+/** The mortgage's payments are worked out from its terms, so an item that stands for one isn't counted beside it. */
+const scheduledIn = (h: Household): ReadonlyArray<ScheduledItem> => {
+  const ofMortgage = new Set([h.mortgage?.paymentRuleID, ...(h.mortgage?.extras ?? []).map((e) => e.id)])
+  return h.scheduling.items.filter((i) => !ofMortgage.has(i.id))
+}
+
 export interface ForecastOptions {
   /** The household's own look ahead when missing. */
   readonly through?: Day
@@ -68,7 +75,7 @@ export const householdForecast = (h: Household, today: Day, { scenario, through 
     today,
     through: through ?? Days.addMonths(today, h.preferences.projectionMonths),
     ledger: h.ledger,
-    items: h.scheduling.items,
+    items: scheduledIn(h),
     mortgage: h.mortgage,
     calendar: businessCalendar(h.daysOff),
     inflation: h.retirement?.inflation ?? usualInflation,

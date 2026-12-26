@@ -44,6 +44,10 @@ const decode = (json: unknown, version: number): Result.Result<Household, ReadRe
   return Result.flatMap(Result.mapError(from5(json), (e): ReadRefusal => unreadable(reason(e))), (file): Result.Result<Household, ReadRefusal> => {
     // The Mac app turns this into an end date on opening, by the retirement plan's rules. With no plan it means nothing.
     if (file.retirement && file.rules.some((r) => r.endsAtRetirement)) return Result.fail(new FileTooOld({ version }))
+    // Looked for before the two sides of a move are joined, which would leave one of two with the same id out.
+    if (new Set(file.transactions.map((t) => t.id)).size < file.transactions.length) {
+      return Result.fail(unreadable("two transactions have the same id"))
+    }
     const household = translate(file)
     const wrong = unsound(household.ledger)
     return wrong === undefined ? Result.succeed(household) : Result.fail(unreadable(wrong))
