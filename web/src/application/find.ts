@@ -23,8 +23,8 @@ export interface Found {
 
 /** Marks on letters that are read the same without them. In other scripts, such as Japanese, they make it another letter. */
 const accents = /(?<=[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]\p{M}*)\p{M}/gu
-/** Lower case and without accents, so "Café" and "CAFE" are both "cafe". */
-export const fold = (text: string): string => text.normalize("NFD").replace(accents, "").normalize("NFC").toLowerCase()
+/** Lower case and without accents, so "Café" and "CAFE" are both "cafe". A sigma that ends a word is written another way, and is the same letter. */
+export const fold = (text: string): string => text.normalize("NFD").replace(accents, "").normalize("NFC").toLowerCase().replaceAll("ς", "σ")
 
 /** What there is to find in each, latest first. Within a day the one recorded last comes first. */
 const texts = remembered((ledger: Ledger) => register(ledger).map((row, i) => ({
