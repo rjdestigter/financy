@@ -143,7 +143,7 @@ test("what's half typed is saved when another item is clicked, and Enter saves a
 test("what's half typed is saved when a key opens another screen", async ({ page }) => {
   await open(page)
   await page.locator(".editor").getByLabel("Note").fill("Ask about the discount")
-  await page.keyboard.press("Control+1")
+  await page.keyboard.press("ControlOrMeta+1")
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Overview")
   await page.getByRole("button", { name: "Scheduled", exact: true }).click()
   await expect(page.locator(".editor").getByLabel("Note")).toHaveValue("Ask about the discount")

@@ -125,12 +125,12 @@ h2 { font-size: 15px; font-weight: 600; }
 .account[data-hovered] { background: var(--hover); }
 .account[aria-current] { background: var(--accSoft); font-weight: 600; }
 .account[aria-current] .balance { font-weight: 400; }
-.place { position: relative; }
+/* The menu has its own room at the end, so it never covers an amount. */
+.place { position: relative; padding-right: 26px; }
 .place-menu { position: absolute; top: 50%; right: 4px; display: flex; padding: 3px; border-radius: 6px; color: var(--mute); background: var(--side); opacity: 0; transform: translateY(-50%); }
 .place:hover > .place-menu, .place-menu[data-focus-visible], .place-menu[aria-expanded=true] { opacity: 1; }
 .place-menu[data-hovered] { color: var(--ink); }
 @media (hover: none) {
-  .place { padding-right: 26px; }
   .place-menu { opacity: 1; }
 }
 .place.over { border-radius: 7px; background: var(--accSoft); outline: 1.5px solid var(--acc); outline-offset: -1.5px; }
