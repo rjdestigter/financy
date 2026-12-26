@@ -19,7 +19,7 @@ const fresh = { now: 900_000_000 as Moment, id: () => `ABABABAB-0000-4000-8000-$
 const today = d("2026-12-07"), sunday = 7
 const home = (accounts: ReadonlyArray<Account>, items: ReadonlyArray<ScheduledItem> = [], entries: Parameters<typeof ledger>[1] = []): Household => {
   const { mortgage: _, retirement: __, ...h } = demo()
-  return { ...h, ledger: { ...ledger(accounts, entries), categories: h.ledger.categories }, scheduling: { items }, payroll: { ...h.payroll, others: [] } }
+  return { ...h, ledger: { ...ledger(accounts, entries), categories: h.ledger.categories }, scheduling: { items }, payroll: { ...h.payroll, others: [] }, budget: { plans: [] } }
 }
 const of = (p: Period, id: AccountId) => p.accounts.find((a) => a.account.id === id)!
 /** Accounts whose opening balance and movements don't come to their closing one. */

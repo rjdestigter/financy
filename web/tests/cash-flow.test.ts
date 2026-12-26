@@ -13,7 +13,7 @@ const [groceries, takeout] = ["Groceries", "Takeout"].map((name) => demo().ledge
 const food = demo().ledger.categories.find((c) => c.name === "Food")!.id
 const home = (accounts: ReadonlyArray<Account>, entries: ReadonlyArray<Entry> = [], items: ReadonlyArray<ScheduledItem> = []): Household => {
   const { mortgage: _, retirement: __, ...h } = demo()
-  return { ...h, ledger: { ...ledger(accounts, entries), categories: h.ledger.categories }, scheduling: { items }, payroll: { ...h.payroll, others: [] } }
+  return { ...h, ledger: { ...ledger(accounts, entries), categories: h.ledger.categories }, scheduling: { items }, payroll: { ...h.payroll, others: [] }, budget: { plans: [] } }
 }
 const flow = (h: Household, account: Account | undefined, more: Partial<CashFlowChoices> = {}): CashFlow => cashFlow(h, {
   account: account?.id, filter: noFilter, showsTransfers: true, from: d("2026-11-10"), through: Days.addDays(today, 60), ...more
