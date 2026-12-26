@@ -1,4 +1,4 @@
-import { type BudgetMonth, lastDayOf, monthOf, pace } from "../../contexts/budgeting/index.ts"
+import { type BudgetMonth, lastDayOf, monthOf, pace, smallestPay } from "../../contexts/budgeting/index.ts"
 import type { Household } from "../../contexts/household/index.ts"
 import { lineage } from "../../contexts/ledger/index.ts"
 import { type CategoryId, type Cents, type Day, Money } from "../../shared-kernel/index.ts"
@@ -13,9 +13,6 @@ export interface NextPay {
   /** Everything that comes in under income that day. */
   readonly amount: Cents
 }
-
-/** Less than this is no pay. */
-const smallestPay = 10_000
 
 export const isIncomeIn = ({ ledger: { categories } }: Household) => {
   const up = lineage(categories)
@@ -60,11 +57,13 @@ export const untilPayday = (h: Household, today: Day): UntilPayday | undefined =
 
 const whole = (c: Cents): string => Money.formatMoney(c, { decimals: false })
 const billsNamed = 2
+/** "Rent, Hydro and Phone" */
+export const listed = (parts: ReadonlyArray<string>): string => (parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`)
 
 /** "Rent ($1,450) and the $800 to savings go out before then and are already counted." */
 export const alreadyCounted = ({ goingOut, toSavings }: Pick<UntilPayday, "toSavings"> & { readonly goingOut: ReadonlyArray<Pick<BudgetPayment, "amount" | "name">> }): string => {
-  const parts = [...goingOut.slice(0, billsNamed).map((p) => `${p.name} (${whole(p.amount)})`), ...(toSavings > 0 ? [`the ${whole(toSavings)} to savings`] : [])], last = parts.at(-1)
-  if (last === undefined) return "Nothing fixed goes out before then."
-  const isOne = parts.length === 1, all = isOne ? last : `${parts.slice(0, -1).join(", ")} and ${last}`
+  const parts = [...goingOut.slice(0, billsNamed).map((p) => `${p.name} (${whole(p.amount)})`), ...(toSavings > 0 ? [`the ${whole(toSavings)} to savings`] : [])]
+  if (parts.length === 0) return "Nothing fixed goes out before then."
+  const isOne = parts.length === 1, all = listed(parts)
   return `${all[0]!.toUpperCase()}${all.slice(1)} ${isOne ? "goes" : "go"} out before then and ${isOne ? "is" : "are"} already counted.`
 }

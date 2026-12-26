@@ -13,3 +13,4 @@ export { cushionFor, cushionOf, firstFullMonth, historyBefore, lastThreeAverage,
 export { type Pot, type PotDue, potsIn, type PotsInput } from "./pots.ts"
 export { type Change, changeFrom, largestFirst, type Moved, type PeriodRow, type RowOf, rowsByCategory, type Side, sideOf } from "./looking-back.ts"
 export { type Against, comparedWith, daysFrom, isWithin, lastDays, lengthOf, monthWith, type Period, periodMoved, yearToDate, yearWith } from "./period.ts"
+export { extraAfterPay, moveDay, paydayLasts, smallestPay } from "./payday.ts"
