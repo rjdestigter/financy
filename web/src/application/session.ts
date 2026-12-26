@@ -209,6 +209,7 @@ export const sessionMachine = setup({
                 guard: ({ event }) => event.output === "gone",
                 target: "unsaved",
                 actions: assign({
+                  saved: undefined,
                   notice: { kind: "problem", text: "This household's file isn't there any more. What you see here is still complete: try again to save it to a new file." }
                 })
               },
