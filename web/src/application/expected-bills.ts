@@ -1,4 +1,4 @@
-import { billsByPayment, type Charge, expectedBills, typicalBill } from "../contexts/billing/index.ts"
+import { billsByPayment, type Charge, expectedBills, fitted, typicalBill } from "../contexts/billing/index.ts"
 import type { SizeOf } from "../contexts/forecast/index.ts"
 import { type Household, schedulingFacts } from "../contexts/household/index.ts"
 import type { TypedLine } from "../contexts/ledger/index.ts"
@@ -54,4 +54,13 @@ export const chargedOn = (h: Household, item: ScheduledItemId, nominal: Day): { 
 export const paymentOfBill = (h: Household, item: ScheduledItemId, bill: PartId): Day | undefined => {
   const of = h.scheduling.items.find((i) => i.id === item), received = h.billing.find((b) => b.item === item)?.received ?? []
   return of && [...billsByPayment(received, of.schedule, schedulingFacts(h).calendar)].find(([, b]) => b.id === bill)?.[0]
+}
+
+/** What a payment was expected to come to before its bill came. A template that follows the bills has learned from that one too, so it's fitted to those before it. */
+export const expectedBefore = (h: Household, { flow, id, rises, schedule }: ScheduledItem, nominal: Day, inflation: number): Cents | undefined => {
+  const biller = flow.kind === "expense" ? h.billing.find((b) => b.item === id) : undefined, { calendar } = schedulingFacts(h)
+  if (!biller?.template) return undefined
+  const { received = [], template } = biller, bill = billsByPayment(received, schedule, calendar).get(nominal), before = bill ? received.filter((b) => b.date < bill.date) : []
+  const then = template.followsBills && before.length > 0 ? fitted({ ...biller, received: before }, schedule, calendar) ?? template : template
+  return expectedBills({ ...biller, received: [], template: then }, schedule, calendar)?.(nominal, rises ? riseFactor(rises, nominal, inflation) : 1).amount
 }

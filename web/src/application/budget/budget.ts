@@ -1,9 +1,11 @@
-import { type BudgetInput, type BudgetMonth, budgetsOf } from "../../contexts/budgeting/index.ts"
+import { type BudgetInput, type BudgetMonth, budgetsOf, type Estimate, replacedBy } from "../../contexts/budgeting/index.ts"
 import type { Forecast } from "../../contexts/forecast/index.ts"
 import { budgetFacts, type Household } from "../../contexts/household/index.ts"
 import { type Cents, type Day, remembered } from "../../shared-kernel/index.ts"
 import { outlook } from "../household-forecast.ts"
+import { inflationOf } from "../looking-ahead.ts"
 import { recordedIn, scheduledIn } from "./counting.ts"
+import { estimatesOf } from "./following.ts"
 import { setIn } from "./set-elsewhere.ts"
 
 /* A household's budget: worked out from its ledger and its forecast each time, and never saved. */
@@ -28,3 +30,6 @@ export const budgetFor = (h: Household, today: Day): BudgetFor => {
   looked.set(h, { today, budget })
   return budget
 }
+
+/** The spending estimates that this month's plans stand in for, or would. */
+export const replacedNow = (h: Household, today: Day): ReadonlyArray<Estimate> => replacedBy(budgetFor(h, today)(today), estimatesOf(h, today, inflationOf(h)))
