@@ -6,22 +6,23 @@ import { type Screen, screens } from "../src/application/arrangement.ts"
 const isMac = process.platform === "darwin"
 
 /** The page takes the keys itself, so on Windows and Linux the menu only shows them. */
-const item = (label: string, command: string, accelerator?: string): MenuItemConstructorOptions => ({
-  label, ...(accelerator ? { accelerator, registerAccelerator: false } : {}),
+const item = (label: string, command: string, enabled: boolean, accelerator?: string): MenuItemConstructorOptions => ({
+  label, enabled, ...(accelerator ? { accelerator, registerAccelerator: false } : {}),
   click: () => (BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0])?.webContents.send("menu:chosen", command)
 })
 const line: MenuItemConstructorOptions = { type: "separator" }
 
-const build = (shown: ReadonlyArray<Screen>, hidden: ReadonlyArray<Screen>): Menu => {
+/** With no household open, what's done with one is there and can't be chosen. */
+const build = (shown: ReadonlyArray<Screen>, hidden: ReadonlyArray<Screen>, isOpen: boolean): Menu => {
   const open = (id: Screen, i?: number) =>
-    item(screens.find((s) => s.id === id)!.name, `open:${id}`, i !== undefined && i < 9 ? `CmdOrCtrl+${i + 1}` : undefined)
+    item(screens.find((s) => s.id === id)!.name, `open:${id}`, isOpen, i !== undefined && i < 9 ? `CmdOrCtrl+${i + 1}` : undefined)
   return Menu.buildFromTemplate([
     ...(isMac ? [{ role: "appMenu" as const }] : []),
     { label: "File", submenu: [
-      item("Record a Transaction…", "record", "CmdOrCtrl+N"), item("Update Balance…", "updateBalance", "CmdOrCtrl+Shift+B"), line, { role: isMac ? "close" : "quit" }
+      item("Record a Transaction…", "record", isOpen, "CmdOrCtrl+N"), item("Update Balance…", "updateBalance", isOpen, "CmdOrCtrl+Shift+B"), line, { role: isMac ? "close" : "quit" }
     ] },
     { label: "Edit", submenu: [
-      item("Find a Transaction…", "find", "CmdOrCtrl+F"), line, { role: "undo" }, { role: "redo" }, line,
+      item("Find a Transaction…", "find", isOpen, "CmdOrCtrl+F"), line, { role: "undo" }, { role: "redo" }, line,
       { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }
     ] },
     { label: "View", submenu: [
@@ -39,10 +40,12 @@ const known = (given: unknown): ReadonlyArray<Screen> => screens.map((s) => s.id
   .toSorted((a, b) => (given as ReadonlyArray<unknown>).indexOf(a) - (given as ReadonlyArray<unknown>).indexOf(b))
 
 export const showMenus = (isOwnPage: (url: string | undefined) => boolean): void => {
-  Menu.setApplicationMenu(build(known(screens.map((s) => s.id)), []))
+  const all = screens.map((s) => s.id)
+  Menu.setApplicationMenu(build(all, [], false))
   ipcMain.on("menu:show", (event, given: unknown) => {
     if (!isOwnPage(event.senderFrame?.url)) return
-    const { hidden = undefined, shown = undefined } = typeof given === "object" && given !== null ? given as { shown?: unknown; hidden?: unknown } : {}
-    Menu.setApplicationMenu(build(known(shown), known(hidden)))
+    if (typeof given !== "object" || given === null) return Menu.setApplicationMenu(build(all, [], false))
+    const { hidden, shown } = given as { readonly shown?: unknown; readonly hidden?: unknown }
+    Menu.setApplicationMenu(build(known(shown), known(hidden), true))
   })
 }

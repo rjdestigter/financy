@@ -19,6 +19,7 @@ import { useOpenScheduled } from "./open-scheduled.ts"
 import { Picker } from "./picker.tsx"
 import type { Session } from "./services.ts"
 import { useTransactions } from "./transaction-sheet.tsx"
+import { isCommandKey } from "./use-commands.ts"
 import { relativeDay, relativeDayInline } from "./words.ts"
 
 /* A day, a week or a month at a glance, past or ahead. */
@@ -112,7 +113,7 @@ const Header = ({ day, firstWeekday, household, onLook, span, today }: Looking &
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || document.querySelector("[role=dialog], [role=alertdialog], [role=menu]")) return
+      if (!isCommandKey(e) || e.shiftKey || e.altKey || document.querySelector("[role=dialog], [role=alertdialog], [role=menu]")) return
       const keys: Readonly<Record<string, () => void>> = { "[": () => step(-1), "]": () => canGoOn && step(1), t: () => onLook(today) }
       const go = keys[e.key]
       if (!go) return

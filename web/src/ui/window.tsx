@@ -132,7 +132,7 @@ export const Window = ({ household, session, state }: {
   const selected = household.ledger.accounts.find((a) => a.id === picked)?.id ?? main
   const shown = groups.flatMap((g) => g.accounts).find((a) => a.account.id === selected)
   const isUpdated = groups.flatMap((g) => g.accounts).find((a) => a.account.id === updating)
-  const { onEdit, onRecord, sheet } = useTransactions({ household, session, today }, screen === "cashFlow" ? selected : main)
+  const { onEdit, onRecord, sheet } = useTransactions({ household, session, today }, screen !== "cashFlow" ? main : picked === "all" ? undefined : selected)
   const over = useMemo(() => overview(household, today), [household, today])
   const openAccount = (id: AccountId) => {
     setPicked(id)
@@ -165,7 +165,10 @@ export const Window = ({ household, session, state }: {
     if (command === "find") findNow()
     else if (command === "record") onRecord()
     else if (command === "updateBalance") setUpdating(screen === "cashFlow" ? selected : main)
-    else open(command.slice("open:".length) as Screen)
+    else {
+      open(command.slice("open:".length) as Screen)
+      whenFocusIsLost(() => page.current)
+    }
   }
   useCommands(shownScreens(screenOrder), hiddenScreens(screenOrder), run)
   const isElsewhere = screen === "cashFlow" && picked !== "all" && selected !== main
