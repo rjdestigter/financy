@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron"
 import type { Desktop } from "../src/desktop.d.ts"
 
-/** The only door between the page and the computer: what to do with the household's own folder, the bank files in Downloads, reading at Wealthsimple, the menus, the menu bar, and closing. */
+/** The only door between the page and the computer: what to do with the household's own folder, the bank files in Downloads, reading at Wealthsimple, the menus, the menu bar, assistants, and closing. */
 const desktop: Desktop = {
   folder: {
     read: (name) => ipcRenderer.invoke("folder:read", name),
@@ -31,6 +31,21 @@ const desktop: Desktop = {
     }
   },
   menuBar: { show: (now) => ipcRenderer.send("menu-bar:show", now) },
+  assistant: {
+    onAsked: (answer) => {
+      const asked = (_: unknown, id: string, line: string) =>
+        void answer(line).then((said) => ipcRenderer.send("assistant:answered", id, said), () => ipcRenderer.send("assistant:answered", id))
+      ipcRenderer.on("assistant:asked", asked)
+      ipcRenderer.send("assistant:ready")
+      return () => ipcRenderer.off("assistant:asked", asked)
+    },
+    onTrouble: (tell) => {
+      const told = (_: unknown, why: string) => tell(why)
+      ipcRenderer.on("assistant:trouble", told)
+      return () => ipcRenderer.off("assistant:trouble", told)
+    },
+    callForAttention: () => ipcRenderer.send("assistant:attention")
+  },
   beforeClosing: (work) => {
     ipcRenderer.on("closing", () => void work().then((isSaved) => ipcRenderer.send("closed", isSaved), () => ipcRenderer.send("closed", false)))
   }

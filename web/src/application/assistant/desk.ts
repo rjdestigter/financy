@@ -12,7 +12,8 @@ import { deleteTransaction, openTransaction } from "../transactions.ts"
 import { callTool } from "./calling.ts"
 import { catalogue } from "./catalogue.ts"
 import { receiptMoves } from "./receipt-moves.ts"
-import { listLine, no, requestIn, type Said, saidLine, tooOld, unreadable } from "./relay.ts"
+import { listLine, no, type Said, saidLine, tooOld, unreadable } from "./relay.ts"
+import { requestIn } from "./request.ts"
 import type { Answer, Deleting } from "./tool.ts"
 
 /*
@@ -24,6 +25,8 @@ import type { Answer, Deleting } from "./tool.ts"
 export interface AssistantLine {
   /** `answer` gives one line for each line asked. Gives the way to stop. */
   readonly onAsked: (answer: (line: string) => Promise<string>) => () => void
+  /** Tells when no connector can reach the app, and why. Gives the way to stop. */
+  readonly onTrouble: (tell: (why: string) => void) => () => void
   /** Says quietly that there's something to look at, when the person is in another app. */
   readonly callForAttention: () => void
 }

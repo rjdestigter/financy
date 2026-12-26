@@ -67,7 +67,7 @@ export const categoryCalled = (categories: ReadonlyArray<Category>, { orArchived
     const said = text.split(/[›>]/).map((part) => part.trim().toLowerCase()).filter((part) => part !== "").join(" › ")
     if (said === "") return undefined
     for (const pool of pools) {
-      const at = pool.find((c) => path(c.id).toLowerCase() === said), named = at ? [at] : pool.filter((c) => c.name.trim().toLowerCase() === said)
+      const at = pool.filter((c) => path(c.id).toLowerCase() === said), named = at.length > 0 ? at : pool.filter((c) => c.name.trim().toLowerCase() === said)
       if (named.length > 0) return named.length === 1 ? named[0]!.id : undefined
     }
     return undefined

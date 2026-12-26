@@ -1,9 +1,9 @@
-import { assistantCalled } from "../../contexts/assistance/index.ts"
 import type { JsonSchema } from "./arguments.ts"
 
 /*
  * What goes between the app and a connector: one line of JSON each way. The app owns the list of tools, so a connector that an AI app started before an
- * update still offers the new ones, and each answer holds the list's fingerprint, so the connector can tell that app when it changed.
+ * update still offers the new ones, and each answer holds the list's fingerprint, so the connector can tell that app when it changed. The connector has
+ * this too, so it leans on nothing.
  */
 
 /** What an assistant is offered. */
@@ -20,27 +20,6 @@ export interface Catalogue extends Offered {
 export const relayVersion = 2
 /** The oldest connector that's still served. One that doesn't say is the first. */
 export const oldestServed = 1
-
-export type Request =
-  | { readonly kind: "list"; readonly assistant: string | undefined }
-  | { readonly kind: "call"; readonly tool: string; readonly sent: unknown; readonly assistant: string | undefined; readonly relay: number }
-  | { readonly kind: "tooOld" }
-
-/** Undefined when it can't be read. */
-export const requestIn = (line: string): Request | undefined => {
-  let sent: unknown
-  try {
-    sent = JSON.parse(line)
-  } catch {
-    return undefined
-  }
-  if (typeof sent !== "object" || sent === null) return undefined
-  const { arguments: given, client, list, relay = 1, tool } = sent as Readonly<Partial<Record<"arguments" | "client" | "list" | "relay" | "tool", unknown>>>
-  if (typeof relay !== "number") return undefined
-  if (relay < oldestServed) return { kind: "tooOld" }
-  const assistant = assistantCalled(typeof client === "string" ? client : undefined)
-  return list === true ? { kind: "list", assistant } : typeof tool === "string" ? { kind: "call", tool, sent: given, assistant, relay } : undefined
-}
 
 const startAgain = "Quit and reopen the AI app you're using (or turn the Financy connector off and on in its settings) to load the current one."
 

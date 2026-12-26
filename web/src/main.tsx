@@ -2,6 +2,7 @@ import { Effect, Layer, ManagedRuntime, Result } from "effect"
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { createActor } from "xstate"
+import { openDesk } from "./application/assistant/desk.ts"
 import { HouseholdRepository } from "./application/household-repository.ts"
 import { FileUnreadable } from "./application/refusals.ts"
 import { receiptsAfter } from "./application/receipts.ts"
@@ -16,6 +17,7 @@ import { fileRepository } from "./infrastructure/household-file/repository.ts"
 import { browserPlanner } from "./infrastructure/planner/worker-planner.ts"
 import { Days, type EntryId, dateFromMoment, momentFromDate } from "./shared-kernel/index.ts"
 import { App } from "./ui/app.tsx"
+import { learnsRules } from "./ui/learns-rules.ts"
 import type { Services } from "./ui/services.ts"
 import "./ui/styles.css"
 
@@ -115,6 +117,14 @@ const services: Services = {
   planner: browserPlanner(),
   guessedProvince: () => guessProvince(Intl.DateTimeFormat().resolvedOptions().timeZone) ?? "AB",
   keptIn: desktop ? "in Financy's own folder on this computer" : "in this browser, on this computer"
+}
+
+/** Assistants reach the app through a connector on this computer, so only the desktop app has a desk for them. */
+const { assistant } = desktop ?? {}
+if (assistant) {
+  const desk = openDesk({ session, fresh, today: services.today, dayOf: services.dayOf, learnsRules: () => learnsRules(services.preferences), callForAttention: assistant.callForAttention })
+  assistant.onTrouble((text) => session.send({ type: "tell", notice: { kind: "news", text } }))
+  assistant.onAsked(desk.answer)
 }
 
 // Asks the browser not to clear the household away when it's short of space, or after weeks without a visit.
