@@ -1,7 +1,7 @@
 import { type AccountId, type CategoryId, type Cents, type Day, type EntryId, type Moment, Money, type RowId } from "../../shared-kernel/index.ts"
 import type { Account } from "./account.ts"
 import { findAccount, isImported, type Ledger } from "./ledger.ts"
-import { type AccountPosting, accountPostings, type Filing, type Line, type Posting, postingFor, type RecordedEntry, type RowPart, type Settles } from "./entry.ts"
+import { type AccountPosting, accountPostings, areLinesChanged, type Filing, type Line, type Posting, postingFor, type RecordedEntry, type RowPart, type Settles } from "./entry.ts"
 import { registerRows } from "./register.ts"
 
 /*
@@ -191,7 +191,7 @@ export const entryTyped = (ledger: Ledger, given: TypedIn, ids: TypedIds, was?: 
       ...(said && old.day === day && said.day !== day ? { day: said.day } : {}),
       ...(said && old.payee === typed.payee && said.payee !== typed.payee ? { payee: said.payee } : {}),
       ...(said && old.memo === typed.memo && said.memo !== typed.memo ? { memo: said.memo } : {}),
-      ...(same.receipt === undefined ? {} : { receipt: same.receipt }),
+      ...(same.receipt === undefined ? {} : { receipt: same.receipt }), ...(same.hasOwnLines ? { hasOwnLines: same.hasOwnLines } : {}),
       ...(same.bank !== undefined && same.amount === cents ? { bank: same.bank } : {})
     } : {}
     return { to: "account", account: where, amount: cents, row: same?.row ?? id, ...(recordedAt === undefined ? {} : { recordedAt }), ...own }
@@ -214,7 +214,8 @@ export const entryTyped = (ledger: Ledger, given: TypedIn, ids: TypedIds, was?: 
       return entry([{ ...left, ...(filedUnder === undefined ? {} : { filedUnder }), ...(parts ? { parts } : {}) }, ...elsewhere(was.entry)])
     }
     const { filedUnder, parts } = filingOf(typed)
-    return entry([{ ...left, ...(filedUnder === undefined ? {} : { filedUnder }) }, ...parts.map(postingFor)])
+    const isEdited = was !== undefined && areLinesChanged(registerRows(was.entry)[0]!.parts, parts)
+    return entry([{ ...left, ...(filedUnder === undefined ? {} : { filedUnder }), ...(isEdited ? { hasOwnLines: true } : {}) }, ...parts.map(postingFor)])
   }
   const isSameMove = old?.kind === kind && old.account === account && old.to === to
   const { filedUnder, parts } = (isSameMove && first) || {}
