@@ -20,10 +20,16 @@ const named = (days: ReadonlyArray<Day>, x: (d: Day) => number): ReadonlyArray<D
     ((so.length === 0 || x(d) - x(so.at(-1)!) >= 56) && x(last) - x(d) >= 56 ? [...so, d] : so), []), last]
 }
 
-export const PriceChart = ({ bought, name, say }: { readonly bought: ReadonlyArray<Purchase>; readonly name: string; readonly say: (p: Purchase) => string }) => {
-  const [box, width] = useWidth(), [over, setOver] = useState<Purchase>()
-  const points = bought.filter((p) => !isReturn(p)), first = points[0], last = points.at(-1)
-  if (!first || !last || points.length < 2) return null
+interface Its { readonly bought: ReadonlyArray<Purchase>; readonly name: string; readonly say: (p: Purchase) => string }
+
+/** Nothing until there are two prices to compare. */
+export const PriceChart = ({ bought, ...rest }: Its) => {
+  const points = bought.filter((p) => !isReturn(p))
+  return points.length < 2 ? null : <Plot bought={points} {...rest} />
+}
+
+const Plot = ({ bought: points, name, say }: Its) => {
+  const [box, width] = useWidth(), [over, setOver] = useState<Purchase>(), first = points[0]!, last = points.at(-1)!
   const { from, to } = rangeOf(points.map(unitPrice)), inner = Math.max(1, width - left - right), span = last.day - first.day
   const x = (d: Day) => left + (span === 0 ? inner / 2 : ((d - first.day) / span) * inner)
   const y = (price: number) => top + (1 - (price - from) / (to - from)) * (height - top - bottom)
