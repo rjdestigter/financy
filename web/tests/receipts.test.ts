@@ -373,6 +373,12 @@ describe("waiting", () => {
     const typed = row(home(), "PRAIRIE GROCER", -14, "2026-12-10"), r = last(typed)
     const mine = done(typed, { domain: "ledger", command: { kind: "fileRow", row: r.row, payee: r.payee, memo: "", parts: [{ amount: r.amount, category: groceries, line: { id: id() as LineId, name: "Mine" } }] } })
     expect(matchedTo(add(mine, grocer()).h)).toEqual([-1])
+    // Nor are the ones it left, once someone changed them. That it's called or filed otherwise is no change to them.
+    const left = last(gone.h), said = (payee: string, parts?: typeof left.parts) => done(gone.h, { domain: "ledger", command: { kind: "fileRow", row: left.row, payee, memo: left.memo, ...(parts ? { parts } : {}) } })
+    const edited = said(left.payee, left.parts.map((p, i) => (i === 0 ? { ...p, line: { ...p.line!, name: "Mine" } } : p)))
+    expect([matchedTo(add(edited, grocer()).h), matchedTo(add(said("Grocer"), grocer()).h), matchedTo(add(said(left.payee, left.parts), grocer()).h)]).toEqual([[-1], [0], [0]])
+    const sheet = done(gone.h, { domain: "ledger", command: { kind: "fileRow", row: left.row, payee: left.payee, memo: left.memo, parts: left.parts.toReversed() } })
+    expect(last(add(sheet, grocer()).h).parts).toEqual(last(sheet).parts)
   })
   it("a bill's lines are never taken off", () => {
     const h = row(home(), "POWER CO", -14, "2026-12-10"), r = last(h), parts = [{ amount: r.amount, category: groceries, line: { id: id() as LineId, name: "Usage", billLine: id() as never } }]
