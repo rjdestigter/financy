@@ -92,6 +92,13 @@ describe("how far statements go", () => {
     expect(of(home([loan], [imported(loan, "2026-10-01")]), loan)).toMatchObject({ kind: "statements", through: d("2026-10-01"), isLate: true })
   })
 
+  it("goes by the balance when a statement brought no rows, but not by one that was typed in", () => {
+    const h = home([savings], []), brought = withImports(h, record("2026-09-01", ["Savings"], { added: 0 }))
+    expect(of(h, savings)).toMatchObject({ kind: "none", says: "no statements yet" })
+    expect(of(brought, savings)).toMatchObject({ kind: "statements", through: d("2026-09-01"), isLate: true })
+    expect(of(withImports(h, record("2026-09-01", ["Savings"], { problem: "Not a statement" })), savings).kind).toBe("none")
+  })
+
   it("never goes past today, and is late only past its cycle and leeway, on any day of a year", () => {
     for (let k = 0; k <= 365; k += 7) {
       const day = Days.addDays(today, k)
@@ -134,7 +141,8 @@ describe("a card that's hardly used", () => {
       transfer("Whole", 16.99, on15, cheq, quiet, { wholeBalance: true } as never), transfer("As needed", 16.99, on15, cheq, quiet, { asNeeded: true } as never),
       // Its last, on a Sunday, goes out today.
       bill("Moved on", 16.99, monthly(6, { shift: "after", start: d("2026-11-06"), end: { kind: "on", day: d("2026-12-06") } as never }), quiet),
-      bill("Far off", 16.99, on("2028-01-15"), quiet), bill("Set days", 16.99, days("2026-10-02", "2028-01-15"), quiet)
+      bill("Far off", 16.99, on("2028-01-15"), quiet), bill("Set days", 16.99, days("2026-10-02", "2028-01-15"), quiet),
+      bill("Next one skipped", 16.99, { ...on15, recurrence: { kind: "yearly", month: 6, on: { kind: "day", day: 15 } } } as never, quiet, { skipped: [d("2027-06-15")] }), bill("Every other year", 16.99, { ...on15, recurrence: { kind: "everyMonths", months: 24, anchor: d("2026-11-15") } } as never, quiet)
     ]
     for (const item of late) expect(isOut(having([item])), item.name).toBe("late")
     const none: ReadonlyArray<ScheduledItem> = [
