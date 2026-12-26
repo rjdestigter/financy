@@ -94,6 +94,9 @@ interface Telling {
   readonly isPayment: (t: Transaction5) => boolean
 }
 
+/** What the Mac app writes in the note of what it records by itself. Someone who typed it in anew has another. */
+const recordedByItself = "Recorded automatically"
+
 const accountPosting = (t: Transaction5): AccountPosting => {
   const bank: BankFacts = present({
     fingerprint: t.importHash,
@@ -111,6 +114,7 @@ const accountPosting = (t: Transaction5): AccountPosting => {
       settles: t.ruleID && { item: t.ruleID, ...present({ nominal: t.fulfills }) },
       recordedAt: t.recordedAt,
       receipt: t.receiptID,
+      isEstimated: (t.memo === recordedByItself && !t.importHash && t.ruleID !== undefined) || undefined,
       needsReview: t.needsReview || undefined,
       awaitingReview: t.awaitingReview
     })

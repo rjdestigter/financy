@@ -210,15 +210,17 @@ export const entryTyped = (ledger: Ledger, given: TypedIn, ids: TypedIds, was?: 
     ...(first && first.account !== to && !before.some((p) => p.account === account) ? ofReceipt(first) : {}), ...(was?.settles ? { settles: was.settles } : {})
   }
   const isSameAmount = old?.kind === kind && old.amount === amount
+  // Only what it's called or filed under is said otherwise.
+  const stillEstimated = first?.isEstimated && isSameAmount && old.day === day && old.account === account && old.to === to ? { isEstimated: true } as const : {}
 
   if (kind !== "transfer") {
     if (was && isSameAmount && isFiledAlike(old, typed)) {
       const { filedUnder, parts } = first ?? {}
-      return entry([{ ...left, ...(filedUnder === undefined ? {} : { filedUnder }), ...(parts ? { parts } : {}) }, ...elsewhere(was.entry)])
+      return entry([{ ...left, ...stillEstimated, ...(filedUnder === undefined ? {} : { filedUnder }), ...(parts ? { parts } : {}) }, ...elsewhere(was.entry)])
     }
     const { filedUnder, parts } = filingOf(typed)
     const isEdited = areLinesChanged(was ? registerRows(was.entry)[0]!.parts : [], parts)
-    return entry([{ ...left, ...(filedUnder === undefined ? {} : { filedUnder }), ...(isEdited ? { hasOwnLines: true } : {}) }, ...parts.map(postingFor)])
+    return entry([{ ...left, ...(filedUnder === undefined ? {} : { filedUnder }), ...(isEdited ? { hasOwnLines: true } : stillEstimated) }, ...parts.map(postingFor)])
   }
   const isSameMove = old?.kind === kind && old.account === account && old.to === to
   const { filedUnder, parts } = (isSameMove && first) || {}
