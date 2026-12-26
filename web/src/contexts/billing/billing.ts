@@ -42,8 +42,12 @@ export const handleBilling = (billing: Billing, command: BillingCommand, { calen
     removeBill: ({ bill }) => others(bill)
   }))
   const now = changed(biller, received, schedule, calendar)
-  if (command.kind === "keepBill" && now.template && !isEstimable(now.template)) {
-    return Result.fail(new BillingRefusal({ message: "The bills after it can't be estimated from this one. Check how much it says was used." }))
+  if (now.template && !isEstimable(now.template)) {
+    return Result.fail(new BillingRefusal({
+      message: command.kind === "keepBill"
+        ? "The bills after it can't be estimated from this one. Check how much it says was used."
+        : "Without that bill, the ones to come can't be estimated. Check how much the others say was used."
+    }))
   }
   return Result.succeed(billing.map((b) => (b === biller ? now : b)))
 }
