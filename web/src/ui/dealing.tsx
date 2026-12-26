@@ -9,6 +9,7 @@ import { type Day, Days, Money } from "../shared-kernel/index.ts"
 import { AmountField, DayField, fromDateValue, readAmount, Sheet, toDateValue } from "./amount-and-day.tsx"
 import { showCents } from "./field-number.ts"
 import { More } from "./icons.tsx"
+import { useOpenScheduled } from "./open-scheduled.ts"
 import { Problem } from "./problem.tsx"
 import { type Session, useServices } from "./services.ts"
 import { useSheet } from "./use-sheet.ts"
@@ -102,9 +103,11 @@ export interface Link {
 }
 
 /** The menu at the end of a row ahead: what can be said of it, then where else to look. Nothing is shown for one with neither. */
-export const RowMenu = ({ coming: { choices, isSkipped, item }, household, links = [], session, today }: Dealing & { readonly links?: ReadonlyArray<Link> } & { readonly coming: { readonly choices: Choices; readonly isSkipped?: boolean; readonly item: ForecastItem } }) => {
+export const RowMenu = ({ coming: { choices, isSkipped, item }, household, links: elsewhere = [], session, today }: Dealing & { readonly links?: ReadonlyArray<Link> } & { readonly coming: { readonly choices: Choices; readonly isSkipped?: boolean; readonly item: ForecastItem } }) => {
   const { fresh } = useServices()
   const [sheet, setSheet] = useSheet<"mark" | "move">(session)
+  const openScheduled = useOpenScheduled(), { source } = item
+  const links: ReadonlyArray<Link> = source.kind === "scheduled" ? [{ name: "Open in Scheduled", onOpen: () => openScheduled(source.item) }, ...elsewhere] : elsewhere
   const { canSkip, mark, move } = choices
   const isPlain = !isSkipped && !mark && !canSkip && !move
   if (isPlain && links.length === 0) return null

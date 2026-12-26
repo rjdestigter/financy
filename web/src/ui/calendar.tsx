@@ -15,6 +15,7 @@ import { dotColour } from "./category-colour.ts"
 import { type Link, RowMenu } from "./dealing.tsx"
 import { Chevron, Month, More, Payday, Warning } from "./icons.tsx"
 import { MoneyText } from "./money.tsx"
+import { useOpenScheduled } from "./open-scheduled.ts"
 import { Picker } from "./picker.tsx"
 import type { Session } from "./services.ts"
 import { useTransactions } from "./transaction-sheet.tsx"
@@ -248,9 +249,10 @@ const Figures = ({ over: { cash, moneyIn, moneyOut, netWorth }, span }: { readon
 const statusWords = { recorded: "Gone through", corrected: "Set by hand", arrived: "Gone through", expected: "Expected", skipped: "Skipped" } as const
 
 /** Where a movement comes from, to look at or change it there. */
-const sourceOf = (m: Movement, onEdit: (row: RowId) => void, onOpenAccount: (id: AccountId) => void): () => void =>
-  m.kind === "recorded" ? () => onEdit(m.row)
-    : () => onOpenAccount((m.kind === "expected" || m.kind === "skipped") && m.item.source.kind === "cardPayment" ? m.item.source.card : m.account)
+const useSource = (m: Movement, onEdit: (row: RowId) => void, onOpenAccount: (id: AccountId) => void): () => void => {
+  const openScheduled = useOpenScheduled(), source = m.kind === "expected" || m.kind === "skipped" ? m.item.source : undefined
+  return () => m.kind === "recorded" ? onEdit(m.row) : source?.kind === "scheduled" ? openScheduled(source.item) : onOpenAccount(source?.kind === "cardPayment" ? source.card : m.account)
+}
 
 const Row = ({ dealing, m, onDelete, onEdit, onOpenAccount }: {
   readonly m: Movement; readonly dealing: Dealing
@@ -258,13 +260,14 @@ const Row = ({ dealing, m, onDelete, onEdit, onOpenAccount }: {
 }) => {
   const ahead = m.kind === "expected" || m.kind === "skipped" ? m : undefined, isSkipped = m.kind === "skipped"
   const account = dealing.household.ledger.accounts.find((a) => a.id === m.account)
+  const open = useSource(m, onEdit, onOpenAccount)
   const links: ReadonlyArray<Link> = account ? [{ name: `Show ${account.name} in Cash flow`, onOpen: () => onOpenAccount(account.id) }] : []
   return (
     <li className={isSkipped ? "skipped" : ""}>
       <span className={`status ${ahead?.item.isEstimate ? "estimate" : m.kind}`} role="img" aria-label={ahead?.item.isEstimate && !isSkipped ? "Estimate" : statusWords[m.kind]} />
       <span className="dot" style={{ background: dotColour(m.colour) }} />
       <span className="what">
-        <Button className="open name" onPress={sourceOf(m, onEdit, onOpenAccount)}>{m.name}</Button>
+        <Button className="open name" onPress={open}>{m.name}</Button>
         <span className={ahead?.item.isLate ? "detail warn" : "detail"}>{m.detail}</span>
       </span>
       {m.isPay && <span className="chip accent">Pay</span>}

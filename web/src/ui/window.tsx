@@ -5,14 +5,16 @@ import { mainAccount, overview } from "../application/overview.ts"
 import type { Span } from "../application/period.ts"
 import { canUndo, isSaving } from "../application/session.ts"
 import type { Household } from "../contexts/household/index.ts"
-import { type AccountId, type Day, Days } from "../shared-kernel/index.ts"
+import { type AccountId, type Day, Days, type ScheduledItemId } from "../shared-kernel/index.ts"
 import { CalendarScreen } from "./calendar.tsx"
 import { CashFlowScreen } from "./cash-flow.tsx"
 import { Check, Close, More, Warning } from "./icons.tsx"
 import { download, KeptCopies } from "./kept-copies.tsx"
 import { useOpenFile } from "./open-file.ts"
 import { type Session, type SessionSnapshot, useServices } from "./services.ts"
+import { OpenScheduled } from "./open-scheduled.ts"
 import { OverviewScreen } from "./overview.tsx"
+import { ScheduledScreen } from "./scheduled.tsx"
 import { type Screen, Sidebar } from "./sidebar.tsx"
 import { UpdateBalance } from "./update-balance.tsx"
 
@@ -97,6 +99,7 @@ export const Window = ({ household, session, state }: {
   const [screen, setScreen] = useState<Screen>("overview")
   const [picked, setPicked] = useState<AccountId | "all">()
   const [looking, setLooking] = useState<{ readonly day: Day; readonly span: Span }>({ day: today, span: "day" })
+  const [scheduled, setScheduled] = useState<ReadonlyArray<ScheduledItemId>>([])
   const [updating, setUpdating] = useState(false)
   // A balance half typed was for the household that was here. It isn't carried over to another one.
   if (updating && !state.matches("ready")) setUpdating(false)
@@ -112,6 +115,10 @@ export const Window = ({ household, session, state }: {
   const openDay = (day: Day, span: Span = "day") => {
     setLooking({ day, span })
     setScreen("calendar")
+  }
+  const openScheduled = (id: ScheduledItemId) => {
+    setScheduled([id])
+    setScreen("scheduled")
   }
   const isElsewhere = screen === "cashFlow" && picked !== "all" && selected !== main
 
@@ -130,6 +137,7 @@ export const Window = ({ household, session, state }: {
           <HouseholdMenu household={household} session={session} state={state} />
         </div>
         <Banner session={session} state={state} />
+        <OpenScheduled value={openScheduled}>
         <div className="page">
           {screen === "overview"
             ? over
@@ -142,6 +150,8 @@ export const Window = ({ household, session, state }: {
                 onOpenAccount={openAccount}
               />
             )
+            : screen === "scheduled"
+            ? <ScheduledScreen household={household} session={session} today={today} picked={scheduled} onPick={setScheduled} />
             : shown
             ? (
               <CashFlowScreen
@@ -156,6 +166,7 @@ export const Window = ({ household, session, state }: {
               </>
             )}
         </div>
+        </OpenScheduled>
       </main>
       {updating && shown && (
         <UpdateBalance account={shown.account} balance={shown.balance} session={session} onClose={() => setUpdating(false)} />

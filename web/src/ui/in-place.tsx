@@ -1,0 +1,123 @@
+import type { DateValue } from "@internationalized/date"
+import { useState } from "react"
+import { Checkbox, FieldError, Input, Label, Text, TextArea, TextField } from "react-aria-components"
+import type { Cents, Day } from "../shared-kernel/index.ts"
+import { DayField, fromDateValue, readAmount, toDateValue } from "./amount-and-day.tsx"
+import { readNumber, showCents, showNumber } from "./field-number.ts"
+
+/* Fields that change what's there at once: when they're left or Enter is pressed. Escape puts back what was there. */
+
+/** What's typed, until it's left. It follows what's there when that changes in another way, such as Undo. */
+const useTyped = <T,>(there: string, show: () => T) => {
+  const [typed, setTyped] = useState<{ readonly there: string; readonly now: T; readonly problem?: string | undefined }>({ there, now: show() })
+  if (typed.there !== there) setTyped({ there, now: show() })
+  return {
+    ...typed,
+    set: (now: T) => setTyped({ there, now }),
+    refuse: (problem: string) => setTyped({ ...typed, problem }),
+    reset: () => setTyped({ there, now: show() })
+  }
+}
+
+/** Keeps `save`'s reason beside the field when it's refused. */
+type Save<T> = (value: T) => string | undefined
+
+const Quick = ({ className = "input", hidesLabel = false, hint, isLong = false, label, onSave, placeholder, read, shown }: {
+  readonly label: string; readonly shown: string
+  /** Saves what was typed, or says why not. */
+  readonly onSave: Save<string>
+  readonly read?: "decimal" | undefined
+  readonly className?: string; readonly hidesLabel?: boolean; readonly hint?: string | undefined; readonly isLong?: boolean; readonly placeholder?: string
+}) => {
+  const typed = useTyped(shown, () => shown)
+  const save = () => {
+    if (typed.now === shown) return
+    const why = onSave(typed.now)
+    if (why !== undefined) typed.refuse(why)
+  }
+  const common = {
+    className, placeholder: placeholder ?? "",
+    onBlur: save,
+    onKeyDown: (e: { readonly key: string; readonly shiftKey: boolean; readonly preventDefault: () => void }) => {
+      if (e.key === "Escape") typed.reset()
+      if (e.key !== "Enter" || (isLong && e.shiftKey)) return
+      e.preventDefault()
+      save()
+    }
+  }
+  return (
+    <TextField value={typed.now} onChange={typed.set} isInvalid={typed.problem !== undefined} {...(hidesLabel ? { "aria-label": label } : {})}>
+      {!hidesLabel && <Label>{label}</Label>}
+      {isLong ? <TextArea {...common} rows={2} /> : <Input {...common} {...(read ? { inputMode: read, onFocus: (e) => e.target.select() } : {})} />}
+      {hint && <Text slot="description" className="hint">{hint}</Text>}
+      <FieldError className="field-error">{typed.problem}</FieldError>
+    </TextField>
+  )
+}
+
+export const TextInPlace = ({ value, ...rest }: Omit<Parameters<typeof Quick>[0], "read" | "shown"> & { readonly value: string }) => <Quick shown={value} {...rest} />
+
+export const AmountInPlace = ({ hidesLabel = false, label, onSave, value }: {
+  readonly label: string; readonly value: Cents; readonly onSave: Save<Cents>; readonly hidesLabel?: boolean
+}) => (
+  <Quick
+    label={label} hidesLabel={hidesLabel} className="input amount" read="decimal" shown={showCents(value)}
+    onSave={(typed) => {
+      const read = readAmount(typed)
+      return "problem" in read ? read.problem : read.amount < 0 ? "The amount can't be less than zero." : read.amount === value ? undefined : onSave(read.amount)
+    }}
+  />
+)
+
+/** A rate kept as a fraction, typed as a percentage. */
+export const PercentInPlace = ({ label, onSave, value }: { readonly label: string; readonly value: number; readonly onSave: Save<number> }) => (
+  <Quick
+    label={label} className="input amount" read="decimal" shown={showNumber(value * 100, [2, 3])}
+    onSave={(typed) => {
+      const rate = readNumber(typed, { thousands: false })
+      return rate === undefined || Math.abs(rate) > 50 ? "Type a percentage, such as 2.5." : onSave(rate / 100)
+    }}
+  />
+)
+
+export const CountInPlace = ({ label, most, onSave, value }: { readonly label: string; readonly value: number; readonly most: number; readonly onSave: Save<number> }) => (
+  <Quick
+    label={label} className="input amount" read="decimal" shown={String(value)}
+    onSave={(typed) => {
+      const n = readNumber(typed)
+      return n === undefined || !Number.isInteger(n) || n < 1 || n > most ? `Type a whole number from 1 to ${most}.` : onSave(n)
+    }}
+  />
+)
+
+/** A date is only whole once it's left: 2 is a year too, on the way to 2027. */
+export const DayInPlace = ({ label, onSave, value }: { readonly label: string; readonly value: Day; readonly onSave: Save<Day> }) => {
+  const typed = useTyped<DateValue | null>(String(value), () => toDateValue(value))
+  const save = () => {
+    const { now } = typed
+    if (now === null || now.year < 1900) return typed.refuse("Fill in the whole date.")
+    const day = fromDateValue(now), why = day === value ? undefined : onSave(day)
+    if (why !== undefined) typed.refuse(why)
+  }
+  return (
+    <div
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && save()}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") save()
+        if (e.key === "Escape") typed.reset()
+      }}
+    >
+      <DayField label={label} value={typed.now} onChange={typed.set} problem={typed.problem} />
+    </div>
+  )
+}
+
+export const Tick = ({ children, isOn, label, onChange }: {
+  readonly label: string; readonly isOn: boolean; readonly onChange: (isOn: boolean) => void; readonly children: string
+}) => (
+  <div className="tick">
+    <Checkbox className="checkbox" isSelected={isOn} onChange={onChange}><span className="box" aria-hidden="true" />{label}</Checkbox>
+    <p className="hint">{children}</p>
+  </div>
+)
+
