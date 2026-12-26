@@ -217,6 +217,9 @@ describe("the payment a bill is for", () => {
     // A price from a bill rises from that bill's year: what it went up by before is in it already.
     const later = power({ rises: { rate: 0.1, from: d("2024-01-01") } })
     expect(expected(later, "2026-11-01", "2027-01-31")).toEqual(["2026-11-15 105 Bill of Oct 20, 2026", "2026-12-15 105 Estimate", "2027-01-15 115.5 Estimate"])
+    // One with only a fee of its own says nothing of the prices.
+    const fee = filed(h, file("Power", "2027-01-02", [["Reconnection fee", 50]]))
+    expect(expected(fee, "2027-02-01", "2027-02-28")).toEqual(["2027-02-15 115.5 Estimate"])
     expect(riseWords(later, later.scheduling.items[0]!, d("2026-12-01"))).toMatch(/^Up each January 1 in the forecast: \$272 in 2036, /)
   })
 })
@@ -285,6 +288,39 @@ describe("a payment that's here already when its bill comes", () => {
     expect(matched(move(base), ["2027-01-08", 157.5])).toEqual(["2027-01-08"])
     expect(matched(base, ["2027-01-08", 157.5])).toEqual([])
     expect(matched(move(base), ["2026-12-11", 157.5], ["2027-01-09", 157.5])).toEqual(["2027-01-09"])
+  })
+})
+
+describe("what someone said of a payment", () => {
+  const itself = () => {
+    const h = power({ category: utilities, recordsItselfFrom: d("2026-12-01") }), on = d("2026-12-15")
+    return { h: then(h, recordWhatsDue(h, on, fresh())!.command), on }
+  }
+  it("stays when its bill comes with the same total, or comes again", () => {
+    const h = filed(bringIn(power(), statement(["2026-12-11", 110.25])).h, powerBill(105, 5.25)), told = openTransaction(h, paidRow(h).row)!
+    const own = told.typed.lines!.map((l, i) => ({ ...l, line: { ...l.line, name: ["Heating", "Tax"][i]! } }))
+    const edited = then(h, Result.getOrThrow(changeTransaction(h, told, { ...told.typed, lines: own }, d("2026-12-12"), fresh())).command)
+    const { h: after, says } = bringIn(edited, powerBill(104, 6.25))
+    expect(says).toContain("What you wrote for the Dec 11, 2026 payment from Chq is left as it is.")
+    expect(about(after).lines).toEqual([["Heating", -105], ["Tax", -5.25]])
+  })
+  it("doesn't matter to one from an estimate that credits left nothing to pay of", () => {
+    const { h, on } = itself(), { h: after, says } = bringIn(h, powerBill(100, 5, [["Rebate", -105]]), "2026-12-16")
+    expect(says).toContain("$105.00 → $0.00")
+    expect(about(after)).toMatchObject({ amount: 0, for: "2026-12-15" })
+    expect(balanceOn(after.ledger, paidRow(after).account, on)).toBe($(5000))
+    // One that gives money back is no payment of it.
+    expect(about(bringIn(h, powerBill(100, 5, [["Rebate", -205]]), "2026-12-16").h).amount).toBe(-105)
+  })
+  it("a rule filed is looked at once the bill says what it was", () => {
+    const h = bringIn(power(), statement(["2026-12-11", 157.5])).h
+    const byRule: Household = { ...h, ledger: { ...h.ledger, entries: h.ledger.entries.map((e) => "postings" in e ? { ...e, postings: e.postings.map((p) => {
+      if (p.to !== "account" || !p.needsReview) return p
+      const { needsReview: _, ...rest } = p
+      return { ...rest, awaitingReview: true }
+    }) } : e) } }
+    expect(paidRow(byRule).posting.awaitingReview).toBe(true)
+    expect(paidRow(bringIn(byRule, powerBill(150, 7.5)).h).posting.awaitingReview).toBeUndefined()
   })
 })
 
