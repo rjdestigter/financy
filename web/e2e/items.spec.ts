@@ -8,7 +8,7 @@ const start = async (page: Page) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Items")
 }
 const banner = (page: Page) => page.locator(".banner .message")
-const row = (page: Page, name: string) => page.locator("button.item").filter({ has: page.getByText(name, { exact: true }) })
+const row = (page: Page, name: string) => page.locator("button.item-row").filter({ has: page.getByText(name, { exact: true }) })
 const search = (page: Page) => page.getByRole("searchbox", { name: "Search items" })
 
 test("an item is opened, renamed, written another way and one of its purchases looked at", async ({ page }) => {
