@@ -3,13 +3,14 @@ import { describe, expect, it } from "vitest"
 import { markAsDone, recordWhatsDue } from "../src/application/dealing.ts"
 import { householdForecast } from "../src/application/household-forecast.ts"
 import { importFiles } from "../src/application/import-file.ts"
-import { scheduledDetails, scheduledList } from "../src/application/scheduled.ts"
+import { riseWords, scheduledDetails, scheduledList } from "../src/application/scheduled.ts"
+import { changeTransaction, openTransaction } from "../src/application/transactions.ts"
 import { type Biller, type BillTemplate, type BillTemplateLine, taxRate } from "../src/contexts/billing/index.ts"
 import { change, type Household, type HouseholdCommand } from "../src/contexts/household/index.ts"
-import { balanceOn, register, unsound } from "../src/contexts/ledger/index.ts"
+import { balanceOn, register, type TypedIn, unsound } from "../src/contexts/ledger/index.ts"
 import type { Recurrence, ScheduledItem } from "../src/contexts/scheduling/index.ts"
 import { read, writeHousehold } from "../src/infrastructure/household-file/codec.ts"
-import { type CategoryId, Days, type EntryId, type Moment, Money, type PartId } from "../src/shared-kernel/index.ts"
+import { type CategoryId, Days, type EntryId, type Moment, Money, type PartId, type ScheduledItemId } from "../src/shared-kernel/index.ts"
 import { $, account, bill, d, ledger, monthly } from "./support/build.ts"
 import { demo } from "./support/fixtures.ts"
 
@@ -90,6 +91,18 @@ describe("reading a bill", () => {
     expect(bad({ biller: "Sunny Gas" })).toBe("No scheduled item is called “Sunny Gas”. Items with a bill template: Bright Power.")
     expect(bad({ readings: [{ meter: "Gas", amount: 3 }] })).toBe("Bright Power has no meter called “Gas” (it has Electricity).")
     expect(whyNot(home(bill("Bright Power", 100, monthly(25), chq), undefined), november())).toBe("Bright Power has no bill template yet; set one up on the Bills screen first.")
+  })
+  it("names a meter that two could be, a unit that isn't the meter's, and two billers called the same", () => {
+    const second = { ...meter, id: id() as PartId, name: "Night" }, base = brightPower(), [item] = base.scheduling.items, [biller] = base.billing
+    const two: Household = { ...base, billing: [{ ...biller!, template: { ...biller!.template!, meters: [meter, second] } }] }
+    expect(whyNot(two, november({ readings: [{ meter: "kWh", amount: 640 }] }))).toBe("Bright Power has more than one meter that “kWh” could be (Electricity, Night). Say which by its name.")
+    expect(filed(two, november({ readings: [{ meter: "Night", amount: 640 }] })).billing[0]!.received![0]!.readings[0]).toEqual({ meterID: second.id, amount: 640 })
+    expect(bad({ readings: [{ amount: 0.64, unit: "MWh" }] })).toBe("Bright Power's Electricity is in kWh, and the bill's reading is in MWh. Give it in kWh.")
+    expect(filed(base, november({ readings: [{ amount: 640, unit: "KWH" }] })).billing[0]!.received).toHaveLength(1)
+    const other = { ...item!, id: id() as ScheduledItemId }, twin = (withBills: boolean): Household =>
+      ({ ...base, scheduling: { items: [other, item!] }, billing: [...withBills ? [{ ...biller!, item: other.id }] : [], biller!] })
+    expect(whyNot(twin(true), november())).toBe("More than one scheduled item with a bill template is called “Bright Power”. Give them different names first.")
+    expect(filed(twin(false), november()).billing.map((b) => [b.item, b.received?.length])).toEqual([[item!.id, 1]])
   })
   it("ties each line to the template's, by the name it gives or its own", () => {
     const { h, says } = bringIn(brightPower(), file("bright power", "2026-11-05", [
@@ -201,6 +214,10 @@ describe("the payment a bill is for", () => {
   it("a bill that came never grows with prices, and an estimate does", () => {
     const h = power({ rises: { rate: 0.1, from: d("2026-01-01") } })
     expect(expected(h, "2026-11-01", "2027-01-31")).toEqual(["2026-11-15 105 Bill of Oct 20, 2026", "2026-12-15 105 Estimate", "2027-01-15 115.5 Estimate"])
+    // A price from a bill rises from that bill's year: what it went up by before is in it already.
+    const later = power({ rises: { rate: 0.1, from: d("2024-01-01") } })
+    expect(expected(later, "2026-11-01", "2027-01-31")).toEqual(["2026-11-15 105 Bill of Oct 20, 2026", "2026-12-15 105 Estimate", "2027-01-15 115.5 Estimate"])
+    expect(riseWords(later, later.scheduling.items[0]!, d("2026-12-01"))).toMatch(/^Up each January 1 in the forecast: \$272 in 2036, /)
   })
 })
 
@@ -243,6 +260,15 @@ describe("a payment that's here already when its bill comes", () => {
     expect(about(after)).toMatchObject({ amount: -147, lines: [["Energy", -140], ["GST", -7]] })
     expect(balanceOn(after.ledger, paidRow(after).account, on)).toBe($(4853))
   })
+  it("one the app recorded is someone's own once they typed what it came to, or did it over", () => {
+    const h = power({ category: utilities, recordsItselfFrom: d("2026-12-01") }), on = d("2026-12-15"), recorded = then(h, recordWhatsDue(h, on, fresh())!.command)
+    const retyped = (more: Partial<TypedIn>) => {
+      const told = openTransaction(recorded, paidRow(recorded).row)!
+      return then(recorded, Result.getOrThrow(changeTransaction(recorded, told, { ...told.typed, ...more }, on, fresh())).command)
+    }
+    expect(about(bringIn(retyped({ amount: $(120), lines: [] }), powerBill(140, 7), "2026-12-16").h).amount).toBe(-120)
+    expect(about(bringIn(retyped({ memo: "Paid online" }), powerBill(140, 7), "2026-12-16").h).amount).toBe(-147)
+  })
   it("one a person marked as paid keeps the amount it was", () => {
     const h = power(), item = householdForecast(h, d("2026-12-15")).items.find((i) => i.source.kind === "scheduled")!
     const paid = then(h, Result.getOrThrow(markAsDone(h, item, d("2026-12-15"), fresh())).command)
@@ -278,6 +304,13 @@ describe("a payment that's here twice when its bill comes", () => {
     expect(balanceOn(after.ledger, paidRow(after).account, d("2026-12-17"))).toBe($(4842.5))
     expect(expected(after, "2026-12-17", "2026-12-31")).toEqual([])
     expect(recordWhatsDue(after, d("2026-12-17"), fresh())?.recorded).toBe(0)
+  })
+  it("keeps the bank's whole when it isn't what the bill charged, and the estimate still goes", () => {
+    const h = power({ category: utilities, recordsItselfFrom: d("2026-12-01") }), recorded = then(h, recordWhatsDue(h, d("2026-12-15"), fresh())!.command)
+    const { h: after, says } = bringIn(bringIn(recorded, statement(["2026-12-16", 160]), "2026-12-17").h, powerBill(150, 7.5), "2026-12-17")
+    expect(says).toContain("Also matched the Dec 16, 2026 payment from Chq to this bill. It was $160.00, not the bill's $157.50, so it's left as it is. It takes the place of the $105.00 recorded from the estimate.")
+    expect(register(after.ledger)).toHaveLength(1)
+    expect(about(after)).toMatchObject({ amount: -160, for: "2026-12-15", lines: [] })
   })
   it("a bank's own is never taken away for another", () => {
     const h = twice(), [a, b] = register(h.ledger).toSorted((a, b) => a.day - b.day)

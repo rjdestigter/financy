@@ -228,6 +228,8 @@ const withoutArrivalsCounted = (h: Household, entry: RecordedEntry): RecordedEnt
   })
 })
 
+const asEstimated = (entry: RecordedEntry): RecordedEntry => ({ ...entry, postings: entry.postings.map((p) => (p.to === "account" ? { ...p, isEstimated: true } : p)) })
+
 /** Records what's due on one day, from the household as it was that day. */
 const recordDay = (fresh: Fresh) => (run: Run, day: Day): Run => {
   const { items } = householdForecast(run.h, day, { through: day })
@@ -251,7 +253,7 @@ const recordDay = (fresh: Fresh) => (run: Run, day: Day): Run => {
   return due.reduce<Run>((so, { id, item }) => {
     const amount = Money.cents(Math.abs(item.amount))
     const went = { amount, day: usualDay(item, day), memo: recordedByItself }
-    const entry = withoutArrivalsCounted(so.h, entryIn(so.h, item, items, went, fresh))
+    const entry = asEstimated(withoutArrivalsCounted(so.h, entryIn(so.h, item, items, went, fresh)))
     const command: HouseholdCommand = {
       domain: "together",
       commands: [

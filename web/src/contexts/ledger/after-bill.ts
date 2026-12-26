@@ -31,7 +31,7 @@ export type AfterBill =
   /** It's known now, and stays whole. */
   | { readonly kind: "matched"; readonly row: RegisterRow; readonly split: BillSplit }
   | { readonly kind: "corrected"; readonly row: RegisterRow; readonly split: BillSplit }
-  /** The estimate goes, since the payment itself came from the bank. */
+  /** The estimate goes, since the payment itself came from the bank. It takes the lines when it paid just what the bill charged. */
   | { readonly kind: "replaced"; readonly row: RegisterRow; readonly estimate: RegisterRow; readonly split: BillSplit }
 
 /** Whether it paid just what the bill charged. Only then were its lines what the money went to. */
@@ -46,12 +46,13 @@ const hasLines = (r: RegisterRow, lines: ReadonlyArray<TypedLine>): boolean => {
 
 export const afterBill = ({ amount, lines }: Charged, { found, isEstimate, known }: PaymentOfBill, as: { readonly settles: Settles } & Pick<BillSplit, "category">): AfterBill | undefined => {
   if (known) {
-    if (paysInFull(known.amount, amount)) return hasLines(known, lines) ? { kind: "same" } : { kind: "split", row: known, split: { row: known.row, lines } }
     // A bill in the household's favour isn't what an estimate of money out was for, and the other way around.
-    if (!isEstimate || amount === 0 || amount > 0 === known.amount > 0) return { kind: "other", row: known }
-    return found && paysInFull(found.amount, amount)
-      ? { kind: "replaced", row: found, estimate: known, split: { row: found.row, ...as, lines, replaces: known.row } }
-      : { kind: "corrected", row: known, split: { row: known.row, amount, lines } }
+    const isPutRight = isEstimate && amount !== 0 && amount > 0 !== known.amount > 0
+    if (isPutRight && found) {
+      return { kind: "replaced", row: found, estimate: known, split: { row: found.row, ...as, ...(paysInFull(found.amount, amount) ? { lines } : {}), replaces: known.row } }
+    }
+    if (paysInFull(known.amount, amount)) return hasLines(known, lines) ? { kind: "same" } : { kind: "split", row: known, split: { row: known.row, lines } }
+    return isPutRight ? { kind: "corrected", row: known, split: { row: known.row, amount, lines } } : { kind: "other", row: known }
   }
   if (!found) return undefined
   return paysInFull(found.amount, amount)
