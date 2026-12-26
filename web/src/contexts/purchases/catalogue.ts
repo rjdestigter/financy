@@ -38,6 +38,11 @@ const isWritten = (i: CatalogueItem, text: string): boolean => [i.name, ...i.ali
 /** Another way an item is written. Its own name isn't one. */
 export const alsoWritten = (catalogue: Catalogue, id: CatalogueItemId, text: string): Catalogue =>
   withItem(catalogue, id, (i) => (nameKey(text) === "" || isWritten(i, text) ? i : { ...i, aliases: [...i.aliases, text] }))
+/** Lists an item ahead of another, so that it's the one a name they share means. */
+export const aheadOf = (catalogue: Catalogue, id: CatalogueItemId, other: CatalogueItemId): Catalogue => {
+  const at = catalogue.findIndex((i) => i.id === id), before = catalogue.findIndex((i) => i.id === other)
+  return before < at ? [...catalogue.slice(0, before), catalogue[at]!, ...catalogue.slice(before, at), ...catalogue.slice(at + 1)] : catalogue
+}
 export const notWritten = (catalogue: Catalogue, id: CatalogueItemId, text: string): Catalogue =>
   withItem(catalogue, id, (i) => ({ ...i, aliases: i.aliases.filter((a) => nameKey(a) !== nameKey(text)) }))
 
