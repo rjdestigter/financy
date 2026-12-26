@@ -6,7 +6,7 @@ import type { Household } from "../src/contexts/household/index.ts"
 import type { Account } from "../src/contexts/ledger/index.ts"
 import type { ScheduledItem } from "../src/contexts/scheduling/index.ts"
 import type { Moment } from "../src/shared-kernel/index.ts"
-import { $, account, bill, d, income, ledger, monthly, on, transfer } from "./support/build.ts"
+import { $, account, bill, d, extra, income, ledger, monthly, on, transfer } from "./support/build.ts"
 import { demo } from "./support/fixtures.ts"
 
 const today = d("2026-12-07"), fresh = { now: 0 as Moment, id: () => "DDDDDDDD-0000-4000-8000-000000000001" }
@@ -47,6 +47,18 @@ describe("the list", () => {
     const list = scheduledList(home([a], [{ ...gas, amount: { kind: "seasonal", seasons: [season("January", 1, 1, 1100), season("The rest", 2, 12, 100)] } }]), today)
     expect([list.outEachMonth, list.groups[0]!.rows[0]!.amount]).toEqual([$(183.33), $(-183.33)])
   })
+  it("a month counts what still has a payment to make, by the day it's made on", () => {
+    const a = chequing(), upTo = (end: string, i: ScheduledItem) => scheduledList(home([a], [between(i, "2026-01-01", end)]), today).outEachMonth
+    expect(upTo("2026-12-31", bill("Gym", 50, monthly(1), a))).toBe(0)
+    // Due on a Sunday, the last day it runs, and paid the Monday after.
+    const moved = bill("Gym", 50, monthly(6), a)
+    expect(upTo("2026-12-06", { ...moved, schedule: { ...moved.schedule, shift: "after" } })).toBe($(50))
+  })
+  it("extra mortgage payments are in what goes out each month, once", () => {
+    const h = demo(), terms = { ...h.mortgage!, extras: [] }, plan = extra("Extra", 500, monthly(12))
+    const out = (extras: NonNullable<Household["mortgage"]>["extras"]) => scheduledList({ ...h, mortgage: { ...terms, extras } }, today).outEachMonth
+    expect([out([plan]) - out([]), out([{ ...plan, enabled: false }]) - out([])]).toEqual([$(500), 0])
+  })
   it("the mortgage's payment counts once, and only while there's one to make", () => {
     const h = demo(), terms = h.mortgage!, from = h.ledger.accounts.find((a) => a.id === terms.payFromAccountID)!
     const list = scheduledList(h, today), pays = Math.abs(outlook(h, today).items.find((i) => i.source.kind === "mortgagePayment")!.amount)
@@ -80,6 +92,11 @@ describe("one item", () => {
     const rent = bill("Rent", 1500, monthly(1), a), move = transfer("Out", 100, monthly(1), locked, a), h = home([a, locked], [rent, move])
     expect(scheduledDetails(h, rent, today).dates).toHaveLength(6)
     expect(scheduledDetails(h, rent, today).lockedIn).toBeUndefined()
+  })
+  it("shows what the forecast has for a transfer of everything", () => {
+    const a = chequing(), b = savings(), sweep: ScheduledItem = { ...transfer("Sweep", 0, monthly(20), b, a), sizing: "wholeBalance" }
+    const { dates, next } = scheduledDetails(home([a, b], [sweep]), sweep, today)
+    expect([Math.abs(next!.amount), dates[0]!.amount]).toEqual([$(100), $(100)])
   })
   it("has a payment that's moved on the day it was moved to, and says so", () => {
     const a = chequing(), rent: ScheduledItem = { ...bill("Rent", 1500, monthly(15), a), moved: [{ from: d("2026-12-15"), to: d("2026-12-18") }] }

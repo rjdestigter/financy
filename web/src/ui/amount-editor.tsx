@@ -2,7 +2,7 @@ import { Button, ToggleButton, ToggleButtonGroup } from "react-aria-components"
 import { percent, riseWords } from "../application/scheduled.ts"
 import { inflationOf } from "../application/household-forecast.ts"
 import type { Household } from "../contexts/household/index.ts"
-import { type Amount, covers, type Edit, isOneTime, type ScheduledItem, typicalAmount } from "../contexts/scheduling/index.ts"
+import { type Amount, covers, type Edit, inTwoSeasons, isOneTime, type ScheduledItem, typicalAmount, withSeasonAdded } from "../contexts/scheduling/index.ts"
 import { type Cents, type Day, Days, Money } from "../shared-kernel/index.ts"
 import { Close } from "./icons.tsx"
 import { AmountInPlace, DayInPlace, PercentInPlace } from "./in-place.tsx"
@@ -22,17 +22,25 @@ const Remove = ({ isDisabled, label, onPress }: { readonly label: string; readon
   <Button className="button icon plain" aria-label={label} isDisabled={isDisabled} onPress={onPress}><Close /></Button>
 )
 
+type Seasons = Extract<Amount, { kind: "seasonal" }>["seasons"]
+
 /** The months no season has, which use the first one's amount. */
-const uncoveredWords = (seasons: Extract<Amount, { kind: "seasonal" }>["seasons"]): string | undefined => {
+const uncoveredWords = (seasons: Seasons): string | undefined => {
   const left = Days.monthNames.filter((_, i) => !seasons.some((s) => covers(s, i + 1)))
   const isOne = left.length === 1
   return left.length === 0 ? undefined : `${left.join(", ")} ${isOne ? "isn't" : "aren't"} covered, so ${isOne ? "it uses" : "they use"} the first amount.`
+}
+
+const doubledWords = (seasons: Seasons): string | undefined => {
+  const twice = inTwoSeasons(seasons).map((m) => Days.monthNames[m - 1]), isOne = twice.length === 1
+  return twice.length === 0 ? undefined : `${twice.join(", ")} ${isOne ? "is" : "are"} in more than one season, so ${isOne ? "it uses" : "they use"} the first one's amount.`
 }
 
 export const AmountEditor = ({ item: { amount, schedule }, matched, onSave, today }: {
   readonly item: ScheduledItem; readonly matched: ReadonlyArray<Cents>; readonly today: Day; readonly onSave: (a: Amount) => string | undefined
 }) => {
   const uncovered = amount.kind === "seasonal" ? uncoveredWords(amount.seasons) : undefined
+  const doubled = amount.kind === "seasonal" ? doubledWords(amount.seasons) : undefined
   return (
     <>
       {/* A one-time item has one amount, unless it came with more: then it can go back to one. */}
@@ -62,15 +70,16 @@ export const AmountEditor = ({ item: { amount, schedule }, matched, onSave, toda
             )
           })}
           <Button
-            className="link"
+            className="link" isDisabled={withSeasonAdded(amount.seasons) === undefined}
             onPress={() => {
-              const last = amount.seasons.at(-1), month = ((last?.toMonth ?? 12) % 12) + 1
-              onSave({ kind: "seasonal", seasons: [...amount.seasons, { fromMonth: month, toMonth: month, amount: last?.amount ?? Money.zero }] })
+              const seasons = withSeasonAdded(amount.seasons)
+              if (seasons) onSave({ kind: "seasonal", seasons })
             }}
           >
             Add a season
           </Button>
           {uncovered && <p className="hint warn">{uncovered}</p>}
+          {doubled && <p className="hint warn">{doubled}</p>}
         </div>
       )}
       {amount.kind === "steps" && (

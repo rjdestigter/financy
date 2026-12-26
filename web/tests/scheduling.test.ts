@@ -6,7 +6,7 @@ import { householdForecast } from "../src/application/household-forecast.ts"
 import { balanceAt } from "../src/contexts/forecast/index.ts"
 import { change, type Household, type HouseholdCommand, schedulingFacts } from "../src/contexts/household/index.ts"
 import { type Account, accountPostings } from "../src/contexts/ledger/index.ts"
-import { type Carried, changeDates, type Edit, type MonthDay, onceOn, repeatingFrom, type Schedule, type ScheduledItem } from "../src/contexts/scheduling/index.ts"
+import { type Carried, changeDates, type Edit, inTwoSeasons, type MonthDay, onceOn, repeatingFrom, type Schedule, type ScheduledItem, withSeasonAdded } from "../src/contexts/scheduling/index.ts"
 import { Days, type Moment } from "../src/shared-kernel/index.ts"
 import { $, account, bill, d, income, ledger, monthly, on, row, settling, transfer, twiceMonthly } from "./support/build.ts"
 import { demo } from "./support/fixtures.ts"
@@ -207,4 +207,24 @@ describe("editing", () => {
     const [now] = redated(home([a], [rent]), rent, monthly(5), "2026-12-20")
     expect(itemIn(now, rent).recordsItselfFrom).toBe(d("2026-12-20"))
   })
+})
+
+describe("seasons", () => {
+  const season = (fromMonth: number, toMonth: number, dollars = 10) => ({ fromMonth, toMonth, amount: $(dollars) })
+  it("another takes the months none has, round the year, or half of the longest", () => {
+    expect(withSeasonAdded([season(3, 10)])).toEqual([season(3, 10), season(11, 2)])
+    expect(withSeasonAdded([season(1, 6), season(7, 12, 20)])).toEqual([season(1, 3), season(4, 6), season(7, 12, 20)])
+    expect(withSeasonAdded([season(4, 10), season(11, 3, 20)])).toEqual([season(4, 7), season(8, 10), season(11, 3, 20)])
+  })
+  it("one can be added until each month has its own, and they never overlap", () => {
+    const counts = [1]
+    let all: ReturnType<typeof withSeasonAdded> = [season(11, 10)]
+    for (let next = withSeasonAdded(all); next; next = withSeasonAdded(all)) {
+      all = next
+      counts.push(all.length)
+      expect(inTwoSeasons(all)).toEqual([])
+    }
+    expect(counts).toEqual(Array.from({ length: 12 }, (_, i) => i + 1))
+  })
+  it("says which months are in two", () => expect(inTwoSeasons([season(1, 6), season(6, 1)])).toEqual([1, 6]))
 })
