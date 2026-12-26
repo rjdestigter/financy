@@ -10,9 +10,13 @@ const keyOf = ({ code, key }: KeyboardEvent): string => {
   return digit ?? (key > "\x7f" && letter ? letter : key).toLowerCase()
 }
 
+const isApple = /^(Mac|iP)/.test(navigator.platform)
+/** Command on a Mac, where Control moves about in text, and Control on anything else. */
+export const isCommandKey = ({ ctrlKey, metaKey }: Pick<KeyboardEvent, "ctrlKey" | "metaKey">): boolean => (isApple ? metaKey && !ctrlKey : ctrlKey && !metaKey)
+
 /** The keys, the same as in the desktop app's menus. A browser keeps some of them for itself. */
 const commandOf = (e: KeyboardEvent, shown: ReadonlyArray<Screen>): Command | undefined => {
-  if (!(e.metaKey || e.ctrlKey) || e.altKey) return undefined
+  if (!isCommandKey(e) || e.altKey) return undefined
   const key = keyOf(e)
   // Some layouts write a digit with Shift. Where it makes another sign, it isn't asking for a screen.
   if (e.shiftKey && !/^\d$/.test(e.key)) return key === "b" ? "updateBalance" : undefined
@@ -47,4 +51,6 @@ export const useCommands = (shown: ReadonlyArray<Screen>, hidden: ReadonlyArray<
   })
   const listed = JSON.stringify({ shown, hidden })
   useEffect(() => window.financyDesktop?.menu.show(JSON.parse(listed) as { readonly shown: ReadonlyArray<string>; readonly hidden: ReadonlyArray<string> }), [listed])
+  // Without a household open there's nothing here to do it.
+  useEffect(() => () => window.financyDesktop?.menu.show(undefined), [])
 }
