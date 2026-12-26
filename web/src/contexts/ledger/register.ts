@@ -32,7 +32,8 @@ export const registerRows = (e: RecordedEntry): ReadonlyArray<RegisterRow> => {
   /** With both sides known, each row says its own parts, or is one. What didn't arrive, such as tax kept back, came out of the side that left. */
   const partsOf = ({ amount, filedUnder, parts }: AccountPosting): ReadonlyArray<RowPart> => {
     if (own.length === 1 && others.length > 0) return elsewhere
-    if (parts) return parts
+    // A part that names no category goes with the whole of it.
+    if (parts) return parts.map((p) => (p.category === undefined && filedUnder !== undefined ? { ...p, category: filedUnder } : p))
     return amount < 0
       ? [part(Money.subtract(amount, Money.sum(elsewhere.map((p) => p.amount))), filedUnder), ...elsewhere]
       : [part(amount, filedUnder)]

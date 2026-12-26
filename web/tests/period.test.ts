@@ -130,8 +130,10 @@ describe("what moved", () => {
     const cards = [account("Visa", -400, "2026-12-06", { kind: "creditCard" }), account("Amex", 50, "2026-12-06", { kind: "creditCard" })]
     expect(period(home(cards), today, today, today).groups).toMatchObject([{ name: "Credit cards owed", total: $(400) }])
   })
-  it("a mortgage's payment is money out, the same whether it's expected or went through", () => {
-    const h = demo(), due = outlook(h, today).items.find((i) => i.source.kind === "mortgagePayment")!, day = due.day
+  it.each([["with", true], ["without", false]])("a mortgage's payment is money out, the same whether it's expected or went through, %s categories for its parts", (_, hasParts) => {
+    const all = demo(), isPart = (role?: string) => role === "mortgageInterest" || role === "mortgagePrincipal" || role === "propertyTax"
+    const h = hasParts ? all : { ...all, ledger: { ...all.ledger, categories: all.ledger.categories.map(({ role, ...c }) => (isPart(role) || role === undefined ? c : { ...c, role })) } }
+    const due = outlook(h, today).items.find((i) => i.source.kind === "mortgagePayment")!, day = due.day
     const ahead = period(h, day, day, day), paid = Result.getOrThrow(change(h, Result.getOrThrow(markAsDone(h, due, day, fresh)).command))
     const after = period(paid, day, day, day)
     expect(after.movements.find((m) => m.name === due.name)).toMatchObject({ kind: "recorded", isTransfer: false })
@@ -174,6 +176,11 @@ describe("what moved", () => {
     const p = period(home([a, b], [bill("Hydro", 300, on("2026-12-08"), a), bill("Gym", 50, on("2026-12-10"), a)]), d("2026-12-06"), d("2026-12-12"), today)
     expect(p.lows).toMatchObject([{ account: { name: "Chequing" }, day: d("2026-12-10"), balance: $(350) }])
     expect(p.days.map((x) => x.isLow)).toEqual([false, false, true, true, true, true, true])
+  })
+  it("one left out of the cash total is still said to run low", () => {
+    const a = account("Chequing", 700, "2026-12-06"), b = account("Side", 40, "2026-12-06", { includeInCash: false, lowBalanceAlert: $(100) })
+    const p = period(home([a, b]), today, today, today)
+    expect([p.lows.map((l) => l.account.name), of(p, b.id).isLow, p.days[0]!.isLow, p.cash.closing]).toEqual([["Side"], true, true, $(700)])
   })
   it("a late one says so, and sits on today", () => {
     const a = account("Chequing", 700, "2026-12-01"), b = account("Savings", 5, "2026-12-01", { kind: "savings" })
