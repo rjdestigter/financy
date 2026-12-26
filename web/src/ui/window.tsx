@@ -13,6 +13,7 @@ import { type AccountGroupId, accountGroups } from "../contexts/ledger/index.ts"
 import { type AccountId, type Day, Days, type ScheduledItemId } from "../shared-kernel/index.ts"
 import { CalendarScreen } from "./calendar.tsx"
 import { ImportScreen } from "./import.tsx"
+import { ItemsScreen } from "./items.tsx"
 import { useImporting } from "./use-importing.tsx"
 import { CashFlowScreen } from "./cash-flow.tsx"
 import { Check, Close, Magnifier, More, Warning } from "./icons.tsx"
@@ -225,6 +226,8 @@ export const Window = ({ household, session, state }: {
             )
             : screen === "scheduled"
             ? <ScheduledScreen household={household} session={session} today={today} picked={scheduled} onPick={setScheduled} />
+            : screen === "items"
+            ? <ItemsScreen household={household} session={session} today={today} onEdit={onEdit} />
             : screen === "import"
             ? (
               <ImportScreen

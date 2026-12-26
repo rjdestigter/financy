@@ -1,6 +1,6 @@
 import { Match, Result, Schema } from "effect"
 import {
-  type AccountId, type CategoryId, type Cents, Day, Days, type EntryId, type Moment, Money, remembered, type RowId, type ScheduledItemId
+  type AccountId, type CatalogueItemId, type CategoryId, type Cents, Day, Days, type EntryId, type Moment, Money, remembered, type RowId, type ScheduledItemId
 } from "../../shared-kernel/index.ts"
 import { Account, type CardPaymentKey, type CardPaymentMove, groupOf, type KnownBalance } from "./account.ts"
 import { Category } from "./category.ts"
@@ -10,7 +10,7 @@ import {
 } from "./entry.ts"
 import { registerRows } from "./register.ts"
 import { type ReviewChoice, reviewed } from "./review.ts"
-import { type LineLink, type ReceiptSplit, splitBy, unsplit, withLinks } from "./splitting.ts"
+import { type LineLink, type ReceiptSplit, relinked, splitBy, unsplit, withLinks } from "./splitting.ts"
 
 /** The first thing that comes twice, if any. */
 const repeated = (ids: ReadonlyArray<string>): string | undefined => {
@@ -170,6 +170,8 @@ export type LedgerCommand =
   | { readonly kind: "unsplitRow"; readonly row: RowId; readonly note: string }
   /** Says what lines are. One that had no category of its own gets the item's. */
   | { readonly kind: "linkLines"; readonly links: ReadonlyArray<LineLink> }
+  /** Lines that were one thing are another, or nothing known. Where they're filed stays. */
+  | { readonly kind: "relinkLines"; readonly from: CatalogueItemId; readonly to: CatalogueItemId | undefined }
   /** Entries that stood for an item's payment stand for the one due on another date now. */
   | { readonly kind: "restateSettled"; readonly item: ScheduledItemId; readonly entries: ReadonlyArray<{ readonly entry: EntryId; readonly nominal: Day }> }
   /** These items are gone: what stood for their payments stays, and stands for nothing. */
@@ -509,6 +511,12 @@ const decideLinkLines = (ledger: Ledger, { links }: Extract<LedgerCommand, { kin
   }))
 }
 
+const decideRelinkLines = (ledger: Ledger, { from, to }: Extract<LedgerCommand, { kind: "relinkLines" }>): Decision =>
+  Result.succeed(recordedIn(ledger).flatMap((e): ReadonlyArray<LedgerEvent> => {
+    const now = relinked(e, from, to)
+    return now === e ? [] : [{ kind: "entryRestated", entry: now }]
+  }))
+
 const isFor = (move: CardPaymentMove, key: CardPaymentKey): boolean =>
   key.kind === "statement"
     ? move.kind === "statement" && move.closing === key.closing
@@ -553,6 +561,7 @@ export const decide = (ledger: Ledger, command: LedgerCommand): Decision =>
       splitRow: (c) => decideSplitRow(ledger, c),
       unsplitRow: (c) => decideUnsplitRow(ledger, c),
       linkLines: (c) => decideLinkLines(ledger, c),
+      relinkLines: (c) => decideRelinkLines(ledger, c),
       reviewRows: ({ choice, rows }) => (choice.kind === "category" && !ledger.categories.some((c) => c.id === choice.category)
         ? refuse("unknownCategory", "That category isn't there any more.")
         : Result.succeed(reviewed(ledger, new Set(rows), choice).map((entry): LedgerEvent => ({ kind: "entryRestated", entry })))),
