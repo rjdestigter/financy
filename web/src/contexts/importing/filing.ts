@@ -22,9 +22,9 @@ const needsCategory = (r: RegisterRow): boolean => r.posting.needsReview === tru
 export const filedBy = (rules: ReadonlyArray<PayeeRule>, all: ReadonlyArray<PayeeRule>, rows: ReadonlyArray<RegisterRow>): ReadonlyMap<PayeeRule, ReadonlyArray<RowId>> => {
   const filing = rules.filter(filesPayees)
   return byRule(rows.filter(needsCategory), (row) => {
-    // The whole of what the bank said is what counts for "is exactly", since a rule may have renamed the payee since.
+    // What the bank said is what counts, since a rule may have renamed the payee since. For "contains" the name it has now will do too.
     const words = isImported(row.posting) ? bankWords(all, row) : row.payee
-    return filing.find((r) => (r.whole ? words !== undefined && ruleFits(r, words, row.account) : ruleFits(r, row.payee, row.account)))
+    return filing.find((r) => (words !== undefined && ruleFits(r, words, row.account)) || (!r.whole && ruleFits(r, row.payee, row.account)))
   })
 }
 

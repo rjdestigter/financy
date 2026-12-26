@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test"
+import { expect, type Page, test } from "./support/test.ts"
 
 const bill = (date: string, lines: ReadonlyArray<readonly [name: string, amount: number]>, more: object = {}) => ({
   name: "telus.json", mimeType: "application/json",

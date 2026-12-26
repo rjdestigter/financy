@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from "@playwright/test"
+import { expect, type Locator, type Page, test } from "./support/test.ts"
 
 const open = async (page: Page, day = "2026-12-07") => {
   await page.goto(`/?today=${day}`)
