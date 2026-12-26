@@ -162,6 +162,11 @@ describe("a statement", () => {
       expect([rowsOf(now, a).map((r) => r.amount), rowsOf(now, b).map((r) => r.amount)]).toEqual([[-21_000], [20_000]])
     }
   })
+  it("names that differ only in their capitals are one new account", () => {
+    const text = `"FullAccount",Date,"Description","ChequeNumber","DebitAmount","CreditAmount","Balance"\n"Checking 000-1234",12/03/2026,"TEA",,2.00,,\n"CHECKING 000-1234",12/04/2026,"COFFEE",,4.50,,\n`
+    const { h: now, record } = bringIn(home([]), text), [only] = now.ledger.accounts
+    expect([now.ledger.accounts.length, record.added, rowsOf(now, only!).map((r) => r.amount)]).toEqual([1, 2, [-200, -450]])
+  })
   it("files with one name wait side by side, and one that's read again waits once", () => {
     const h = home([account("Everyday", 0, "2026-10-01")], { keys: { Everyday: "7781234" } }), name = "accountactivity.ofx"
     const later = cardOfx.replaceAll("20261205", "20261206").replaceAll("C-", "D-")
