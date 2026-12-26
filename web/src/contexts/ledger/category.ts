@@ -56,3 +56,13 @@ export const categoryPath = (categories: ReadonlyArray<Category>) => {
   const up = lineage(categories)
   return (id: CategoryId): string => up(id).map((c) => c.name).toReversed().join(" › ")
 }
+
+/** The category in use that text names, when only one does: by its path, "Food › Groceries" or "Food > Groceries", or by its name. */
+export const categoryCalled = (categories: ReadonlyArray<Category>) => {
+  const active = categories.filter((c) => !c.archived), path = categoryPath(categories)
+  return (text: string): CategoryId | undefined => {
+    const parts = text.split(/[›>]/).map((part) => part.trim().toLowerCase()).filter((part) => part !== ""), said = parts.join(" › ")
+    const [one, ...others] = active.filter((c) => (parts.length > 1 ? path(c.id) : c.name.trim()).toLowerCase() === said)
+    return others.length === 0 ? one?.id : undefined
+  }
+}

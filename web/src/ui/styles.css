@@ -531,6 +531,21 @@ kbd { padding: 1px 5px; border: 1px solid var(--field); border-radius: 4px; font
 .to-review .name { font-weight: 500; }
 .to-review .ways { display: flex; align-items: center; justify-content: flex-end; gap: 12px; width: 220px; }
 .to-review .chip { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
+.to-review:has(.ways > :nth-child(3)) .ways { width: 320px; }
+.receipts li { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 6px 2px; }
+.receipts li + li { border-top: 1px solid var(--line); }
+.receipts svg { flex: none; color: var(--acc); }
+.receipts .waiting svg { color: var(--mute); }
+.receipts .what { flex: 1; min-width: 0; }
+.receipts .what > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.receipts .name { font-weight: 500; }
+.receipts .detail, .receipts .why { margin-top: 2px; font-size: 11px; color: var(--mute); }
+.receipts .what .why { white-space: normal; color: var(--warn); }
+.receipts .ways { display: flex; justify-content: flex-end; gap: 12px; width: 210px; }
+@media (max-width: 760px) {
+  .receipts li { flex-wrap: wrap; }
+  .receipts .ways { width: 100%; }
+}
 .filed-by-rules { display: flex; align-items: center; justify-content: space-between; margin: 18px 0 6px; font-size: 12px; font-weight: 500; }
 .to-review-card { display: flex; align-items: center; gap: 14px; }
 .to-review-card > svg { flex: none; width: 36px; height: 36px; padding: 10px; border-radius: 50%; color: var(--warn); background: var(--warnSoft); }

@@ -27,6 +27,10 @@ export const BankLink = Schema.Struct({
 })
 export type BankLink = typeof BankLink.Type
 
+/** The last four digits of each card that pays from an account: the ones it's said to have, and the numbers in what its files call it. */
+export const cardEndings = ({ cardNumbers = [], importKey = "" }: Partial<Pick<BankLink, "cardNumbers" | "importKey">>): ReadonlySet<string> =>
+  new Set([...cardNumbers.map((n) => n.replace(/\D/g, "")), ...importKey.split(/\D+/)].filter((digits) => digits.length >= 4).map((digits) => digits.slice(-4)))
+
 export const ImportRecord = Schema.Struct({
   id: PartId,
   date: Moment,

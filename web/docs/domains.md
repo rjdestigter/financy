@@ -13,7 +13,7 @@ undone as one, and each part of it belongs to one domain.
 | **Billing** | How a utility's next bill is worked out | biller, meter, template, received bill |
 | **Budgeting** | What a category is meant to take | plan, placement, pot, budget book |
 | **Importing** | How a bank's file becomes entries | statement, file row, bank link, import key, layout, doubt, placement, fingerprint, payee rule, learned rule, suggested name, bank's words, import record |
-| **Purchases** | What was on a receipt | catalogue item, receipt |
+| **Purchases** | What was on a receipt, and which payment it is of | catalogue item, receipt |
 | **Payroll**, **Retirement**, **Investments** | Their own figures | |
 | **Assistance** | What an AI assistant may do, and has done | may read, may change, activity |
 
@@ -22,8 +22,9 @@ their own phase.
 
 ```mermaid
 flowchart TD
-  Household --> Ledger & Scheduling & Mortgage & Importing & Others["Billing, Budgeting, Purchases, Payroll, Retirement, Investments, Assistance"]
+  Household --> Ledger & Scheduling & Mortgage & Importing & Purchases & Others["Billing, Budgeting, Payroll, Retirement, Investments, Assistance"]
   Importing --> Ledger
+  Purchases --> Ledger
   Mortgage --> Scheduling & Ledger & Calendar
   Forecast --> Mortgage & Scheduling & Ledger & Calendar
   Scheduling --> Calendar

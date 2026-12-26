@@ -5,8 +5,10 @@ import {
   type PlacedFile, unknownAccounts, type UnknownAccount, unnamedAccount, whatIsHere
 } from "../contexts/importing/index.ts"
 import { type Account, type AccountKind, findAccount, type KnownBalance, register } from "../contexts/ledger/index.ts"
-import { type AccountId, type Day, Days, type EntryId, type PartId } from "../shared-kernel/index.ts"
+import { type AccountId, type Day, Days, type EntryId, type PartId, type RowId } from "../shared-kernel/index.ts"
+import { isReceiptFile, readReceipt } from "../contexts/purchases/index.ts"
 import type { Fresh } from "./dealing.ts"
+import { addReceipt, receiptsAfter } from "./receipts.ts"
 import { type NewRow, statementEntries } from "./statement-entries.ts"
 
 /*
@@ -78,12 +80,12 @@ const newBalance = (h: Household, account: Account, rows: ReadonlyArray<FileRow>
 const names = new Intl.ListFormat("en", { type: "conjunction", style: "long" })
 const count = (n: number, one: string, more = `${one}s`): string => `${n} ${n === 1 ? one : more}`
 
-const saying = (file: string, format: BankFile["format"], { accountNames, added, duplicates, matched, needsReview }: ImportRecord, made: ReadonlyArray<string>, unknown: ReadonlyArray<string>): string => {
+const saying = (file: string, format: BankFile["format"], { accountNames, added, duplicates, matched, needsReview, receiptsMatched = 0 }: ImportRecord, made: ReadonlyArray<string>, unknown: ReadonlyArray<string>): string => {
   const into = accountNames.filter((n) => !made.includes(n))
   const parts = [
     `${added} added${into.length > 0 ? ` to ${names.format(into)}` : ""}${made.length > 0 ? `${into.length > 0 ? " and" : " to"} the new ${made.length === 1 ? "account" : "accounts"} ${names.format(made)}` : ""}`,
     ...(duplicates > 0 ? [`${duplicates} already here`] : []), ...(matched > 0 ? [`${matched} matched ${matched === 1 ? "a scheduled item" : "scheduled items"}`] : []),
-    ...(needsReview > 0 ? [`${count(needsReview, "needs", "need")} a category`] : [])
+    ...(needsReview > 0 ? [`${count(needsReview, "needs", "need")} a category`] : []), ...(receiptsMatched > 0 ? [`${count(receiptsMatched, "receipt")} matched`] : [])
   ]
   return `${file} (${format}): ${parts.join(", ")}.${unknown.length > 0 ? ` No account for: ${unknown.join(", ")}.` : ""}`
 }
@@ -91,6 +93,9 @@ const saying = (file: string, format: BankFile["format"], { accountNames, added,
 const noAccount = "No account matched, so nothing was added. Say which account it's for, or import it again to be asked."
 /** What a file calls an account, for the person. */
 export const calledInFile = ({ accountText }: Pick<UnknownAccount, "accountText">): string => (accountText === "" || accountText === unnamedAccount ? "an account it doesn't name" : accountText)
+
+/** How many of these rows still wait for a category. */
+const waitingAmong = (h: Household, rows: ReadonlySet<RowId>): number => register(h.ledger).filter((r) => rows.has(r.row) && r.posting.needsReview).length
 
 const withRows = (h: Household, { format, rows }: PlacedFile, file: FileToImport, made: ReadonlyArray<string>, today: Day, fresh: Fresh): Imported => {
   const accounts = accountsHere(h), owners = new Map([...ownersAmong(accounts)(rows), ...(file.whose ?? [])])
@@ -118,20 +123,26 @@ const withRows = (h: Household, { format, rows }: PlacedFile, file: FileToImport
   })
   const touched = new Set([...news, ...balances.map((b) => b.account.id)]), into = h.ledger.accounts.filter((a) => touched.has(a.id)), days = added.map((r) => r.row.day)
   const unknown = unknownAccounts(rows, accounts, today).filter((u) => file.whose?.has(u.accountText) !== true)
+  const brought = together(recorded, ...balances.map(({ account, known }): HouseholdCommand => (
+    { domain: "ledger", command: { kind: "setKnownBalance", account: account.id, known: { ...known, setAt: fresh.now }, adjustment: fresh.id() as EntryId, today } })))
+  // What was bought is told on the payments that just came in, or that these are the bank's copy of.
+  const receipts = Result.match(change(h, brought), {
+    onFailure: () => undefined,
+    onSuccess: (now) => {
+      const found = receiptsAfter(now, fresh), left = found && Result.getOrElse(change(now, found.command), () => now)
+      return found && left && { ...found, filed: waitingAmong(now, needCategory) - waitingAmong(left, needCategory) }
+    }
+  })
   const record: ImportRecord = {
     id: fresh.id() as PartId, date: fresh.now, fileName: file.name, accountNames: into.map((a) => a.name), accountIDs: into.map((a) => a.id),
-    added: added.length, duplicates: listed.length - added.length, matched, needsReview: needCategory,
+    added: added.length, duplicates: listed.length - added.length, matched, needsReview: Math.max(0, needCategory.size - (receipts?.filed ?? 0)),
     ...(days.length > 0 ? { firstDay: days.reduce(Days.earliest), lastDay: days.reduce(Days.latest) } : {}),
     ...(replaced > 0 ? { replacedManual: replaced } : {}),
+    ...(receipts && receipts.matched > 0 ? { receiptsMatched: receipts.matched } : {}),
     ...(listed.length === 0 && unknown.length > 0 && into.length === 0 ? { problem: noAccount } : {})
   }
   return {
-    command: together(
-      recorded,
-      ...balances.map(({ account, known }): HouseholdCommand => (
-        { domain: "ledger", command: { kind: "setKnownBalance", account: account.id, known: { ...known, setAt: fresh.now }, adjustment: fresh.id() as EntryId, today } })),
-      { domain: "importing", command: { kind: "keepRecord", record } }
-    ),
+    command: together(brought, ...(receipts ? [receipts.command] : []), { domain: "importing", command: { kind: "keepRecord", record } }),
     record, unknown, says: saying(file.name, format, record, made, unknown.map(calledInFile))
   }
 }
@@ -232,6 +243,15 @@ export const importFiles = (h: Household, files: ReadonlyArray<DroppedFile & Pic
   }
   const { commands, says, ...rest } = files.reduce<So>((so, { name, text, ...said }) => {
     if (text === undefined) return refused(so, name, unopened)
+    if (isReceiptFile(text)) {
+      return Result.match(readReceipt(text), {
+        onFailure: ({ message }) => refused(so, name, new FileRefusal({ reason: "unrecognised", message })),
+        onSuccess: (receipt) => {
+          const { command, says } = addReceipt(so.h, receipt, name, fresh)
+          return { ...so, h: Result.getOrElse(after(so.h, command), () => so.h), commands: [...so.commands, command], says: [...so.says, says], isRefused: false }
+        }
+      })
+    }
     const file: FileToImport = { name, text, ...said }
     return Result.match(Result.flatMap(importFile(so.h, file, today, fresh), (i) => Result.map(after(so.h, i.command), (next) => ({ ...i, h: next }))), {
       onFailure: (why) => (why.reason === "whichWayIn" ? { ...so, asks: [...so.asks, file] } : refused(so, name, why)),

@@ -235,7 +235,7 @@ export const Window = ({ household, session, state }: {
             : screen === "import"
             ? (
               <ImportScreen
-                household={household} importing={importing} session={session} onEdit={onEdit}
+                household={household} importing={importing} session={session} today={today} onEdit={onEdit}
                 suggested={suggested} onLeaveSuggestion={(s) => setSuggested((all = []) => withoutSuggestion(all, s))}
               />
             )

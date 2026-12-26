@@ -2,8 +2,10 @@ import { type FocusEvent, type KeyboardEvent, useEffect, useMemo, useRef, useSta
 import { Button, Dialog, GridList, GridListHeader, GridListItem, GridListSection, Input, Menu, MenuItem, MenuTrigger, Modal, ModalOverlay, Popover, Separator } from "react-aria-components"
 import { canUndo } from "../application/session.ts"
 import { type Cursor, fileAllLike, keepFiledByRules, type Place, placesNamed, placesToFile, reviewList, reviewRows, settled } from "../application/review.ts"
+import { receiptsOffered, splitWithReceipts } from "../application/receipts.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { categoryPath, findAccount, isFiledByRule, type RegisterRow, type ReviewChoice } from "../contexts/ledger/index.ts"
+import type { StoredReceipt } from "../contexts/purchases/index.ts"
 import { Days, Money, type RowId } from "../shared-kernel/index.ts"
 import { dealNow } from "./dealing.tsx"
 import { Check, Magnifier } from "./icons.tsx"
@@ -102,7 +104,7 @@ const Hint = ({ does, keys }: { readonly keys: string; readonly does: string }) 
 
 const linesIn = (r: RegisterRow): number => r.parts.filter((p) => p.line).length
 
-const Row = ({ household, onEdit, onPick, onPickAll, places, row: r }: Omit<Reviewing, "session"> & { readonly row: RegisterRow; readonly places: ReadonlyArray<Place>; readonly onPick: (row: RowId, choice: ReviewChoice) => void; readonly onPickAll: (row: RegisterRow, choice: ReviewChoice) => void }) => {
+const Row = ({ household, onEdit, onPick, onPickAll, onSplit, places, receipt, row: r }: Omit<Reviewing, "session"> & { readonly receipt: StoredReceipt | undefined; readonly onSplit: (row: RowId) => void; readonly row: RegisterRow; readonly places: ReadonlyArray<Place>; readonly onPick: (row: RowId, choice: ReviewChoice) => void; readonly onPickAll: (row: RegisterRow, choice: ReviewChoice) => void }) => {
   const byRule = isFiledByRule(r), lines = linesIn(r), name = r.payee || "No payee", about = `${name}, ${Days.shortDate(r.day)}, ${Money.formatMoney(r.amount)}`
   const filed = r.isMove ? "Transfer" : r.category === undefined ? "No category" : categoryPath(household.ledger.categories)(r.category)
   return (
@@ -114,6 +116,11 @@ const Row = ({ household, onEdit, onPick, onPickAll, places, row: r }: Omit<Revi
       </span>
       <MoneyText cents={r.amount} sign />
       <span className="ways">
+        {receipt && (
+          <Button className="link" aria-label={`Split with the receipt from ${receipt.receipt.store}, ${Days.shortDate(receipt.receipt.date)}: ${about}`} onPress={() => onSplit(r.row)}>
+            Split with receipt
+          </Button>
+        )}
         {byRule && lines > 0
           ? <><span className="chip accent">Split, {lines} {lines === 1 ? "line" : "lines"}</span><Button className="link" aria-label={`Change: ${about}`} onPress={() => onEdit(r.row)}>Change…</Button></>
           : byRule
@@ -136,6 +143,7 @@ export const ToReview = (props: Reviewing) => {
   const { byRules, left, says, shown } = useMemo(() => reviewList(household), [household]), places = useMemo(() => placesToFile(household), [household])
   const rows = useMemo(() => shown.map((r) => r.row), [shown]), host = useRef<HTMLDivElement>(null)
   const [cursor, setCursor] = useState<Cursor>(() => settled({ on: undefined, picked: new Set() }, nothing, rows)), [before, setBefore] = useState(rows)
+  const offered = useMemo(() => receiptsOffered(household, shown), [household, shown])
   const [filing, setFiling] = useSheet<ReadonlySet<RowId>>(session)
   if (before !== rows) {
     setBefore(rows)
@@ -154,6 +162,9 @@ export const ToReview = (props: Reviewing) => {
   const targets = (): ReadonlySet<RowId> => new Set(rows.filter((r) => picked.size > 0 ? picked.has(r) : r === on))
   const review = (which: ReadonlySet<RowId>, choice: ReviewChoice) =>
     dealHere(reviewRows(household, which, choice, fresh(), { learns: learnsRules(preferences) }))
+  const split = (which: ReadonlySet<RowId>) => dealHere(splitWithReceipts(household, which, fresh()))
+  /** Only while a row it would act on has a receipt that fits. */
+  const canSplit = [...targets()].some((r) => offered.has(r))
   const choose = () => {
     const which = targets(), [only] = shown.filter((r) => which.has(r.row))
     // Its lines carry its categories.
@@ -168,6 +179,7 @@ export const ToReview = (props: Reviewing) => {
       : isCommand || e.altKey || !isOnRow || rows.length === 0 ? undefined
       : key === "c" || key === "enter" ? choose
       : key === "r" ? () => review(targets(), { kind: "leaveAsIs" })
+      : key === "s" && canSplit ? () => split(targets())
       : undefined
     if (!act) return
     e.preventDefault()
@@ -196,7 +208,7 @@ export const ToReview = (props: Reviewing) => {
 
   const need = shown.filter((r) => !isFiledByRule(r)), filed = shown.filter(isFiledByRule)
   const isAllByRules = [...targets()].every((id) => filed.some((r) => r.row === id))
-  const row = (r: RegisterRow) => <Row key={r.row} {...props} row={r} places={places} onPick={(id, choice) => review(new Set([id]), choice)} onPickAll={pickAll} />
+  const row = (r: RegisterRow) => <Row key={r.row} {...props} row={r} places={places} onPick={(id, choice) => review(new Set([id]), choice)} onPickAll={pickAll} receipt={offered.get(r.row)} onSplit={(id) => split(new Set([id]))} />
   return (
     <section aria-labelledby="to-review">
       <div className="section-title">
@@ -211,6 +223,7 @@ export const ToReview = (props: Reviewing) => {
           <>
             <p className="keys">
               <Hint keys="↑ ↓" does="move" /><Hint keys="C" does="choose a category" /><Hint keys="R" does={isAllByRules ? "looks right" : "leave as is"} />
+              {canSplit && <Hint keys="S" does="split with receipt" />}
               <Hint keys="⌘A" does="select all" /><Hint keys="⌘Z" does="undo" />
             </p>
             <GridList

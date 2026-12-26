@@ -30,8 +30,8 @@ export interface StatementEntries {
   readonly removed: ReadonlyArray<EntryId>
   /** Rows that are a scheduled payment. */
   readonly matched: number
-  /** Rows that nothing says a category for. */
-  readonly needCategory: number
+  /** The rows that nothing says a category for. */
+  readonly needCategory: ReadonlySet<RowId>
   /** What was typed in or marked as paid, and is the bank's now. */
   readonly replaced: number
 }
@@ -72,7 +72,7 @@ const matchTextOf = (h: Household, item: ScheduledItemId | undefined): ReadonlyA
 
 /** The entries for rows that aren't here yet, the oldest first. */
 export const statementEntries = (h: Household, rows: ReadonlyArray<NewRow>, { id }: Fresh): StatementEntries => {
-  if (rows.length === 0) return { added: [], revised: [], removed: [], matched: 0, needCategory: 0, replaced: 0 }
+  if (rows.length === 0) return { added: [], revised: [], removed: [], matched: 0, needCategory: new Set(), replaced: 0 }
   const { categories } = h.ledger, { mortgage } = h, days = rows.map((r) => r.row.day), before = new Map(h.ledger.entries.flatMap((e) => (e.kind === "recorded" ? [[e.id, e] as const] : [])))
   /** Every entry this makes, changes or takes out, as it is so far. */
   const now = new Map<EntryId, RecordedEntry | undefined>()
@@ -162,7 +162,7 @@ export const statementEntries = (h: Household, rows: ReadonlyArray<NewRow>, { id
   return {
     added: [...now].flatMap(([entry, e]) => (e && !before.has(entry) ? [e] : [])),
     revised: changed.flatMap(([, e]) => (e ? [e] : [])), removed: changed.flatMap(([entry, e]) => (e ? [] : [entry])),
-    matched: made.filter((m) => m.isMatched).length, needCategory: made.filter((m) => needing.has(m.row)).length, replaced: replaced.size
+    matched: made.filter((m) => m.isMatched).length, needCategory: new Set(made.flatMap((m) => (needing.has(m.row) ? [m.row] : []))), replaced: replaced.size
   }
 }
 

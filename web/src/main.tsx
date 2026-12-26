@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client"
 import { createActor } from "xstate"
 import { HouseholdRepository } from "./application/household-repository.ts"
 import { FileUnreadable } from "./application/refusals.ts"
+import { receiptsAfter } from "./application/receipts.ts"
 import { finishSaving, hasUnsaved, sessionMachine } from "./application/session.ts"
 import type { Household } from "./contexts/household/index.ts"
 import { textOf } from "./infrastructure/bank-file-text.ts"
@@ -25,12 +26,16 @@ const runtime = ManagedRuntime.make(
 const using = <A, E>(work: (r: HouseholdRepository["Service"]) => Effect.Effect<A, E>): Promise<A> =>
   runtime.runPromise(Effect.flatMap(HouseholdRepository, work))
 
+const newId = (): string => crypto.randomUUID().toUpperCase()
+const fresh = () => ({ now: momentFromDate(new Date()), id: newId })
+
 const session = createActor(sessionMachine, {
   input: {
     open: () => using((r) => r.open),
     save: (household: Household) => using((r) => r.save(household)),
     putInPlace: (household: Household) => using((r) => r.putInPlace(household)),
-    fileNow: () => using((r) => r.fileNow)
+    fileNow: () => using((r) => r.fileNow),
+    whatFollows: (household: Household) => receiptsAfter(household, fresh())?.command
   }
 }).start()
 
@@ -51,8 +56,6 @@ if (!desktop) {
 const isLocal = location.protocol === "app:" || ["localhost", "127.0.0.1"].includes(location.hostname)
 const chosenDay = isLocal ? Days.fromIso(new URLSearchParams(location.search).get("today") ?? "") : undefined
 
-const newId = (): string => crypto.randomUUID().toUpperCase()
-
 /** Years of a busy account are a few megabytes. */
 const largestStatement = 30_000_000
 
@@ -67,7 +70,7 @@ const services: Services = {
     return `${Days.mediumDate(day)} at ${then.toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit", hour12: true }).replace("a.m.", "AM").replace("p.m.", "PM")}`
   },
   newEntryId: () => newId() as EntryId,
-  fresh: () => ({ now: momentFromDate(new Date()), id: newId }),
+  fresh,
   readFile: async (file) => {
     try {
       const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer())
