@@ -1,12 +1,12 @@
 import { balanceAt, type Forecast, type ForecastItem, madeOf } from "../contexts/forecast/index.ts"
 import { type Household, paidByJobs } from "../contexts/household/index.ts"
 import {
-  type Account, balancesEachDay, balancesOn, findAccount, isCash, isImported, isValuedByHand, lineage, moneyInOrOut, register, runsLow
+  type Account, accountGroups, balancesEachDay, balancesOn, findAccount, isCash, isImported, isValuedByHand, lineage, moneyInOrOut, register, runsLow
 } from "../contexts/ledger/index.ts"
 import { payoffSchedule } from "../contexts/mortgage/index.ts"
 import { businessCalendar } from "../contexts/calendar/index.ts"
 import { type AccountId, type CategoryId, type Cents, type Day, Days, type EntryId, Money, remembered, type RowId } from "../shared-kernel/index.ts"
-import { groupTotal, kindGroups } from "./account-view.ts"
+import { groupTotal } from "./account-view.ts"
 import { lateWords } from "./cash-flow.ts"
 import { colourKey } from "./colour.ts"
 import { type Choices, choicesFor } from "./dealing.ts"
@@ -299,7 +299,7 @@ export const period = (h: Household, start: Day, end: Day, today: Day): Period =
   })
   return {
     start, end, when: end < today ? "past" : start > today ? "ahead" : "now", movements, accounts: each,
-    groups: kindGroups.flatMap(({ kinds, name, owed }) => {
+    groups: accountGroups.flatMap(({ kinds, name, owed }) => {
       const mine = each.filter((a) => kinds.includes(a.account.kind)), known = mine.flatMap((a) => (a.closing === undefined ? [] : [{ balance: a.closing }]))
       return mine.length === 0 ? [] : [{ name, isOwed: owed, accounts: mine, total: known.length < mine.length ? undefined : groupTotal(owed, known) }]
     }),

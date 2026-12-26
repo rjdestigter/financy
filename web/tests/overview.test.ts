@@ -1,9 +1,9 @@
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
-import { accountGroups } from "../src/application/account-view.ts"
+import { groupsToday, mainAccount } from "../src/application/account-view.ts"
 import { markAllAsDone } from "../src/application/dealing.ts"
 import { cashFlow, noFilter } from "../src/application/cash-flow.ts"
-import { balanceLine, mainAccount, overview } from "../src/application/overview.ts"
+import { balanceLine, overview } from "../src/application/overview.ts"
 import { change, type Household } from "../src/contexts/household/index.ts"
 import type { Account } from "../src/contexts/ledger/index.ts"
 import type { ScheduledItem } from "../src/contexts/scheduling/index.ts"
@@ -72,7 +72,7 @@ describe("the figures", () => {
     const h = demo()
     for (let day = d(today); day < d(today) + 30; day++) {
       const on = Days.addDays(day, 0), v = overview(h, on)!
-      const side = new Map(accountGroups(h, on).flatMap((g) => g.accounts.map((a) => [a.account.id, a.balance])))
+      const side = new Map(groupsToday(h, on).flatMap((g) => g.accounts.map((a) => [a.account.id, a.balance])))
       expect(v.balance).toBe(side.get(v.account.id))
       expect(balanceLine(h, v.account, on, 90).ahead[0]).toEqual({ day: on, balance: v.balance })
     }

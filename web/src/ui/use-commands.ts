@@ -1,0 +1,39 @@
+import { useEffect } from "react"
+import type { Screen } from "../application/arrangement.ts"
+
+/** What can be asked from the keyboard anywhere, and from the desktop app's menus. */
+export type Command = "find" | "record" | "updateBalance" | `open:${Screen}`
+
+/** The keys, the same as in the desktop app's menus. A browser keeps some of them for itself. */
+const commandOf = (e: KeyboardEvent, shown: ReadonlyArray<Screen>): Command | undefined => {
+  if (!(e.metaKey || e.ctrlKey) || e.altKey) return undefined
+  const key = e.key.toLowerCase()
+  if (e.shiftKey) return key === "b" ? "updateBalance" : undefined
+  if (key === "f") return "find"
+  if (key === "n") return "record"
+  const screen = /^[1-9]$/.test(key) ? shown[Number(key) - 1] : undefined
+  return screen && `open:${screen}`
+}
+
+export const useCommands = (shown: ReadonlyArray<Screen>, hidden: ReadonlyArray<Screen>, run: (command: Command) => void): void => {
+  useEffect(() => {
+    // Nothing opens over a sheet that's up.
+    const runNow = (command: Command) => {
+      if (!document.querySelector("[role=dialog], [role=alertdialog]")) run(command)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      const command = commandOf(e, shown)
+      if (!command) return
+      e.preventDefault()
+      runNow(command)
+    }
+    addEventListener("keydown", onKey)
+    const stop = window.financyDesktop?.menu.onChosen((command) => runNow(command as Command))
+    return () => {
+      removeEventListener("keydown", onKey)
+      stop?.()
+    }
+  })
+  const listed = JSON.stringify({ shown, hidden })
+  useEffect(() => window.financyDesktop?.menu.show(JSON.parse(listed) as { readonly shown: ReadonlyArray<string>; readonly hidden: ReadonlyArray<string> }), [listed])
+}

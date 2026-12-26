@@ -2,7 +2,7 @@ import { Match, Result, Schema } from "effect"
 import {
   type AccountId, type CategoryId, type Cents, Day, Days, type EntryId, type Moment, Money, remembered, type RowId, type ScheduledItemId
 } from "../../shared-kernel/index.ts"
-import { Account, type CardPaymentKey, type CardPaymentMove, type KnownBalance } from "./account.ts"
+import { Account, type CardPaymentKey, type CardPaymentMove, groupOf, type KnownBalance } from "./account.ts"
 import { Category } from "./category.ts"
 import {
   accountPostings, type AccountPosting, type AdjustmentEntry, Entry, isBalanced, movements, type OpeningEntry,
@@ -143,6 +143,8 @@ export type LedgerCommand =
   | { readonly kind: "restateSettled"; readonly item: ScheduledItemId; readonly entries: ReadonlyArray<{ readonly entry: EntryId; readonly nominal: Day }> }
   /** These items are gone: what stood for their payments stays, and stands for nothing. */
   | { readonly kind: "freeSettled"; readonly items: ReadonlyArray<ScheduledItemId> }
+  /** Takes another account's place in the list, within its group. */
+  | { readonly kind: "moveAccount"; readonly account: AccountId; readonly onto: AccountId }
   /** Whether the day fits is for whoever works the card's payments out. No day puts the payment back on its own. */
   | {
     readonly kind: "moveCardPayment"
@@ -165,12 +167,13 @@ export type LedgerEvent =
   /** The account's adjustment for that day is this now. */
   | { readonly kind: "balanceAdjusted"; readonly adjustment: AdjustmentEntry }
   | { readonly kind: "adjustmentsDropped"; readonly account: AccountId; readonly after: Day }
+  | { readonly kind: "accountsOrdered"; readonly accounts: ReadonlyArray<AccountId> }
   /** The card's moved payments are these now. */
   | { readonly kind: "cardPaymentsMoved"; readonly card: AccountId; readonly moves: ReadonlyArray<CardPaymentMove> }
 
 export class LedgerRefusal extends Schema.TaggedError<LedgerRefusal>()("LedgerRefusal", {
   reason: Schema.Literals([
-    "unbalanced", "noAccount", "unknownRow", "isMove", "unknownAccount", "unknownCategory", "alreadyThere", "missingId", "sameAccount", "notYet"
+    "unbalanced", "noAccount", "unknownRow", "isMove", "unknownAccount", "unknownCategory", "alreadyThere", "missingId", "sameAccount", "otherGroup", "notYet"
   ]),
   message: Schema.String
 }) {}
@@ -434,6 +437,16 @@ const decideMoveCardPayment = (
   return Result.succeed([{ kind: "cardPaymentsMoved", card, moves: to === undefined ? others : [...others, { ...payment, to }] }])
 }
 
+/** Only the group's own places change hands, so every other account keeps its place. */
+const decideMoveAccount = (ledger: Ledger, { account, onto }: Extract<LedgerCommand, { kind: "moveAccount" }>): Decision => {
+  const it = findAccount(ledger, account), other = findAccount(ledger, onto)
+  if (!it || !other) return refuse("unknownAccount", "That account isn't there any more.")
+  if (groupOf(it).id !== groupOf(other).id) return refuse("otherGroup", "An account stays in the group its kind belongs to.")
+  const isMate = (a: Account): boolean => groupOf(a).id === groupOf(it).id
+  const mates = ledger.accounts.filter(isMate), rest = mates.filter((a) => a !== it).toSpliced(mates.indexOf(other), 0, it).values()
+  return Result.succeed([{ kind: "accountsOrdered", accounts: ledger.accounts.map((a) => (isMate(a) ? rest.next().value! : a).id) }])
+}
+
 /** What a command comes to: the events that carry it out, or why it's refused. Changes nothing itself. */
 export const decide = (ledger: Ledger, command: LedgerCommand): Decision =>
   Match.value(command).pipe(
@@ -445,6 +458,7 @@ export const decide = (ledger: Ledger, command: LedgerCommand): Decision =>
       restateSettled: (c) => decideRestateSettled(ledger, c),
       freeSettled: (c) => decideFreeSettled(ledger, c),
       setKnownBalance: (c) => decideSetKnownBalance(ledger, c),
+      moveAccount: (c) => decideMoveAccount(ledger, c),
       moveCardPayment: (c) => decideMoveCardPayment(ledger, c)
     })
   )
@@ -481,6 +495,7 @@ const evolve = (ledger: Ledger, event: LedgerEvent): Ledger =>
         ...ledger,
         entries: ledger.entries.filter((x) => !(x.kind === "adjustment" && x.account === e.account && x.day > e.after))
       }),
+      accountsOrdered: (e) => ({ ...ledger, accounts: ledger.accounts.toSorted((a, b) => e.accounts.indexOf(a.id) - e.accounts.indexOf(b.id)) }),
       cardPaymentsMoved: (e) => ({
         ...ledger,
         accounts: ledger.accounts.map((a) => {

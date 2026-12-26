@@ -252,7 +252,7 @@ export const CashFlowScreen = ({ account, onOpenDay, onPickAccount, onUpdateBala
         <div className="buttons-row">
           {view.account && <Button className="button" onPress={onUpdateBalance}>Update balance…</Button>}
           {household.ledger.accounts.some(takesTypedIn) && (
-            <Button className="button prominent" onPress={onRecord}>Record a transaction…</Button>
+            <Button className="button prominent" onPress={() => onRecord()}>Record a transaction…</Button>
           )}
         </div>
       </header>

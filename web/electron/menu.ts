@@ -1,0 +1,48 @@
+import { app, BrowserWindow, ipcMain, Menu, type MenuItemConstructorOptions } from "electron"
+import { type Screen, screens } from "../src/application/arrangement.ts"
+
+/* The menus. The page says which screens it shows and in what order, and hears what's chosen: it does the work. */
+
+const isMac = process.platform === "darwin"
+
+/** The page takes the keys itself, so on Windows and Linux the menu only shows them. */
+const item = (label: string, command: string, accelerator?: string): MenuItemConstructorOptions => ({
+  label, ...(accelerator ? { accelerator, registerAccelerator: false } : {}),
+  click: () => (BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0])?.webContents.send("menu:chosen", command)
+})
+const line: MenuItemConstructorOptions = { type: "separator" }
+
+const build = (shown: ReadonlyArray<Screen>, hidden: ReadonlyArray<Screen>): Menu => {
+  const open = (id: Screen, i?: number) =>
+    item(screens.find((s) => s.id === id)!.name, `open:${id}`, i !== undefined && i < 9 ? `CmdOrCtrl+${i + 1}` : undefined)
+  return Menu.buildFromTemplate([
+    ...(isMac ? [{ role: "appMenu" as const }] : []),
+    { label: "File", submenu: [
+      item("Record a Transaction…", "record", "CmdOrCtrl+N"), item("Update Balance…", "updateBalance", "CmdOrCtrl+Shift+B"), line, { role: isMac ? "close" : "quit" }
+    ] },
+    { label: "Edit", submenu: [
+      item("Find a Transaction…", "find", "CmdOrCtrl+F"), line, { role: "undo" }, { role: "redo" }, line,
+      { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }
+    ] },
+    { label: "View", submenu: [
+      ...shown.map(open), ...(hidden.length > 0 ? [line, ...hidden.map((id) => open(id))] : []), line,
+      // Reloading and the developer's tools are for whoever is building it.
+      ...(app.isPackaged ? [] : [{ role: "reload" as const }, { role: "toggleDevTools" as const }, line]),
+      { role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" }, line, { role: "togglefullscreen" }
+    ] },
+    { role: "windowMenu" }
+  ])
+}
+
+/** The screens the page named, without anything else it may have sent. */
+const known = (given: unknown): ReadonlyArray<Screen> => screens.map((s) => s.id).filter((id) => Array.isArray(given) && given.includes(id))
+  .toSorted((a, b) => (given as ReadonlyArray<unknown>).indexOf(a) - (given as ReadonlyArray<unknown>).indexOf(b))
+
+export const showMenus = (isOwnPage: (url: string | undefined) => boolean): void => {
+  Menu.setApplicationMenu(build(known(screens.map((s) => s.id)), []))
+  ipcMain.on("menu:show", (event, given: unknown) => {
+    if (!isOwnPage(event.senderFrame?.url)) return
+    const { hidden = undefined, shown = undefined } = typeof given === "object" && given !== null ? given as { shown?: unknown; hidden?: unknown } : {}
+    Menu.setApplicationMenu(build(known(shown), known(hidden)))
+  })
+}

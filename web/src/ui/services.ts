@@ -22,6 +22,8 @@ export interface Services {
   readonly readCopy: (name: string) => Promise<Blob | undefined>
   /** The made-up household that comes with the app. */
   readonly sample: () => Promise<Household>
+  /** What the person chose for this computer, kept outside the household. Only ever a convenience: it can be gone. */
+  readonly preferences: { readonly read: (name: string) => string | undefined; readonly write: (name: string, text: string) => void }
   /** Where the household is kept, in words for the person. */
   readonly keptIn: string
 }

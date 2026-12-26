@@ -119,12 +119,13 @@ h2 { font-size: 15px; font-weight: 600; }
 .group h2 svg { transition: transform 0.15s; }
 .group[data-expanded] h2 svg { transform: rotate(90deg); }
 .group .total { margin-left: auto; font-variant-numeric: tabular-nums; }
-.account { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 28px; padding: 0 8px; margin-bottom: 1px; border-radius: 7px; }
+.account { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 28px; padding: 0 8px; margin-bottom: 1px; border-radius: 7px; }
 .account .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .account .balance { font-size: 12px; color: var(--mute); font-variant-numeric: tabular-nums; }
 .account[data-hovered] { background: var(--hover); }
-.account[data-selected] { background: var(--accSoft); font-weight: 600; }
-.account[data-selected] .balance { font-weight: 400; }
+.account[aria-current] { background: var(--accSoft); font-weight: 600; }
+.account[aria-current] .balance { font-weight: 400; }
+.place.over { border-radius: 7px; background: var(--accSoft); outline: 1.5px solid var(--acc); outline-offset: -1.5px; }
 .account[data-focus-visible] { outline-offset: -2px; }
 
 /* Rows */
@@ -438,4 +439,26 @@ h2 { font-size: 15px; font-weight: 600; }
   .scheduled-list, .scheduled-one { overflow: visible; padding: 16px 16px 96px; }
   .scheduled:not(.has-one) .scheduled-one, .scheduled.has-one .scheduled-list { display: none; }
   .to-list { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 12px; }
+}
+
+/* Finding a transaction */
+.find-over { position: fixed; inset: 0; z-index: 10; background: rgb(0 0 0 / 0.15); }
+.find { width: min(680px, calc(100vw - 24px)); margin: 56px auto 0; border-radius: 12px; background: var(--bg); box-shadow: 0 12px 48px rgb(0 0 0 / 0.25); overflow: hidden; }
+.find [role=dialog] { outline: none; }
+.find-field { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.find-field svg { flex: none; width: 16px; height: 16px; color: var(--mute); }
+.find-field input { flex: 1; min-width: 0; border: 0; background: none; font: inherit; font-size: 17px; color: var(--ink); outline: none; }
+.find-field .hint { white-space: nowrap; }
+.find [role=status] { padding: 10px 16px; }
+.find ul { max-height: min(480px, calc(100vh - 180px)); overflow-y: auto; padding: 0 8px; }
+.find ul:not(:empty) { padding-bottom: 8px; }
+.found { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 4px 8px; border-radius: 6px; cursor: default; }
+.found.lit { background: var(--accSoft); }
+.found > .detail { flex: none; width: 88px; }
+.found .what { flex: 1; min-width: 0; }
+.found .what > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.found .name { font-weight: 500; }
+@media (max-width: 760px) {
+  .find { margin-top: 12px; }
+  .find-field .hint { display: none; }
 }

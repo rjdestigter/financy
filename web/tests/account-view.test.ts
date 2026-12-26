@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { accountGroups } from "../src/application/account-view.ts"
+import { groupsToday } from "../src/application/account-view.ts"
 import { type AheadRow, cashFlow, noFilter, type PastRow } from "../src/application/cash-flow.ts"
 import { householdForecast } from "../src/application/household-forecast.ts"
 import { balanceAt } from "../src/contexts/forecast/index.ts"
@@ -29,7 +29,7 @@ const daysOf = (h: Household, name: string) => view(h).comingUp.filter((c) => c.
 
 describe("what the window shows of an account", () => {
   it("groups accounts, with what's owed as a positive total", () => {
-    expect(accountGroups(household, today).map((g) => [g.name, Money.compactMoney(g.total)])).toEqual([
+    expect(groupsToday(household, today).map((g) => [g.name, Money.compactMoney(g.total)])).toEqual([
       ["Cash", "$18.4k"], ["Investments", "$121.1k"], ["Home & assets", "$585k"], ["Credit cards owed", "$3.6k"], ["Loans owed", "$333k"]
     ])
   })
@@ -47,7 +47,7 @@ describe("what the window shows of an account", () => {
         }
       }
       const f = householdForecast(h, on, { through: Days.addDays(on, daysAhead) })
-      for (const { account, balance } of accountGroups(h, on).flatMap((g) => g.accounts)) {
+      for (const { account, balance } of groupsToday(h, on).flatMap((g) => g.accounts)) {
         expect(balance).toBe(balanceAt(f, account.id, on) ?? balance)
         expect(accountView(h, account.id, on).balance).toBe(balance)
       }
@@ -100,7 +100,7 @@ describe("what the window shows of an account", () => {
     const day = Days.fromIso("2026-12-11")!!
     const chequing = household.ledger.accounts[0]!
     const { balance, comingUp } = accountView(household, chequing.id, day)
-    const inSidebar = accountGroups(household, day).flatMap((g) => g.accounts).find((a) => a.account.id === chequing.id)!.balance
+    const inSidebar = groupsToday(household, day).flatMap((g) => g.accounts).find((a) => a.account.id === chequing.id)!.balance
     const dueToday = comingUp.filter((c) => c.item.day === day)
     expect(dueToday.length).toBeGreaterThan(0)
     expect([inSidebar, ...dueToday.map((c) => c.balance)]).toEqual(Array(dueToday.length + 1).fill(balance))

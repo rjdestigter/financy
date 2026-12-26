@@ -1,22 +1,33 @@
+import { Result } from "effect"
 import { useMemo, useRef, useState } from "react"
-import { Button, Menu, MenuItem, MenuTrigger, Popover } from "react-aria-components"
-import { accountGroups } from "../application/account-view.ts"
-import { mainAccount, overview } from "../application/overview.ts"
+import { Button, Menu, MenuItem, MenuTrigger, Popover, Separator } from "react-aria-components"
+import { groupsToday, mainAccount, moveAccount } from "../application/account-view.ts"
+import { type Arrangement, hiddenScreens, isUsual, type Screen, shownScreens, toggled, usualArrangement, usualScreens } from "../application/arrangement.ts"
+import { overview } from "../application/overview.ts"
 import type { Span } from "../application/period.ts"
 import { canUndo, isSaving } from "../application/session.ts"
 import type { Household } from "../contexts/household/index.ts"
+import { type AccountGroupId, accountGroups } from "../contexts/ledger/index.ts"
 import { type AccountId, type Day, Days, type ScheduledItemId } from "../shared-kernel/index.ts"
 import { CalendarScreen } from "./calendar.tsx"
 import { CashFlowScreen } from "./cash-flow.tsx"
-import { Check, Close, More, Warning } from "./icons.tsx"
+import { Check, Close, Magnifier, More, Warning } from "./icons.tsx"
+import { dealNow } from "./dealing.tsx"
+import { FindTransaction } from "./find.tsx"
 import { download, KeptCopies } from "./kept-copies.tsx"
 import { useOpenFile } from "./open-file.ts"
 import { type Session, type SessionSnapshot, useServices } from "./services.ts"
 import { OpenScheduled } from "./open-scheduled.ts"
 import { OverviewScreen } from "./overview.tsx"
 import { ScheduledScreen } from "./scheduled.tsx"
-import { type Screen, Sidebar } from "./sidebar.tsx"
+import { screenName, Sidebar } from "./sidebar.tsx"
+import { useTransactions } from "./transaction-sheet.tsx"
+import { useSheet } from "./use-sheet.ts"
+import { useArrangement } from "./use-arrangement.ts"
+import { type Command, useCommands } from "./use-commands.ts"
 import { UpdateBalance } from "./update-balance.tsx"
+
+const usualGroups: ReadonlyArray<AccountGroupId> = accountGroups.map((g) => g.id)
 
 /** One place that says what just happened, with the way back while there is one. */
 const Banner = ({ session, state }: { readonly session: Session; readonly state: SessionSnapshot }) => {
@@ -58,7 +69,9 @@ const NoChequing = () => (
   </>
 )
 
-const HouseholdMenu = ({ household, session, state }: {
+const HouseholdMenu = ({ household, isUsualOrder, onArrange, onReset, screenOrder, session, state }: {
+  readonly screenOrder: Arrangement<Screen>; readonly onArrange: (next: Arrangement<Screen>) => void
+  readonly isUsualOrder: boolean; readonly onReset: () => void
   readonly household: Household; readonly session: Session; readonly state: SessionSnapshot
 }) => {
   const { today, writeFile } = useServices()
@@ -80,10 +93,15 @@ const HouseholdMenu = ({ household, session, state }: {
       <MenuTrigger>
         <Button className="button icon" aria-label="Household"><More /></Button>
         <Popover placement="bottom end" className="popover">
-          <Menu disabledKeys={state.matches({ ready: "saved" }) ? [] : ["open"]}>
+          <Menu disabledKeys={[...(state.matches({ ready: "saved" }) ? [] : ["open"]), ...(isUsualOrder ? ["reset"] : [])]}>
             <MenuItem id="open" onAction={() => picker.current?.click()}>Open another file…</MenuItem>
             <MenuItem id="export" onAction={exportCopy}>Export a copy…</MenuItem>
             <MenuItem id="copies" onAction={() => setShowsCopies(true)}>Kept copies…</MenuItem>
+            <Separator className="separator" />
+            {hiddenScreens(screenOrder).map((id) => (
+              <MenuItem key={id} id={id} onAction={() => onArrange(toggled(screenOrder, id))}>Show {screenName(id)} in the sidebar</MenuItem>
+            ))}
+            <MenuItem id="reset" onAction={onReset}>Reset the sidebar to the usual order</MenuItem>
           </Menu>
         </Popover>
       </MenuTrigger>
@@ -100,13 +118,17 @@ export const Window = ({ household, session, state }: {
   const [picked, setPicked] = useState<AccountId | "all">()
   const [looking, setLooking] = useState<{ readonly day: Day; readonly span: Span }>({ day: today, span: "day" })
   const [scheduled, setScheduled] = useState<ReadonlyArray<ScheduledItemId>>([])
-  const [updating, setUpdating] = useState(false)
+  const [updating, setUpdating] = useState<AccountId>()
+  const [screenOrder, arrangeScreens] = useArrangement("screens", usualScreens), [groupOrder, arrangeGroups] = useArrangement("groups", usualGroups)
+  const [finding, setFinding] = useSheet<true>(session)
   // A balance half typed was for the household that was here. It isn't carried over to another one.
-  if (updating && !state.matches("ready")) setUpdating(false)
-  const groups = useMemo(() => accountGroups(household, today), [household, today])
+  if (updating && !state.matches("ready")) setUpdating(undefined)
+  const groups = useMemo(() => groupsToday(household, today), [household, today])
   const main = mainAccount(household)?.id ?? groups[0]?.accounts[0]?.account.id
   const selected = household.ledger.accounts.find((a) => a.id === picked)?.id ?? main
   const shown = groups.flatMap((g) => g.accounts).find((a) => a.account.id === selected)
+  const isUpdated = groups.flatMap((g) => g.accounts).find((a) => a.account.id === updating)
+  const { onEdit, onRecord, sheet } = useTransactions({ household, session, today }, screen === "cashFlow" ? selected : main)
   const over = useMemo(() => overview(household, today), [household, today])
   const openAccount = (id: AccountId) => {
     setPicked(id)
@@ -120,21 +142,42 @@ export const Window = ({ household, session, state }: {
     setScheduled([id])
     setScreen("scheduled")
   }
+  const open = (to: Screen) => {
+    setScreen(to)
+    setPicked(undefined)
+  }
+  const run = (command: Command) => {
+    if (command === "find") setFinding(true)
+    else if (command === "record") onRecord()
+    else if (command === "updateBalance") setUpdating(screen === "cashFlow" ? selected : main)
+    else open(command.slice("open:".length) as Screen)
+  }
+  useCommands(shownScreens(screenOrder), hiddenScreens(screenOrder), run)
   const isElsewhere = screen === "cashFlow" && picked !== "all" && selected !== main
 
   return (
     <div className="window">
       <Sidebar
-        groups={groups} screen={isElsewhere ? undefined : screen} selected={isElsewhere ? selected : undefined} onSelect={openAccount}
-        onOpen={(to) => {
-          setScreen(to)
-          setPicked(undefined)
+        groups={groups} screen={isElsewhere ? undefined : screen} selected={isElsewhere ? selected : undefined} onSelect={openAccount} onOpen={open}
+        screenOrder={screenOrder} onArrangeScreens={arrangeScreens} groupOrder={groupOrder} onArrangeGroups={arrangeGroups}
+        onUpdate={setUpdating} onRecord={onRecord}
+        onMove={(id, to) => {
+          const dealt = moveAccount(household, id, to)
+          if (dealt) dealNow(session, Result.succeed(dealt))
         }}
       />
       <main>
         <div className="toolbar">
           {isSaving(state) && <span className="saving">Saving…</span>}
-          <HouseholdMenu household={household} session={session} state={state} />
+          <Button className="button icon" aria-label="Find a transaction" onPress={() => setFinding(true)}><Magnifier /></Button>
+          <HouseholdMenu
+            household={household} session={session} state={state} screenOrder={screenOrder} onArrange={arrangeScreens}
+            isUsualOrder={isUsual(screenOrder, usualScreens) && isUsual(groupOrder, usualGroups)}
+            onReset={() => {
+              arrangeScreens(usualArrangement(usualScreens))
+              arrangeGroups(usualArrangement(usualGroups))
+            }}
+          />
         </div>
         <Banner session={session} state={state} />
         <OpenScheduled value={openScheduled}>
@@ -156,7 +199,7 @@ export const Window = ({ household, session, state }: {
             ? (
               <CashFlowScreen
                 account={picked === "all" ? undefined : selected} household={household} session={session} today={today}
-                onPickAccount={(id) => setPicked(id ?? "all")} onUpdateBalance={() => setUpdating(true)} onOpenDay={openDay}
+                onPickAccount={(id) => setPicked(id ?? "all")} onUpdateBalance={() => setUpdating(selected)} onOpenDay={openDay}
               />
             )
             : (
@@ -168,9 +211,17 @@ export const Window = ({ household, session, state }: {
         </div>
         </OpenScheduled>
       </main>
-      {updating && shown && (
-        <UpdateBalance account={shown.account} balance={shown.balance} session={session} onClose={() => setUpdating(false)} />
+      {isUpdated && <UpdateBalance account={isUpdated.account} balance={isUpdated.balance} session={session} onClose={() => setUpdating(undefined)} />}
+      {finding && (
+        <FindTransaction
+          household={household} onClose={() => setFinding(undefined)}
+          onOpen={(row) => {
+            setFinding(undefined)
+            onEdit(row)
+          }}
+        />
       )}
+      {sheet}
     </div>
   )
 }

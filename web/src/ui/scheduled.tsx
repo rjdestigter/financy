@@ -7,7 +7,7 @@ import { Result } from "effect"
 import {
   comesFromBills, deleteScheduled, editScheduled, firstAccount, jobOf, newItem, rescheduled, runsWords, scheduledDetails, scheduledList, type ScheduledRow
 } from "../application/scheduled.ts"
-import { mainAccount } from "../application/overview.ts"
+import { mainAccount } from "../application/account-view.ts"
 import { findAccount } from "../contexts/ledger/index.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { type Edit, type Flow, type ScheduledItem, timesAYear } from "../contexts/scheduling/index.ts"
