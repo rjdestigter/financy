@@ -29,6 +29,8 @@ export interface ScheduledContext {
   readonly calendar: BusinessCalendar
   readonly accounts: ReadonlyMap<AccountId, Account>
   readonly settled: Settlements
+  /** Selling the home ends some items from its day on, and the mortgage. */
+  readonly ends?: { readonly from: Day; readonly items: ReadonlySet<ScheduledItemId> } | undefined
   /** What's recorded in the accounts. */
   readonly rows: ReadonlyArray<RegisterRow>
 }
@@ -202,12 +204,15 @@ const alongside = (c: ScheduledContext, o: ItemOccurrence, item: ScheduledItemId
   return { to: "items", item: { ...itemFor(o, { ...of, source: { kind: "alongside", item }, key: item }, { day: o.actual, isLate: false }), id: `alongside|${item}|${occurrenceKey(o)}` } }
 }
 
+export const hasEnded = ({ ends }: Pick<ScheduledContext, "ends">, item: ScheduledItemId, day: Day): boolean =>
+  ends !== undefined && day >= ends.from && ends.items.has(item)
+
 /** Every active item's payments. A transfer worked out on its day isn't here: the day itself says what it moves. */
 const ofItems = (
   c: ScheduledContext, items: ReadonlyArray<ScheduledItem>, inflation: number, sizeOf: SizeOf
 ): ReadonlyArray<Outcome | undefined> =>
   items.filter((i) => i.isActive && i.sizing === undefined).flatMap((item) =>
-    itemOccurrences(item, firstArrival(c, item), c.through, c.calendar).flatMap((o) => {
+    itemOccurrences(item, firstArrival(c, item), c.through, c.calendar).filter((o) => !hasEnded(c, item.id, o.actual)).flatMap((o) => {
       const own = sizeOf(item, o.nominal)
       const size = own?.amount ?? scheduledAmount(item, o.nominal, inflation)
       // A row that stands for it says what really left.
@@ -240,8 +245,8 @@ export interface MortgageInForecast {
  */
 const ofMortgage = (c: ScheduledContext, m: MortgageInForecast): ReadonlyArray<Outcome | undefined> => {
   const { schedule, terms } = m
-  const from = firstDay(c)
-  const regular = occurrences(terms.paymentSchedule, from, c.through, c.calendar).map((o) => {
+  const from = firstDay(c), isOwed = (o: { readonly actual: Day }): boolean => c.ends === undefined || o.actual < c.ends.from
+  const regular = occurrences(terms.paymentSchedule, from, c.through, c.calendar).filter(isOwed).map((o) => {
     const amount = regularPaid(terms, schedule, o)
     const shared = { source: { kind: "mortgagePayment" }, key: terms.paymentRuleID, account: terms.payFromAccountID, category: m.category } as const
     if (amount === undefined) {
@@ -261,7 +266,7 @@ const ofMortgage = (c: ScheduledContext, m: MortgageInForecast): ReadonlyArray<O
     })
   })
   const extra = terms.extras.filter((p) => p.enabled).flatMap((plan) =>
-    occurrences(plan.schedule, from, c.through, c.calendar).map((o) => {
+    occurrences(plan.schedule, from, c.through, c.calendar).filter(isOwed).map((o) => {
       const amount = extraPaid(plan, schedule, o)
       // One that covers all that's owed settles the interest first, even when a little of that is left.
       const row = extraRow(plan, schedule, o)
