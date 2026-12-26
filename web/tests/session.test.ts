@@ -256,3 +256,27 @@ describe("a session", () => {
     expect([await again, hasUnsaved(now())]).toEqual([false, true])
   })
 })
+
+describe("trying a change to what's planned", () => {
+  const plan = household.retirement!
+  const cppAt = (age: number): SessionEvent => ({ type: "try", what: "when CPP starts", command: { domain: "retirement", command: { kind: "keepPlan", plan: { ...plan, cppStartAge: age } } } })
+  it("keeps the way back over several changes, and puts it all back at once", async () => {
+    const { actor, now } = await start()
+    for (const e of [cppAt(62), cppAt(63), cppAt(63), setBalance(4)]) actor.send(e)
+    expect(now().context.trial).toEqual({ before: household, changes: ["when CPP starts"] })
+    actor.send({ type: "putBack" })
+    // What isn't planned stays as it is now.
+    expect([now().context.household!.retirement, knownIn(now().context.household), now().context.trial]).toEqual([plan, 4, undefined])
+    actor.send({ type: "undo" })
+    expect(now().context.household!.retirement!.cppStartAge).toBe(63)
+  })
+  it("is over once it's kept, and nothing's tried when nothing changes", async () => {
+    const { actor, now } = await start()
+    actor.send(cppAt(plan.cppStartAge))
+    expect([now().context.trial, now().context.household === household]).toEqual([undefined, true])
+    actor.send(cppAt(61))
+    actor.send({ type: "keepTrial" })
+    actor.send({ type: "putBack" })
+    expect([now().context.trial, now().context.household!.retirement!.cppStartAge]).toEqual([undefined, 61])
+  })
+})

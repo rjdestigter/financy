@@ -181,6 +181,8 @@ export type LedgerCommand =
   | { readonly kind: "restateSettled"; readonly item: ScheduledItemId; readonly entries: ReadonlyArray<{ readonly entry: EntryId; readonly nominal: Day }> }
   /** These items are gone: what stood for their payments stays, and stands for nothing. */
   | { readonly kind: "freeSettled"; readonly items: ReadonlyArray<ScheduledItemId> }
+  /** What entries stood for before a change that's taken back. */
+  | { readonly kind: "settleAgain"; readonly settled: ReadonlyArray<SettledRow> }
   /** Takes another account's place in the list, within its group. */
   | { readonly kind: "moveAccount"; readonly account: AccountId; readonly onto: AccountId }
   /** How a card is paid, and from where. Without either, its payments aren't forecast. */
@@ -441,6 +443,21 @@ const decideFreeSettled = (ledger: Ledger, { items }: Extract<LedgerCommand, { k
   return Result.succeed(recordedIn(ledger).flatMap((e) => settling(e, (s) => (gone.has(s.item) ? undefined : s))))
 }
 
+/** What a side of an entry stands for. */
+export interface SettledRow { readonly row: RowId; readonly settles: Settles }
+export const settledRows = (ledger: Ledger): ReadonlyArray<SettledRow> =>
+  recordedIn(ledger).flatMap((e) => accountPostings(e).flatMap(({ row, settles }) => (settles ? [{ row, settles }] : [])))
+
+const isSame = (a: Settles | undefined, b: Settles): boolean => a?.item === b.item && a.nominal === b.nominal
+
+const decideSettleAgain = (ledger: Ledger, { settled }: Extract<LedgerCommand, { kind: "settleAgain" }>): Decision => {
+  const was = new Map(settled.map((s) => [s.row, s.settles]))
+  return Result.succeed(recordedIn(ledger).flatMap((entry): ReadonlyArray<LedgerEvent> => {
+    const isOther = (p: Posting): p is AccountPosting => p.to === "account" && was.has(p.row) && !isSame(p.settles, was.get(p.row)!)
+    return entry.postings.some(isOther) ? [{ kind: "entryRestated", entry: { ...entry, postings: entry.postings.map((p) => (isOther(p) ? { ...p, settles: was.get(p.row)! } : p)) } }] : []
+  }))
+}
+
 const decideRemoveRow = (ledger: Ledger, { adjustments, row }: Extract<LedgerCommand, { kind: "removeRow" }>): Decision => {
   const found = findRow(ledger, row)
   if (!found) return notThere()
@@ -609,6 +626,7 @@ export const decide = (ledger: Ledger, command: LedgerCommand): Decision =>
         : Result.succeed(reviewed(ledger, new Set(rows), choice).map((entry): LedgerEvent => ({ kind: "entryRestated", entry })))),
       restateSettled: (c) => decideRestateSettled(ledger, c),
       freeSettled: (c) => decideFreeSettled(ledger, c),
+      settleAgain: (c) => decideSettleAgain(ledger, c),
       setKnownBalance: (c) => decideSetKnownBalance(ledger, c),
       moveAccount: (c) => decideMoveAccount(ledger, c),
       setCardPayment: (c) => decideSetCardPayment(ledger, c),

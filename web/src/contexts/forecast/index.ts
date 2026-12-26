@@ -10,3 +10,6 @@ export { canMark, entryFor, type EntryIds, heldFrom, madeOf, mortgageLines, sett
 export { type PlanYear, planYears } from "./plan-years.ts"
 export { accountsFor, draftedTransfer, extraCouldGoTo, planEnd, type PlanGap, planGaps } from "./plan-gaps.ts"
 export { answerTo, type Asked, type Drawn, firstShort, nextQuestion, type Outcome, outcomeOf, type Question } from "./plan-questions.ts"
+export { type Lasting, lasting } from "./plan-lasts.ts"
+export { type AgeRange, type BarEdge, type BarOf, type PlanBar, planBars, type SaleOutcome, saleOutcome } from "./plan-timeline.ts"
+export { type AtAge, balancesByAge, drawnTo, exactAge, playedAccounts, type River, riverOf, type Worth, worthAhead } from "./plan-balances.ts"

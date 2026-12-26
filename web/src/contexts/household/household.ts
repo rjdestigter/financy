@@ -6,13 +6,13 @@ import { Budget, type BudgetingCommand, type BudgetingRefusal, handleBudgeting }
 import { businessCalendar, DaysOff } from "../calendar/index.ts"
 import { handleImporting, Importing, type ImportingCommand } from "../importing/index.ts"
 import { Investments } from "../investments/index.ts"
-import { findAccount, handle, Ledger, type LedgerCommand, type LedgerRefusal, RateScenario, register, settledBy, settledCount } from "../ledger/index.ts"
+import { findAccount, handle, Ledger, type LedgerCommand, type LedgerRefusal, RateScenario, register, settledBy, settledCount, type SettledRow, settledRows } from "../ledger/index.ts"
 import { handleMortgage, Mortgage, type MortgageCommand, type MortgageRefusal, withBalance } from "../mortgage/index.ts"
 import { handlePayroll, type Job, jobsIn, Payroll, type PayrollCommand, type PayrollRefusal } from "../payroll/index.ts"
 import { type CatalogueRefusal, handlePurchases, Purchases, type PurchasesCommand } from "../purchases/index.ts"
 import { handleRetirement, type RetirementCommand, RetirementPlan, type RetirementRefusal } from "../retirement/index.ts"
 import {
-  changeDates, handleScheduling, Scheduling, type SchedulingCommand, type SchedulingFacts, type SchedulingRefusal
+  changeDates, handleScheduling, type ScheduledItem, Scheduling, type SchedulingCommand, type SchedulingFacts, type SchedulingRefusal
 } from "../scheduling/index.ts"
 import { budgetFacts } from "./budget-facts.ts"
 
@@ -83,6 +83,8 @@ export type HouseholdCommand =
   | { readonly domain: "importing"; readonly command: ImportingCommand }
   | { readonly domain: "purchases"; readonly command: PurchasesCommand }
   | { readonly domain: "preferences"; readonly command: PreferencesCommand }
+  /** The plan and everything scheduled, as they were. */
+  | { readonly domain: "planned"; readonly was: Planned }
   /** All of them in order, or none. */
   | { readonly domain: "together"; readonly commands: ReadonlyArray<HouseholdCommand> }
 
@@ -156,6 +158,24 @@ const changeMortgage = (h: Household, c: MortgageCommand): Result.Result<Househo
     return Result.map(handle(h.ledger, { kind: "setKnownBalance", account: mortgage.accountID, known: { amount, day, setAt: c.setAt }, adjustment: c.adjustment, today: c.today }), (ledger) => ({ ...now, ledger }))
   })
 
+/** The retirement plan with everything it plays on: what's scheduled, and the payments and bills that stand for it. */
+export interface Planned {
+  readonly plan: RetirementPlan | undefined
+  readonly items: ReadonlyArray<ScheduledItem>
+  readonly billing: Household["billing"]
+  readonly settled: ReadonlyArray<SettledRow>
+}
+export const plannedIn = (h: Household): Planned => ({ plan: h.retirement, items: h.scheduling.items, billing: h.billing, settled: settledRows(h.ledger) })
+
+/** What's happened since stays: payments that were recorded, and bills that came in. */
+const backTo = (h: Household, { billing, items, plan, settled }: Planned): Result.Result<Household, HouseholdRefusal> => {
+  const { retirement: _, ...rest } = h, now = new Map(h.billing.map((b) => [b.item, b])), before = new Set(billing.map((b) => b.item))
+  return Result.flatMap(changeScheduling(rest, { kind: "putItemsBack", items }), (h) =>
+    Result.map(handle(h.ledger, { kind: "settleAgain", settled }), (ledger): Household => ({
+      ...h, ledger, billing: [...billing.map((b) => now.get(b.item) ?? b), ...h.billing.filter((b) => !before.has(b.item))], ...(plan ? { retirement: plan } : {})
+    })))
+}
+
 const changeRetirement = ({ retirement: _, ...h }: Household, c: RetirementCommand): Result.Result<Household, RetirementRefusal> =>
   Result.map(handleRetirement(c), (retirement) => ({ ...h, ...(retirement ? { retirement } : {}) }))
 
@@ -183,6 +203,7 @@ export const change = (h: Household, c: HouseholdCommand): Result.Result<Househo
       payroll: ({ command }) => Result.map(handlePayroll(h.payroll, command), (payroll) => ({ ...h, payroll })),
       mortgage: ({ command }) => changeMortgage(h, command),
       retirement: ({ command }) => changeRetirement(h, command),
+      planned: ({ was }) => backTo(h, was),
       importing: ({ command }) => Result.succeed({ ...h, importing: handleImporting(h.importing, command) }),
       purchases: ({ command }) => changePurchases(h, command),
       preferences: ({ command }) => Result.succeed({ ...h, preferences: changePreferences(h.preferences, command) }),
