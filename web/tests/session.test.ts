@@ -30,6 +30,7 @@ const start = async (ports: Partial<SessionPorts> = {}) => {
       save: async (h) => void saved.push(knownIn(h)),
       putInPlace: async () => undefined,
       fileNow: async () => "same",
+      whatFollows: () => undefined,
       ...ports
     }
   }).start()

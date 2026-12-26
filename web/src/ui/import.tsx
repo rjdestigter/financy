@@ -10,6 +10,7 @@ import { Check, Tray, Warning } from "./icons.tsx"
 import { Picker } from "./picker.tsx"
 import { Problem } from "./problem.tsx"
 import { ToReview } from "./review.tsx"
+import { Receipts } from "./receipts.tsx"
 import { Rules, SuggestedRules } from "./rules.tsx"
 import { type Session, useServices } from "./services.ts"
 import type { ImportingHere } from "./use-importing.tsx"
@@ -20,6 +21,7 @@ interface ScreenProps {
   readonly household: Household
   readonly importing: ImportingHere
   readonly session: Session
+  readonly today: Days.Day
   readonly onEdit: (row: RowId) => void
   /** Names given to imported payees, offered as rules. */
   readonly suggested: ReadonlyArray<SuggestedName>
@@ -85,7 +87,7 @@ const Imported = ({ record: r }: { readonly record: ImportRecord }) => {
         <p className="faint">{[sayWhen(r.date), ...(r.accountNames.length > 0 ? [r.accountNames.join(", ")] : [])].join(" · ")}</p>
         {r.problem !== undefined ? <p className="why">{r.problem}</p> : (
           <>
-            <p>{r.added} new · {r.duplicates} already here · {r.matched} matched · {r.needsReview} to file</p>
+            <p>{r.added} new · {r.duplicates} already here · {r.matched} matched · {r.needsReview} to file{(r.receiptsMatched ?? 0) > 0 && ` · ${count(r.receiptsMatched!, "receipt")} matched`}</p>
             {r.firstDay !== undefined && r.lastDay !== undefined && <p className="faint">{range(r.firstDay, r.lastDay)}</p>}
           </>
         )}
@@ -96,23 +98,23 @@ const Imported = ({ record: r }: { readonly record: ImportRecord }) => {
 
 // ── The screen ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export const ImportScreen = ({ household, importing: { onChoose, onLeave, onSay, waiting }, onEdit, onLeaveSuggestion, session, suggested }: ScreenProps) => {
+export const ImportScreen = ({ household, importing: { onChoose, onLeave, onSay, waiting }, onEdit, onLeaveSuggestion, session, suggested, today }: ScreenProps) => {
   const choose = useRef<HTMLButtonElement>(null), { history } = household.importing
   /** The one that was answered goes, and the keyboard with it. */
   const goOn = () => whenFocusIsLost(() => choose.current)
   return (
     <div className="import">
       <h1>Import</h1>
-      <p className="subtitle">Statements and rules</p>
+      <p className="subtitle">Statements, receipts and rules</p>
       <div className="pair">
         <div>
           <ToReview household={household} session={session} onEdit={onEdit} />
           <div className="drop-zone">
             <Tray />
             <div>
-              <h2>Drop statements here</h2>
+              <h2>Drop statements or receipts here</h2>
               <p className="subtitle">
-                OFX or QFX from any bank (often called a Money, Quicken or Quickbooks download), and CSV downloads. Anything already imported is skipped, so importing a file twice is safe.
+                OFX or QFX from any bank (often called a Money, Quicken or Quickbooks download), CSV downloads, and receipt files. Anything already imported is skipped, so importing a file twice is safe.
               </p>
             </div>
             <Button ref={choose} className="button prominent" onPress={onChoose}>Choose files…</Button>
@@ -139,6 +141,7 @@ export const ImportScreen = ({ household, importing: { onChoose, onLeave, onSay,
               </ul>
             </section>
           )}
+          <Receipts household={household} session={session} today={today} onEdit={onEdit} />
           <SuggestedRules household={household} session={session} suggested={suggested} onLeave={onLeaveSuggestion} />
           <Rules household={household} session={session} />
         </div>

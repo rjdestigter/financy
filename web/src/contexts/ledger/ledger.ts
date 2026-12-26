@@ -10,6 +10,7 @@ import {
 } from "./entry.ts"
 import { registerRows } from "./register.ts"
 import { type ReviewChoice, reviewed } from "./review.ts"
+import { type LineLink, type ReceiptSplit, splitBy, unsplit, withLinks } from "./splitting.ts"
 
 /** The first thing that comes twice, if any. */
 const repeated = (ids: ReadonlyArray<string>): string | undefined => {
@@ -163,6 +164,12 @@ export type LedgerCommand =
   | { readonly kind: "renameRows"; readonly rows: ReadonlyArray<{ readonly row: RowId; readonly payee: string; readonly memo: string }> }
   /** Takes rows off the list to review, each group as chosen. What doesn't wait is left alone. */
   | { readonly kind: "reviewRows"; readonly rows: ReadonlyArray<RowId>; readonly choice: ReviewChoice }
+  /** Puts a payment in the lines of its receipt. They make up the whole of it, or it's refused. */
+  | { readonly kind: "splitRow" } & ReceiptSplit
+  /** Takes the lines off that a receipt gave, and its note. A bill's lines stay. */
+  | { readonly kind: "unsplitRow"; readonly row: RowId; readonly note: string }
+  /** Says what lines are. One that had no category of its own gets the item's. */
+  | { readonly kind: "linkLines"; readonly links: ReadonlyArray<LineLink> }
   /** Entries that stood for an item's payment stand for the one due on another date now. */
   | { readonly kind: "restateSettled"; readonly item: ScheduledItemId; readonly entries: ReadonlyArray<{ readonly entry: EntryId; readonly nominal: Day }> }
   /** These items are gone: what stood for their payments stays, and stands for nothing. */
@@ -476,6 +483,32 @@ const decideFileRow = (ledger: Ledger, { filedUnder: under, memo, parts, payee, 
   return Result.succeed([{ kind: "entryRestated", entry: filed(needsReview && !isFiled ? { ...mine, needsReview } : mine) }])
 }
 
+const decideSplitRow = (ledger: Ledger, { kind: _, ...split }: Extract<LedgerCommand, { kind: "splitRow" }>): Decision => {
+  const found = findRow(ledger, split.row)
+  if (!found) return notThere()
+  const { entry, posting } = found
+  if (entry.isMove || accountPostings(entry).length > 1) return refuse("isMove", "Money between your own accounts has no receipt.")
+  if (!Money.addUpTo(split.lines.map((l) => l.amount), Money.cents(Math.abs(posting.amount)))) return refuse("unbalanced", "The receipt's lines don't add up to the payment.")
+  const now = splitBy(entry, posting, split), wrong = problemWithEntry(ledger, new Set(ledger.categories.map((c) => c.id)), now)
+  return wrong ? refuse(...wrong) : Result.succeed([{ kind: "entryRestated", entry: now }])
+}
+
+const decideUnsplitRow = (ledger: Ledger, { note, row }: Extract<LedgerCommand, { kind: "unsplitRow" }>): Decision => {
+  const found = findRow(ledger, row)
+  if (!found) return notThere()
+  if (accountPostings(found.entry).length > 1) return refuse("isMove", "Money between your own accounts has no receipt.")
+  return Result.succeed([{ kind: "entryRestated", entry: unsplit(found.entry, found.posting, note) }])
+}
+
+const decideLinkLines = (ledger: Ledger, { links }: Extract<LedgerCommand, { kind: "linkLines" }>): Decision => {
+  const categories = new Set(ledger.categories.map((c) => c.id)), byLine = new Map(links.map((l) => [l.line, l]))
+  if (links.some((l) => l.category !== undefined && !categories.has(l.category))) return refuse("unknownCategory", "That category isn't there any more.")
+  return Result.succeed(recordedIn(ledger).flatMap((e): ReadonlyArray<LedgerEvent> => {
+    const now = withLinks(e, byLine)
+    return now === e ? [] : [{ kind: "entryRestated", entry: now }]
+  }))
+}
+
 const isFor = (move: CardPaymentMove, key: CardPaymentKey): boolean =>
   key.kind === "statement"
     ? move.kind === "statement" && move.closing === key.closing
@@ -517,6 +550,9 @@ export const decide = (ledger: Ledger, command: LedgerCommand): Decision =>
       removeRow: (c) => decideRemoveRow(ledger, c),
       fileRow: (c) => decideFileRow(ledger, c),
       renameRows: (c) => decideRenameRows(ledger, c),
+      splitRow: (c) => decideSplitRow(ledger, c),
+      unsplitRow: (c) => decideUnsplitRow(ledger, c),
+      linkLines: (c) => decideLinkLines(ledger, c),
       reviewRows: ({ choice, rows }) => (choice.kind === "category" && !ledger.categories.some((c) => c.id === choice.category)
         ? refuse("unknownCategory", "That category isn't there any more.")
         : Result.succeed(reviewed(ledger, new Set(rows), choice).map((entry): LedgerEvent => ({ kind: "entryRestated", entry })))),

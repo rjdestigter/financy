@@ -1,6 +1,7 @@
 import { useSelector } from "@xstate/react"
 import { useEffect } from "react"
 import { recordWhatsDue } from "../application/dealing.ts"
+import { receiptsAfter } from "../application/receipts.ts"
 import { type Services, ServicesContext, type Session } from "./services.ts"
 import { Refused, Welcome } from "./welcome.tsx"
 import { Window } from "./window.tsx"
@@ -11,7 +12,7 @@ const lookEvery = 5_000
 const isBusyTyping = (): boolean =>
   document.querySelector("[role=dialog], [role=alertdialog]") !== null || document.activeElement instanceof HTMLInputElement
 
-/** Records what's due of the items set to record themselves: when the app opens, after each change, and on a new day. */
+/** Records what's due of the items set to record themselves, and finds receipts their payments: when the app opens, after each change, and on a new day. */
 const useKeepingUp = (session: Session, { fresh, today }: Services): void => {
   useEffect(() => {
     let last: { readonly household: unknown; readonly day: number } | undefined
@@ -21,7 +22,9 @@ const useKeepingUp = (session: Session, { fresh, today }: Services): void => {
       if (!household || !now.matches("ready") || document.visibilityState !== "visible" || isBusyTyping()) return
       if (last?.household === household && last.day === day) return
       const due = recordWhatsDue(household, day, fresh())
-      const event = due && { type: "keepUp" as const, command: due.command, says: due.recorded > 0 ? due.says : undefined }
+      const follows = due ? undefined : receiptsAfter(household, fresh())
+      const event = due ? { type: "keepUp" as const, command: due.command, says: due.recorded > 0 ? due.says : undefined }
+        : follows && { type: "keepUp" as const, command: follows.command }
       // While a save is failing it isn't taken, and is tried again later.
       if (event && !now.can(event)) return
       last = { household, day }

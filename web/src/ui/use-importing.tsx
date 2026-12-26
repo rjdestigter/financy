@@ -8,7 +8,7 @@ import { Tray } from "./icons.tsx"
 import { type Session, useServices } from "./services.ts"
 import { useSheet } from "./use-sheet.ts"
 
-/* Statements come in from any screen: dropped anywhere on the window, or picked. */
+/* Statements and receipts come in from any screen: dropped anywhere on the window, or picked. */
 
 export interface ImportingHere {
   readonly onChoose: () => void
@@ -126,7 +126,7 @@ export const useImporting = ({ onAsk, session, today }: { readonly session: Sess
     over: (
       <>
         <input
-          ref={picker} type="file" multiple hidden aria-label="Statements"
+          ref={picker} type="file" multiple hidden aria-label="Statements and receipts"
           onChange={(e) => {
             void bring([...(e.target.files ?? [])])
             e.target.value = ""

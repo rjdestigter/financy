@@ -9,6 +9,8 @@ export interface SessionPorts {
   readonly save: (household: Household) => Promise<void>
   readonly putInPlace: (household: Household) => Promise<string | undefined>
   readonly fileNow: () => Promise<FileNow>
+  /** What follows from a change by itself. It's one with it, and goes with it when that's undone. */
+  readonly whatFollows: (household: Household) => HouseholdCommand | undefined
 }
 
 /** Something to tell the person. A problem stays until it's solved; news can be put away. */
@@ -50,6 +52,11 @@ const problem = (e: unknown): Notice => ({
   kind: "problem",
   text: e instanceof Error ? e.message : String(e)
 })
+
+const withWhatFollows = ({ whatFollows }: SessionPorts, changed: Household): Household => {
+  const command = whatFollows(changed)
+  return command === undefined ? changed : Result.getOrElse(change(changed, command), () => changed)
+}
 
 /** Undo is offered only while it would take back that one change and nothing since. */
 export const canUndo = ({ household, undo }: Pick<SessionContext, "household" | "undo">): boolean =>
@@ -98,12 +105,15 @@ export const sessionMachine = setup({
       if (!before) return {}
       return Result.match(change(before, event.command), {
         onFailure: (refusal): Partial<SessionContext> => ({ notice: problem(refusal) }),
-        onSuccess: (after) => ({
-          household: after,
-          undo: { of: event.says, change: undoOf(before, after) },
-          // What it says now is this change, with its Undo.
-          notice: undefined
-        })
+        onSuccess: (changed) => {
+          const after = withWhatFollows(context.ports, changed)
+          return {
+            household: after,
+            undo: { of: event.says, change: undoOf(before, after) },
+            // What it says now is this change, with its Undo.
+            notice: undefined
+          }
+        }
       })
     }),
     keepUp: assign(({ context, event }) => {

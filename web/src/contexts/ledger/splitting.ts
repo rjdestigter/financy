@@ -1,0 +1,72 @@
+import { type CatalogueItemId, type CategoryId, type LineId, Money, type ReceiptId, type RowId } from "../../shared-kernel/index.ts"
+import { isFiled, madeUpOf } from "./as-the-bank-has.ts"
+import { accountPostings, type AccountPosting, postingFor, type RecordedEntry, type RowPart } from "./entry.ts"
+import { registerRows } from "./register.ts"
+import { filingOf, type TypedLine } from "./typed-in.ts"
+
+/* A payment in the lines of its receipt, and out of them again. */
+
+export interface ReceiptSplit {
+  readonly row: RowId
+  readonly receipt: ReceiptId
+  /** They make up the whole of it. */
+  readonly lines: ReadonlyArray<TypedLine>
+  /** Where all of it goes, if nothing says that yet. */
+  readonly category: CategoryId | undefined
+  /** Its note, if it has none. */
+  readonly note: string
+  /** Someone asked for it, so what a rule filed is looked at too. */
+  readonly isLookedAt: boolean
+}
+
+/** With what waits for someone: whatever has no category. */
+const awaiting = (entry: RecordedEntry): RecordedEntry => {
+  const isDone = isFiled(registerRows(entry)[0]!)
+  return { ...entry, postings: entry.postings.map((p) => {
+    if (p.to !== "account") return p
+    const { needsReview: _, ...posting } = p
+    return isDone ? posting : { ...posting, needsReview: true }
+  }) }
+}
+
+/** A payment as its receipt has it, line by line. It keeps the category it has. */
+export const splitBy = (entry: RecordedEntry, posting: AccountPosting, { category, isLookedAt, lines, note, receipt }: ReceiptSplit): RecordedEntry => {
+  const whole = registerRows(entry)[0]!.category ?? category
+  const { filedUnder, parts } = filingOf({
+    kind: posting.amount > 0 ? "moneyIn" : "spending", account: posting.account, amount: Money.cents(Math.abs(posting.amount)), day: entry.day, payee: entry.payee, memo: entry.memo, category: whole, lines
+  })
+  const { awaitingReview, filedUnder: _, parts: __, ...rest } = posting
+  const mine: AccountPosting = { ...rest, receipt, ...(filedUnder === undefined ? {} : { filedUnder }), ...(awaitingReview && !isLookedAt ? { awaitingReview } : {}) }
+  return awaiting({ ...entry, memo: entry.memo || note, postings: [mine, ...parts.map(postingFor)] })
+}
+
+/** Without the lines a receipt gave it, and the note: it stays under the category it has. A bill's lines aren't the receipt's to take off. */
+export const unsplit = (entry: RecordedEntry, posting: AccountPosting, note: string): RecordedEntry => {
+  const r = registerRows(entry)[0]!
+  if (r.parts.some((p) => p.line?.billLine !== undefined)) return entry
+  const { filedUnder: _, receipt: __, ...mine } = posting
+  return awaiting({
+    ...entry, memo: entry.memo === note ? "" : entry.memo,
+    postings: [mine, postingFor({ amount: r.amount, ...(r.category === undefined ? {} : { category: r.category }) })]
+  })
+}
+
+/** What a line is, and where it goes when it doesn't say. */
+export interface LineLink {
+  readonly line: LineId
+  readonly item: CatalogueItemId
+  readonly category: CategoryId | undefined
+}
+
+/** The entry with some of its lines known as what they are. The same one when none of them is in it. */
+export const withLinks = (entry: RecordedEntry, links: ReadonlyMap<LineId, LineLink>): RecordedEntry => {
+  if (entry.isMove || accountPostings(entry).length !== 1) return entry
+  const r = registerRows(entry)[0]!
+  const parts = r.parts.map((p): RowPart => {
+    const { line } = p, link = line && links.get(line.id)
+    if (!line || !link) return p
+    const { followsPayment, ...said } = line, isOwn = link.category !== undefined && link.category !== r.category && (followsPayment || p.category === undefined)
+    return isOwn ? { amount: p.amount, category: link.category!, line: { ...said, item: link.item } } : { ...p, line: { ...line, item: link.item } }
+  })
+  return parts.every((p, i) => p === r.parts[i]) ? entry : awaiting(madeUpOf(entry, r.row, parts))
+}
