@@ -305,7 +305,10 @@ describe("OFX and QFX", () => {
       accountText: "Card 4500000000004510", day: Days.fromIso("2026-12-06"), balanceDay: Days.fromIso("2026-12-06"), description: "", amount: 0, balance: 0, isBalanceOnly: true, index: 0
     }])
     const noAmounts = cardOfx.replace(/<TRNAMT>[^<]*/g, "<TRNAMT>")
-    for (const text of [quiet(""), quiet("<LEDGERBAL><BALAMT>0.00</BALAMT></LEDGERBAL>"), noAmounts]) expect(whyNot(text)).toBe("The file has no transactions in it.")
+    for (const text of [quiet(""), quiet("<LEDGERBAL><BALAMT>0.00</BALAMT></LEDGERBAL>")]) expect(whyNot(text)).toBe("The file has no transactions in it.")
+    expect(whyNot(noAmounts)).toBe("The IRON GYM transaction has no amount, so nothing was imported from this file.")
+    // Never all but one of them.
+    expect(whyNot(cardOfx.replace("<TRNAMT>-42,00", "<TRNAMT>n/a"))).toBe("The IRON GYM transaction's amount, n/a, isn't one Financy can read, so nothing was imported from this file.")
   })
   it("rows the bank gave no id, or the same one, are told apart", () => {
     const ids = file(qfx.replaceAll(/<FITID>\d+/g, "").replace("STREAMING &amp; CO", "COFFEE SHOP").replace("-16.99", "-4.50")).rows.map((r) => r.externalId)
@@ -372,5 +375,14 @@ describe("a FullAccount file", () => {
   })
   it("is refused for an amount that can't be read, never taken as nothing", () => {
     expect(whyNot(full(rows[0]!, '"cheq-0",12/02/2026,"SHOES",,CAD 5.00,,'))).toBe("Row 3's amount, CAD 5.00, isn't one Financy can read, so nothing was imported from this file.")
+    expect(whyNot(full(rows[0]!, 'cheq-0,12/02/2026,SHOES,,25.00'))).toBe("Row 3 stops before its last column, so nothing was imported from this file.")
+    expect(file(full(rows[0]!, "End of file,,", "Printed 12/07/2026")).rows.length).toBe(1)
+  })
+  it("nor is a file read by a kept layout", () => {
+    const some = (last: string) => `Date,Description,Withdrawals,Deposits,Balance\n${[1, 2, 3, 4].map((n) => `2026-12-0${n},SHOP ${n},10.00,,${500 - n * 10}.00`).join("\n")}\n${last}\n`
+    const kept = [keeping("Chequing", some("2026-12-05,SHOES,25.00,,435.00"))]
+    expect(whyNot(some("2026-12-05,SHOES,n/a,,435.00"), kept)).toBe("Row 6's amount, n/a, isn't one Financy can read, so nothing was imported from this file.")
+    expect(whyNot(some("2026-12-05,SHOES,25.00,,n/a"), kept)).toBe("Row 6's amount, n/a, isn't one Financy can read, so nothing was imported from this file.")
+    expect(file(some("2026-12-05,Thank you for banking with us,,,"), kept).rows.length).toBe(4)
   })
 })

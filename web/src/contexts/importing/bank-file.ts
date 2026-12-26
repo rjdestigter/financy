@@ -3,7 +3,7 @@ import { type AccountId, type Cents, Days, Money } from "../../shared-kernel/ind
 import { amountIn, cell, dayIn, figure, plainAmount, type Row, table } from "./cells.ts"
 import { type CsvGuess, guessLayout } from "./csv-guess.ts"
 import { type CsvLayout, numbered, readByLayout, runOf, type Unnumbered } from "./csv-layout.ts"
-import { empty, type FileRow, illegible, misdated, oneSpaced, type Read, severalAccounts, unrecognised } from "./file-row.ts"
+import { cutOff, empty, type FileRow, illegible, misdated, oneSpaced, type Read, severalAccounts, unrecognised } from "./file-row.ts"
 import { isOfx, ofxFormat, readOfx } from "./ofx.ts"
 
 /* A bank's file, whichever kind it is: the first reader that knows it takes it. */
@@ -29,8 +29,12 @@ const readFullAccount = (all: ReadonlyArray<Row>): Read<ReadonlyArray<FileRow>> 
   const last = Math.max(account, date, description, debit, credit), balance = names.indexOf("balance"), rows: Array<Unnumbered> = []
   if ([account, date, description, debit, credit].includes(-1)) return yield* unrecognised()
   for (const [index, row] of all.slice(1).entries()) {
-    if (row.length <= last) continue
     const written = cell(row, date).split(" ")[0]!, day = dayIn(written), out = plainAmount(cell(row, debit)), into = plainAmount(cell(row, credit))
+    if (row.length <= last) {
+      // One that was cut off is still a transaction. Anything else that's short is a remark.
+      if (day !== undefined && (out !== undefined || into !== undefined)) return yield* cutOff(`Row ${index + 2}`)
+      continue
+    }
     if (day === undefined && out === undefined && into === undefined) continue
     if (day === undefined) return yield* misdated(`Row ${index + 2}`, written)
     // Left out, it would be money gone without a word.

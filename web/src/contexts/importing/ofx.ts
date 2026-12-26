@@ -1,7 +1,7 @@
 import { Result } from "effect"
 import { type Cents, type Day, Days, Money } from "../../shared-kernel/index.ts"
 import { compactDay, plainAmount } from "./cells.ts"
-import { empty, type FileRow, misdated, oneSpaced, type Read } from "./file-row.ts"
+import { empty, type FileRow, illegible, misdated, oneSpaced, type Read } from "./file-row.ts"
 
 /*
  * OFX and QFX, which nearly every bank can export. The older tagged form, where a value has no closing tag, and the XML
@@ -103,10 +103,11 @@ const rowsOf = ({ account, balance, isCard, transactions }: Statement): Read<Rea
   const seen = new Map<string, number>()
   const rows: Array<Omit<FileRow, "index">> = []
   for (const t of transactions) {
-    const amount = t["TRNAMT"] === undefined ? undefined : ofxAmount(t["TRNAMT"])
-    if (amount === undefined) continue
-    const description = oneSpaced(t["NAME"] ?? t["MEMO"] ?? t["TRNTYPE"] ?? "")
-    const day = yield* dated(t["DTPOSTED"] ?? t["DTUSER"] ?? "", description === "" ? "A transaction" : `The ${description} transaction`)
+    const written = t["TRNAMT"] ?? "", amount = ofxAmount(written), description = oneSpaced(t["NAME"] ?? t["MEMO"] ?? t["TRNTYPE"] ?? "")
+    const called = description === "" ? "A transaction" : `The ${description} transaction`
+    // Left out, it would be money gone without a word, and the closing balance has it.
+    if (amount === undefined) return yield* illegible(called, written)
+    const day = yield* dated(t["DTPOSTED"] ?? t["DTUSER"] ?? "", called)
     // Without an id from the bank, what the row says stands in for it.
     const own = t["FITID"] ?? `${Days.toIso(day)}|${amount}|${description}`, times = seen.get(own) ?? 0
     seen.set(own, times + 1)

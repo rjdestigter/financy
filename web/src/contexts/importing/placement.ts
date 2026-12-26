@@ -108,7 +108,9 @@ const accountForUnnamed = (rows: ReadonlyArray<FileRow>, { accounts, here }: Amo
   const keyed = ownersAmong(accounts)(rows).get(unnamedAccount)
   const having = accounts.map((account) => ({ account, count: alreadyIn(rows, account.id, here) })).filter((a) => a.count > 0)
   if (having.length > 0) {
-    return Result.succeed(having.some((a) => a.account.id === keyed) ? undefined : having.reduce((best, a) => (a.count > best.count ? a : best)).account)
+    if (having.some((a) => a.account.id === keyed)) return Result.succeed(undefined)
+    const most = Math.max(...having.map((a) => a.count)), [one, ...more] = having.filter((a) => a.count === most)
+    return more.length > 0 ? severalAccounts(having.filter((a) => a.count === most).map((a) => a.account.name)) : Result.succeed(one!.account)
   }
   const open = keyed === undefined ? accounts.filter((a) => a.takesUnnamed && sharesNoDays(rows, a)) : []
   return open.length > 1 ? severalAccounts(open.map((a) => a.name)) : Result.succeed(open[0])

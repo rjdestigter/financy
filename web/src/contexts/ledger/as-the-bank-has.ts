@@ -34,8 +34,9 @@ export const asTheBankHas = (entry: RecordedEntry, posting: AccountPosting, { da
  * the whole of it goes where most of it did. A side the bank has already seen can't change: it's left on its own.
  */
 export const withAmount = (entry: RecordedEntry, r: RegisterRow, amount: Cents): { readonly entry: RecordedEntry; readonly leaves?: RecordedEntry } => {
-  if (r.amount === amount) return { entry }
   const posted = accountPostings(entry), was = posted.find((p) => p.row === r.row)!, other = posted.find((p) => p !== was)
+  // As it is by now: its other side can have changed both of them since the row was looked up.
+  if (was.amount === amount) return { entry }
   const { parts: _, ...mine } = was, posting = { ...mine, amount }
   if (!other) return { entry: madeUpOf({ ...entry, postings: [posting] }, r.row, [{ amount, ...under(r.category ?? r.parts[0]?.category) }]) }
   if (isImported(other)) {

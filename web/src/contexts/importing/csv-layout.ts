@@ -1,7 +1,7 @@
 import { Result, Schema } from "effect"
 import { type Cents, type Day, Money } from "../../shared-kernel/index.ts"
 import { amountIn, cell, dayIn, figure, hasLetters, type Row, type Separator, separators, table, tidy } from "./cells.ts"
-import { type FileRow, misdated, oneSpaced, type Read } from "./file-row.ts"
+import { type FileRow, illegible, misdated, oneSpaced, type Read } from "./file-row.ts"
 
 const opt = Schema.optionalKey
 const Column = Schema.Int
@@ -97,6 +97,8 @@ type Line =
   /** An amount without a day that exists. */
   | { readonly kind: "misdated"; readonly name: string; readonly written: string }
   | { readonly kind: "unread" }
+  /** A day, and something that isn't an amount where one goes. */
+  | { readonly kind: "garbled"; readonly name: string; readonly written: string }
   /** Laid out some other way, so the whole file is. */
   | { readonly kind: "other" }
 
@@ -120,10 +122,12 @@ const lineOf = (layout: CsvLayout, used: ReadonlySet<number>, row: Row, name: st
       const read = figure(c)
       return read !== undefined && (used.has(i) ? i !== date && read.cents === undefined && !description.includes(i) && i !== account : read.decimals === 2)
     })
-    return { kind: isMissed ? "other" : "unread" }
+    if (isMissed) return { kind: "other" }
+    const garbled = [layout.amount, layout.debit, layout.credit].map((c) => (c === undefined ? "" : cell(row, c))).find((w) => w !== "" && amountIn(w) === undefined)
+    return garbled === undefined ? { kind: "unread" } : { kind: "garbled", name, written: garbled }
   }
   const after = balance === undefined ? "" : cell(row, balance), left = amountIn(after)
-  if (after !== "" && left === undefined) return { kind: "unread" }
+  if (after !== "" && left === undefined) return { kind: "garbled", name, written: after }
   const words = description.map((c) => cell(row, c)).filter((w) => w !== "").join(" ")
     // With nothing there, it's called by whatever else it says.
     || row.filter((c, i) => !used.has(i) && hasLetters(c)).reduce((best, c) => (c.length > best.length ? c : best), "")
@@ -165,6 +169,9 @@ export const readByLayout = (layout: CsvLayout, text: string): Read<ReadonlyArra
   const looked = lines.length - lines.filter((l) => l.kind === "misdated").length
   if (read.length === 0 || read.length * 5 < looked * 4) return not
   if (header === undefined && Math.max(...read.map((l) => l.width)) !== width) return not
+  // Left out, it would be money gone without a word.
+  const garbled = lines.find((l) => l.kind === "garbled")
+  if (garbled) return illegible(garbled.name, garbled.written)
   return refused ?? Result.succeed(numbered(read.map((l) => l.row)))
 }
 

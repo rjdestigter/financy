@@ -48,7 +48,10 @@ export const isIn = (words: string, some: ReadonlyArray<string>): boolean => {
   return some.some((t) => t !== "" && text.includes(t.toLowerCase()))
 }
 
-/** The payment a row is, the nearest day first and then the nearest amount. Undefined when it's none that's still open. */
+/** What a day away counts for beside a cent off, so $20 off on the day is no better than right two days later. */
+const dayWeighs = 1_000
+
+/** The payment a row is: the nearest, by its day and its amount together. Undefined when it's none that's still open. */
 export const recognise = (
   row: StatementRow, among: ReadonlyArray<Recognisable>, isDealtWith: (key: ScheduledItemId, payment: Expected) => boolean
 ): { readonly item: ScheduledItemId; readonly nominal: Day } | undefined => {
@@ -59,7 +62,7 @@ export const recognise = (
       if (!isNear || p.amount === 0 || p.amount > 0 !== row.amount > 0 || isDealtWith(key, p)) return []
       const off = Math.abs(Math.abs(p.amount) - Math.abs(row.amount)), away = Math.min(...p.days.map((d) => Math.abs(d - row.day)))
       if (off > room(Math.abs(p.amount), isRough) || (matchText.length === 0 && (off > 0 || away > withoutWords))) return []
-      return [{ settles: { item: key, nominal: p.nominal }, score: away * 1000 + off }]
+      return [{ settles: { item: key, nominal: p.nominal }, score: away * dayWeighs + off }]
     })
   })
   return could.toSorted((a, b) => a.score - b.score)[0]?.settles

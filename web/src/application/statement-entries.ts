@@ -220,7 +220,7 @@ const splitPayments = ({ daysOff, ledger, mortgage }: Household, now: Working, i
     const nominal = r.posting.settles!.nominal!, turn = (turns.get(nominal) ?? 0) + 1
     turns.set(nominal, turn)
     const lines = r.parts.filter((p) => p.line)
-    if (!lines.every((p) => (p.category === undefined ? mortgageLines.has(p.line!.name) : roles.has(p.category) || mortgageLines.has(p.line!.name)))) continue
+    if (!lines.every((p) => mortgageLines.has(p.line!.name) && (p.category === undefined || roles.has(p.category)))) continue
     const made = split({ nominal, turn, amount: Money.negate(r.amount), day: r.day })
     if (!made) continue
     const parts = madeOf({ split: made }, ledger.categories).map(({ amount, category, name }): RowPart => (

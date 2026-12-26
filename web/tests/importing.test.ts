@@ -7,7 +7,7 @@ import { importFile, importFiles, importWaiting, type NewAccount, proposedAccoun
 import { recordTransaction } from "../src/application/transactions.ts"
 import { change, type Household } from "../src/contexts/household/index.ts"
 import { type PayeeRule, typedInPairs, typedInWithin } from "../src/contexts/importing/index.ts"
-import { type Account, balanceOn, register, type RegisterRow, type TypedIn, unsound } from "../src/contexts/ledger/index.ts"
+import { type Account, balanceOn, madeUpOf, register, type RegisterRow, type TypedIn, unsound } from "../src/contexts/ledger/index.ts"
 import type { ScheduledItem } from "../src/contexts/scheduling/index.ts"
 import { read, writeHousehold } from "../src/infrastructure/household-file/codec.ts"
 import { type AccountId, type CategoryId, type Day, Days, type Moment, Money, type PartId } from "../src/shared-kernel/index.ts"
@@ -135,6 +135,32 @@ describe("a statement", () => {
     const said = Result.getOrThrow(importWaiting(h, waiting[0]!, { name: "My card", kind: "creditCard" }, today, fresh())), then = sound(Result.getOrThrow(change(h, said.command)))
     expect([said.waiting, said.isRefused, known(then, "My card")]).toEqual([[], false, [-1286.44, "2026-12-06"]])
     expect(rowsOf(then, then.ledger.accounts.at(-1)!).length).toBe(6)
+  })
+  it("two cards that end alike are asked about one at a time", () => {
+    const h = home([account("Everyday", 0, "2026-10-01")], { keys: { Everyday: "7781234" } }), other = cardOfx.replace("4500000000005560", "5200000000005560").replaceAll("C-", "D-")
+    const { waiting } = importFiles(h, [{ name: "a.ofx", text: cardOfx }, { name: "b.ofx", text: other }, { name: "c.ofx", text: cardOfx.replaceAll("C-", "E-") }], today, fresh())
+    expect(waiting.map((w) => [w.unknown.accountText, w.files.map((f) => f.name)])).toEqual([["Card 4500000000005560", ["a.ofx", "c.ofx"]], ["Card 5200000000005560", ["b.ofx"]]])
+    const one = sound(Result.getOrThrow(change(h, Result.getOrThrow(importWaiting(h, waiting[0]!, { name: "One", kind: "creditCard" }, today, fresh())).command)))
+    // Its key is the whole number now, so the other's next file isn't taken for its own.
+    expect(importFiles(one, [{ name: "b.ofx", text: other }], today, fresh()).waiting.length).toBe(1)
+    expect(importFiles(one, [{ name: "a.ofx", text: cardOfx }], today, fresh()).waiting).toEqual([])
+  })
+  it("a file with neither names nor an account that has as much in common with two is nobody's", () => {
+    const a = account("A", 0, "2026-10-01"), b = account("B", 0, "2026-10-01"), coffee = "2026-12-04,COFFEE SHOP,4.50,\n2026-12-03,BOOKS,20.00,\n"
+    const [ha, hb] = ([a, b] as const).map((x) => bringIn(home([x], { keys: { [x.name]: "Bank download" } }), coffee).h) as [Household, Household]
+    const nobodys: Household = { ...ha, ledger: { ...ha.ledger, accounts: [a, b], entries: [...ha.ledger.entries, ...hb.ledger.entries] }, importing: { ...ha.importing, links: [] } }
+    expect(whyNot(nobodys, `2026-12-05,SHOES,80.00,\n${coffee}`)).toContain("This file could be for A or B")
+  })
+  it("both sides of a scheduled transfer take the amounts their bank has", () => {
+    const a = chequing(3000, "2026-12-01"), b = account("Savings", 0, "2026-12-01", { kind: "savings" }), top = { ...transfer("Top up", 200, monthly(3), a, b), isEstimate: true, matchText: ["top up"] }
+    const h = home([a, b], { keys: { Chequing: "cheq-0", Savings: "sav-0" }, items: [top] }), on = d("2026-12-05")
+    const due = householdForecast(h, d("2026-12-02")).items.find((i) => i.name === "Top up" && i.day === d("2026-12-03"))!
+    const paid = Result.getOrThrow(change(h, Result.getOrThrow(markAsDone(h, due, d("2026-12-03"), fresh())).command))
+    const rows = ['"cheq-0",12/03/2026,"TOP UP",,210.00,,', '"sav-0",12/03/2026,"TOP UP",,,200.00,']
+    for (const some of [rows, rows.toReversed()]) {
+      const now = bringIn(paid, `"FullAccount",Date,"Description","ChequeNumber","DebitAmount","CreditAmount","Balance"\n${some.join("\n")}\n`, { on }).h
+      expect([rowsOf(now, a).map((r) => r.amount), rowsOf(now, b).map((r) => r.amount)]).toEqual([[-21_000], [20_000]])
+    }
   })
   it("files with one name wait side by side, and one that's read again waits once", () => {
     const h = home([account("Everyday", 0, "2026-10-01")], { keys: { Everyday: "7781234" } }), name = "accountactivity.ofx"
@@ -268,6 +294,15 @@ describe("a file and what's scheduled", () => {
       expect([say(r), record.replacedManual, r.isMove, r.parts.map((p) => p.line?.name), Money.sum(r.parts.map((p) => p.amount)), r.parts.every((p) => p.category)])
         .toEqual(["2026-12-04 -1500 TRANSFER OUT TO LOAN", replaced, true, ["Interest", "Principal", "Property tax"], -150_000, true])
     }
+  })
+  it("a line someone wrote on the mortgage's payment stays, also under one of its categories", () => {
+    const a = chequing(5000, "2026-11-25"), house = account("Mortgage", -200_000, "2026-11-25", { kind: "mortgage", includeInCash: false })
+    const h: Household = { ...home([a, house], cheq), mortgage: mortgageOf(house, a, { paymentMatchText: ["loan"] }) }, on = d("2026-12-05")
+    const paid = bringIn(h, csv(["2026-12-04", "TRANSFER OUT TO LOAN", -1500]), { on }).h, r = rowsOf(paid, a)[0]!, tax = category("Property tax")
+    const parts = [{ amount: Money.cents(-140_000), category: category("Principal"), line: { ...r.parts[0]!.line!, name: "Principal" } }, { amount: Money.cents(-10_000), category: tax, line: { ...r.parts[1]!.line!, name: "Escrow adjustment" } }]
+    const own: Household = { ...paid, ledger: { ...paid.ledger, entries: paid.ledger.entries.map((e) => (e.kind === "recorded" && e.id === r.entry ? madeUpOf(e, r.row, parts) : e)) } }
+    const after = bringIn(own, csv(["2026-12-05", "BAKERY", -12]), { on }).h
+    expect(rowsOf(after, a).find((x) => x.row === r.row)!.parts.map((p) => [p.line!.name, p.amount])).toEqual([["Principal", -140_000], ["Escrow adjustment", -10_000]])
   })
   it("an item that stands for the mortgage's payment doesn't match in its place", () => {
     const a = chequing(5000, "2026-11-25"), house = account("Mortgage", -200_000, "2026-11-25", { kind: "mortgage", includeInCash: false })
