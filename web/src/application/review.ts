@@ -1,9 +1,9 @@
 import { Result } from "effect"
 import { change, type Household, type HouseholdCommand } from "../contexts/household/index.ts"
 import {
-  bankWords, byRules, filedBy, filedByLearned, isSameSuggestion, learned, nameRule, namingRule, type PayeeRule, ruleLike, shortestText, type SuggestedName, suggestedName, type Taught
+  bankWords, filedBy, filedByLearned, filesPayees, isSameSuggestion, learned, nameRule, namingRule, type PayeeRule, ruleFits, ruleLike, shortestText, type SuggestedName, suggestedName, type Taught
 } from "../contexts/importing/index.ts"
-import { categoryPath, filedAs, isFiledByRule, register, type RegisterRow, type ReviewChoice, type Told, toReview, waits } from "../contexts/ledger/index.ts"
+import { categoryPath, filedAs, isFiledByRule, isImported, register, type RegisterRow, type ReviewChoice, type Told, toReview, waits } from "../contexts/ledger/index.ts"
 import type { CategoryId, PartId, RowId } from "../shared-kernel/index.ts"
 import { type Dealt, type Fresh, NotDealt } from "./dealing.ts"
 import { fold } from "./find.ts"
@@ -147,15 +147,28 @@ export const keepFiledByRules = (h: Household, fresh: Fresh): Doing =>
 
 const count = (n: number): string => `${n} transaction${n === 1 ? "" : "s"}`
 
+/**
+ * Those that only name what this rule fits. The first that fits gives the name, so this one would take it away if it came before
+ * them, and as they file nothing they don't take anything from it.
+ */
+const namingWhatFits = (rules: ReadonlyArray<PayeeRule>, rule: PayeeRule, rows: ReadonlyArray<RegisterRow>): ReadonlyArray<PartId> => {
+  const first = rows.flatMap((r) => {
+    const words = isImported(r.posting) ? bankWords(rules, r) : undefined
+    const names = words !== undefined && ruleFits(rule, words, r.account) ? rules.find((x) => ruleFits(x, words, r.account)) : undefined
+    return names?.renameTo !== undefined && !filesPayees(names) ? [names.id] : []
+  })
+  return [...new Set(first)]
+}
+
 /** A rule for payees like this one, by what the bank calls it, and everything waiting that it fits. It comes before the others that file. */
 export const fileAllLike = (h: Household, row: RegisterRow, to: Pick<PayeeRule, "categoryID" | "isTransfer">, { id }: Fresh): Doing => {
-  const { payeeRules } = h.importing, words = bankWords(payeeRules, row) ?? row.payee, rule = ruleLike(words, id() as PartId, to)
+  const { payeeRules } = h.importing, words = isImported(row.posting) ? bankWords(payeeRules, row) : row.payee
+  if (words === undefined) return refuse(`Nothing here says what the bank calls “${row.payee}”, so a rule can't go by it. File it on its own.`)
+  const rule = ruleLike(words, id() as PartId, to)
   if (!rule) return refuse(`“${row.payee}” is too short to go by. File it on its own.`)
-  const found = filedBy([rule], [rule, ...payeeRules], register(h.ledger))
-  // The first rule that fits gives the name, so one that names it stays before this one, unless another would then file it.
-  const others = byRules(payeeRules, words, row.account), at = others.name !== undefined && !others.filedBy ? "last" : "first"
+  const rows = register(h.ledger), found = filedBy([rule], [rule, ...payeeRules], rows)
   return doing(
-    h, together([rules({ kind: "addRule", rule, at }), ...filing(found)]),
+    h, together([rules({ kind: "addRule", rule, at: "first", behind: namingWhatFits(payeeRules, rule, rows) }), ...filing(found)]),
     `Filed ${count(found.get(rule)?.length ?? 0)} containing “${rule.contains[0]}”. Future imports follow the same rule; you can change it under Rules.`
   )
 }

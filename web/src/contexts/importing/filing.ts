@@ -46,7 +46,7 @@ export interface Taught {
 export interface Learned {
   /** New ones, to go last, so none comes before one the person made. */
   readonly made: ReadonlyArray<PayeeRule>
-  /** Ones that only named a payee and now file it too. */
+  /** Ones that fit already but filed nothing, and now do. */
   readonly changed: ReadonlyArray<PayeeRule>
 }
 
@@ -63,9 +63,9 @@ export const learned = (rules: ReadonlyArray<PayeeRule>, taught: ReadonlyArray<T
     if (known.some((r) => filesPayees(r) && ruleFits(r, words, row.account))) return so
     const same = known.find((r) => hasSameText(r, { contains: [text], whole: true }))
     if (!same) return { ...so, made: [...so.made, { id: newId() as PartId, contains: [text], isTransfer: false, categoryID: category, whole: true }] }
-    // One that names this payee does both. Not when a rule that files has its words in that text, spaced some other way: it would lose them.
+    // One that names this payee does both, and one with nothing chosen yet gets its category. Not when a rule that files has its words in that text, spaced some other way: it would lose them.
     const isTaken = known.some((r) => filesPayees(r) && r.contains.some((t) => text.includes(plain(t))))
-    return same.renameTo === undefined || filesPayees(same) || isTaken ? so : { ...so, changed: [...so.changed, { ...same, categoryID: category }] }
+    return isTaken ? so : { ...so, changed: [...so.changed, { ...same, categoryID: category }] }
   }, { made: [], changed: [] })
 
 /**

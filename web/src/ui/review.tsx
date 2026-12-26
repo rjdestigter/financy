@@ -42,9 +42,11 @@ const FileAs = ({ count, onClose, onPick, places }: {
                 setLit(0)
               }}
               onKeyDown={(e) => {
+                // These keys are for the letters being put together, where a language needs more than one.
+                if (e.nativeEvent.isComposing) return
                 const by = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : undefined, picked = found[lit]
                 if (by !== undefined) setLit(Math.max(0, Math.min(found.length - 1, lit + by)))
-                if (e.key === "Enter" && !e.nativeEvent.isComposing && picked) onPick(picked.choice)
+                if (e.key === "Enter" && picked) onPick(picked.choice)
                 if (by !== undefined || e.key === "Enter") e.preventDefault()
               }}
             />
