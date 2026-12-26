@@ -1,7 +1,7 @@
 import { Clock, Effect, Equal, Layer, Ref, Result } from "effect"
 import { HouseholdRepository } from "../../application/household-repository.ts"
 import { ChangedElsewhere, NotSaved, type SaveRefusal, StoreFailed } from "../../application/refusals.ts"
-import type { Household } from "../../contexts/household/index.ts"
+import { fileVersion, type Household } from "../../contexts/household/index.ts"
 import { read as readText, writeHousehold } from "./codec.ts"
 import { Folder } from "./folder.ts"
 
@@ -13,8 +13,18 @@ interface Seen {
   /** What it last read or wrote, whole. Null: there was no file. */
   readonly text: string | null
   readonly household: Household | undefined
-  /** The file or its backup couldn't be read, so neither is ever written over. */
-  readonly refused: boolean
+  /** It's from an older app: the first save here keeps it as it was, since that app can't read what's written then. */
+  readonly isOlder: boolean
+  /** The file or its backup couldn't be read, so neither is written over until both can be. */
+  readonly unread: "file" | "backup" | undefined
+}
+const nothingSeen: Seen = { text: null, household: undefined, isOlder: false, unread: undefined }
+
+/** "household (copy 2026-12-07 19.42) 2.json", for the copy's reason and time. */
+const copyName = /^household \([a-z ]+ (\d{4}-\d\d-\d\d \d\d\.\d\d)\)(?: (\d{1,4}))?\.json$/
+const newestFirst = (a: string, b: string): number => {
+  const [x, y] = [copyName.exec(a), copyName.exec(b)]
+  return (y?.[1] ?? "").localeCompare(x?.[1] ?? "") || Number(y?.[2] ?? 1) - Number(x?.[2] ?? 1)
 }
 
 const mostCopies = 1_000
@@ -38,7 +48,7 @@ export const fileRepository = Layer.effect(
   HouseholdRepository,
   Effect.gen(function*() {
     const folder = yield* Folder
-    const seen = yield* Ref.make<Seen>({ text: null, household: undefined, refused: false })
+    const seen = yield* Ref.make<Seen>(nothingSeen)
 
     /** Writes a copy under a name nothing has yet: "household (copy 2026-12-07 19.42).json", then " 2", " 3" and so on. */
     const writeCopy = Effect.fn("writeCopy")(function*(why: string, text: string) {
@@ -50,25 +60,29 @@ export const fileRepository = Layer.effect(
       return yield* new StoreFailed({ detail: "there are too many copies in its folder" })
     })
 
-    const refuse = Ref.update(seen, (s): Seen => ({ ...s, refused: true }))
+    /** Whether there's a backup this app can't read. It could be a newer app's, so it's not this one's to replace. */
+    const cannotReadBackup = Effect.map(folder.read(backupName), (b) => b !== null && Result.isFailure(readText(b)))
 
+    // Each opening starts afresh: what's refused is what's in the folder now, not what was there before.
     const open = Effect.gen(function*() {
+      yield* Ref.set(seen, nothingSeen)
       const text = yield* folder.read(fileName)
-      const backup = yield* folder.read(backupName)
-      if (backup !== null && Result.isFailure(readText(backup))) yield* refuse
+      const unread = (yield* cannotReadBackup) ? "backup" as const : undefined
       if (text === null) {
-        yield* Ref.update(seen, (s): Seen => ({ ...s, text: null, household: undefined }))
+        yield* Ref.set(seen, { ...nothingSeen, unread })
         return undefined
       }
-      const { household } = yield* Effect.fromResult(readText(text))
-      yield* Ref.update(seen, (s): Seen => ({ ...s, text, household }))
+      const { household, version } = yield* Effect.fromResult(readText(text)).pipe(
+        Effect.tapError(() => Ref.set(seen, { ...nothingSeen, text, unread: "file" }))
+      )
+      yield* Ref.set(seen, { text, household, isOlder: version < fileVersion, unread })
       return household
-    }).pipe(Effect.tapError(() => refuse))
+    })
 
     const save = (household: Household): Effect.Effect<void, SaveRefusal> =>
       folder.alone(Effect.gen(function*() {
         const last = yield* Ref.get(seen)
-        if (last.refused) return yield* new NotSaved()
+        if (last.unread) return yield* new NotSaved({ unread: last.unread })
         const text = writeHousehold(household)
         const now = yield* folder.read(fileName)
         if (now === null) {
@@ -78,10 +92,13 @@ export const fileRepository = Layer.effect(
         } else {
           if (now !== last.text) return yield* new ChangedElsewhere({ copy: yield* writeCopy("copy", text) })
           if (now === text) return
-          if (!last.household || !onlyActivityChanged(last.household, household)) yield* folder.replace(backupName, now)
-          yield* folder.replace(fileName, text)
+          const keepsBackup = last.household !== undefined && onlyActivityChanged(last.household, household)
+          // Another app can have written one since this file was opened.
+          if (!keepsBackup && (yield* cannotReadBackup)) return yield* new NotSaved({ unread: "backup" })
+          if (last.isOlder) yield* writeCopy("original", now)
+          yield* folder.replace([...(keepsBackup ? [] : [{ name: backupName, text: now }]), { name: fileName, text }])
         }
-        yield* Ref.set(seen, { text, household, refused: false })
+        yield* Ref.set(seen, { text, household, isOlder: false, unread: undefined })
       }))
 
     return {
@@ -89,15 +106,18 @@ export const fileRepository = Layer.effect(
       save,
       putInPlace: (household) =>
         Effect.gen(function*() {
-          const { refused, text } = yield* Ref.get(seen)
-          if (refused) return yield* new NotSaved()
+          const { text, unread } = yield* Ref.get(seen)
+          if (unread) return yield* new NotSaved({ unread })
           const copy = text === null ? undefined : yield* writeCopy("before opening another", text)
           yield* save(household)
           return copy
         }),
+      copies: Effect.map(folder.list, (names) => names.filter((n) => copyName.test(n)).toSorted(newestFirst)),
+      readCopy: (name) =>
+        copyName.test(name) ? Effect.map(folder.read(name), (text) => text ?? undefined) : Effect.succeed(undefined),
       changedElsewhere: Effect.gen(function*() {
-        const { refused, text } = yield* Ref.get(seen)
-        return !refused && (yield* folder.read(fileName)) !== text
+        const { text, unread } = yield* Ref.get(seen)
+        return !unread && (yield* folder.read(fileName)) !== text
       }).pipe(Effect.orElseSucceed(() => false))
     }
   })

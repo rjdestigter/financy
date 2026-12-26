@@ -24,10 +24,11 @@ export const UpdateBalance = ({ account, balance, onClose, session }: {
   const [day, setDay] = useState<DateValue | null>(() => toDateValue(today))
   const [tried, setTried] = useState(false)
   const amount = readCents(typed)
+  const isReady = day !== null && day.compare(toDateValue(today)) <= 0
 
   const save = () => {
     setTried(true)
-    if (amount === undefined || !Number.isSafeInteger(amount) || !day) return
+    if (amount === undefined || !Number.isSafeInteger(amount) || !isReady) return
     const cents = Money.cents(amount)
     session.send({
       type: "change",
@@ -38,6 +39,7 @@ export const UpdateBalance = ({ account, balance, onClose, session }: {
           kind: "setKnownBalance",
           account: account.id,
           adjustment: services.newEntryId(),
+          today,
           known: {
             amount: owed ? Money.negate(cents) : cents,
             day: Days.day(day.year, day.month, day.day),
@@ -61,7 +63,7 @@ export const UpdateBalance = ({ account, balance, onClose, session }: {
               {owed && <Text slot="description" className="hint">As your statement shows it. A minus sign means it's in credit.</Text>}
               <FieldError className="field-error">Type an amount, such as 1,250.00.</FieldError>
             </TextField>
-            <DateField value={day} onChange={setDay} maxValue={toDateValue(today)} isInvalid={tried && !day}>
+            <DateField value={day} onChange={setDay} maxValue={toDateValue(today)} isInvalid={tried && !isReady}>
               <Label>At the end of</Label>
               <DateInput className="input">{(segment) => <DateSegment segment={segment} />}</DateInput>
               <FieldError className="field-error">{day ? "Pick today or an earlier day." : "Fill in the whole date."}</FieldError>

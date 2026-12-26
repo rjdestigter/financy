@@ -25,16 +25,21 @@ export class FileTooOld extends Schema.TaggedError<FileTooOld>()("FileTooOld", {
   }
 }
 
-export class NotSaved extends Schema.TaggedError<NotSaved>()("NotSaved", {}) {
+export class NotSaved extends Schema.TaggedError<NotSaved>()("NotSaved", {
+  /** Which of the two couldn't be read. */
+  unread: Schema.Literals(["file", "backup"])
+}) {
   override get message(): string {
-    return "Not saved: Financy couldn't read this data file when it opened it, so it doesn't change the file or its backup."
+    return this.unread === "file"
+      ? "Not saved: Financy couldn't read this data file when it opened it, so it doesn't change the file or its backup."
+      : "Not saved: Financy can't read the backup beside this data file, which may be damaged or from a newer version, so it doesn't change the file or its backup. Export a copy to keep what's here."
   }
 }
 
-/** Something else changed the file since it was read. What this app had is in a copy beside it. */
+/** Something else changed the file since it was read. What this app had is in a copy. */
 export class ChangedElsewhere extends Schema.TaggedError<ChangedElsewhere>()("ChangedElsewhere", { copy: Schema.String }) {
   override get message(): string {
-    return `This file was changed somewhere else, so Financy opened those changes. What you just did here is kept in a copy in the same folder: ${this.copy}.`
+    return `This file was changed somewhere else, so Financy opened those changes. What you just did here is kept in a copy: ${this.copy}. It's under Kept copies, in the menu at the top right.`
   }
 }
 

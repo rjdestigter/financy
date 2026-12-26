@@ -1,5 +1,5 @@
 import { Result, Schema } from "effect"
-import { AccountId } from "../../shared-kernel/index.ts"
+import { AccountId, Money } from "../../shared-kernel/index.ts"
 import { Assistance } from "../assistance/index.ts"
 import { Biller } from "../billing/index.ts"
 import { Budget } from "../budgeting/index.ts"
@@ -56,5 +56,13 @@ export type Household = typeof Household.Type
 /** What someone can ask of a household. Each part's commands go to that part: one door for screens and assistants. */
 export type HouseholdCommand = { readonly domain: "ledger"; readonly command: LedgerCommand }
 
+/** The mortgage keeps what's owed as of a day to work its payments out from, so a new balance for its account is its too. */
+const mortgageAfter = (mortgage: Mortgage, c: LedgerCommand): Mortgage =>
+  c.kind === "setKnownBalance" && c.account === mortgage.accountID
+    ? { ...mortgage, balance: Money.negate(c.known.amount), balanceDate: c.known.day }
+    : mortgage
+
 export const change = (h: Household, c: HouseholdCommand): Result.Result<Household, LedgerRefusal> =>
-  Result.map(handle(h.ledger, c.command), (ledger) => ({ ...h, ledger }))
+  Result.map(handle(h.ledger, c.command), (ledger) => ({
+    ...h, ledger, ...(h.mortgage ? { mortgage: mortgageAfter(h.mortgage, c.command) } : {})
+  }))

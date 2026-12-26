@@ -36,9 +36,13 @@ export const browserFolder = (name = "financy"): RawFolder => {
       const found: unknown = await done((await files("readonly")).objectStore(store).get(file))
       return typeof found === "string" ? found : null
     },
-    replace: async (file, text) => {
+    list: async () => {
+      const names = await done((await files("readonly")).objectStore(store).getAllKeys())
+      return names.filter((n) => typeof n === "string")
+    },
+    replace: async (all) => {
       const t = await files("readwrite")
-      t.objectStore(store).put(text, file)
+      for (const { name, text } of all) t.objectStore(store).put(text, name)
       await finished(t)
     },
     create: async (file, text) => {

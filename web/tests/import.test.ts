@@ -1,6 +1,6 @@
 import { Result, Schema } from "effect"
 import { describe, expect, it } from "vitest"
-import { balancesOn, countsSinceKnown, isBalanced, postingsOf } from "../src/contexts/ledger/index.ts"
+import { accountPostings, balancesOn, countsSinceKnown, isBalanced, postingsOf } from "../src/contexts/ledger/index.ts"
 import { read, writeHousehold } from "../src/infrastructure/household-file/codec.ts"
 import { write } from "../src/infrastructure/household-file/json.ts"
 import { File5 } from "../src/infrastructure/version-5/index.ts"
@@ -40,12 +40,40 @@ describe("bringing over a version 5 file", () => {
   it.each([["the demo", demoText], ["a file with every shape", everyShapeText]])("loses nothing: %s, said back in version 5's words, is the same", (_, text) => {
     const file = Schema.decodeUnknownSync(File5)(JSON.parse(text))
     const household = Result.getOrThrow(read(text)).household
-    const linked = new Set<string>(file.transactions.flatMap((t) => (t.pairID ? [t.id] : [])))
+    const linked = new Map<string, string>(file.transactions.flatMap((t) => (t.pairID ? [[t.id, t.pairID] as const] : [])))
     const back = Schema.encodeSync(File5)(asVersion5(household, linked))
     const byId = <T extends { transactions: ReadonlyArray<{ id: string }> }>(f: T) => ({
       ...f, transactions: f.transactions.toSorted((a, b) => (a.id < b.id ? -1 : 1))
     })
     expect(byId(back)).toEqual(byId(JSON.parse(text)))
+  })
+  it("a move typed in on the Mac is one entry; one whose other side is gone isn't", () => {
+    const moves = (text: string) =>
+      Result.getOrThrow(read(text)).household.ledger.entries
+        .filter((e) => e.kind === "recorded" && e.isMove && accountPostings(e).length === 2).length
+    const f = JSON.parse(everyShapeText)
+    expect(moves(everyShapeText)).toBe(1)
+    f.transactions = f.transactions.filter((t: { amount: number; pairID?: string }) => !(t.pairID && t.amount > 0))
+    expect(moves(JSON.stringify(f))).toBe(0)
+  })
+  it.each([
+    ["8 days before, typed in later", "2026-12-02", 200, 10_000],
+    ["7 days before, typed in later", "2026-12-03", 200, 9_000],
+    ["6 days before, typed in later", "2026-12-04", 200, 9_000],
+    ["6 days before, typed in earlier", "2026-12-04", 50, 10_000],
+    ["on the day, typed in later", "2026-12-10", 200, 9_000],
+    ["on the day, from a statement", "2026-12-10", undefined, 10_000],
+    ["the day after, from a statement", "2026-12-11", undefined, 9_000]
+  ])("a purchase of $10 on a known $100, %s", (_, date, recordedAt, expected) => {
+    const f = JSON.parse(everyShapeText)
+    const [first] = f.accounts
+    f.accounts[0] = { ...first, balance: 10_000, balanceDate: "2026-12-10", balanceSetAt: 100 }
+    f.transactions = [{
+      id: "0000000F-0000-4000-8000-000000000001", accountID: first.id, amount: -1_000, date, payee: "Grocer", memo: "",
+      isTransfer: false, needsReview: false, ...(recordedAt === undefined ? {} : { recordedAt })
+    }]
+    const { ledger } = Result.getOrThrow(read(JSON.stringify(f))).household
+    expect(balancesOn(ledger, Days.fromIso("2026-12-11")!).get(first.id)).toBe(expected)
   })
   it("gives the same household each time", () => {
     expect(writeHousehold(demo())).toBe(writeHousehold(household))
@@ -101,6 +129,17 @@ describe("the household's file", () => {
   it("DM-27: a file with no province is Alberta's, and says so", () => {
     expect(Result.getOrThrow(read(changed((f) => delete f.settings.province))).household.daysOff.province).toBe("AB")
     expect(Result.getOrThrow(read(changed((f) => { f.settings.province = "ON" }))).household.daysOff.province).toBe("ON")
+  })
+  it.each<[string, (l: { accounts: Array<any>; entries: Array<any>; categories: Array<any> }) => void]>([
+    ["an account with no opening", (l) => { l.entries = l.entries.filter((e) => e.kind !== "opening" || e.account !== l.accounts[0].id) }],
+    ["an account with two", (l) => { l.entries.push({ ...l.entries.find((e) => e.kind === "opening"), id: crypto.randomUUID().toUpperCase() }) }],
+    ["two entries with one id", (l) => { l.entries.push(l.entries.find((e) => e.kind === "recorded")) }],
+    ["an entry in an account that isn't there", (l) => { l.entries.find((e) => e.kind === "opening").account = crypto.randomUUID().toUpperCase() }],
+    ["an entry in no account", (l) => { l.entries.find((e) => e.kind === "recorded").postings = [] }]
+  ])("refuses %s", (_, damage) => {
+    const h = JSON.parse(writeHousehold(household))
+    damage(h.ledger)
+    expect(refusal(JSON.stringify(h))?.tag).toBe("FileUnreadable")
   })
   it("refuses an entry whose sides don't add up to zero", () => {
     const h = JSON.parse(writeHousehold(household))

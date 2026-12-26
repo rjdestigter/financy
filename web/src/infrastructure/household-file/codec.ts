@@ -1,5 +1,6 @@
 import { Result, Schema } from "effect"
 import { fileVersion, Household } from "../../contexts/household/index.ts"
+import { unsound } from "../../contexts/ledger/index.ts"
 import { FileNewer, FileTooOld, FileUnreadable } from "../../application/refusals.ts"
 import { File5, translate } from "../version-5/index.ts"
 import { withoutNulls, write } from "./json.ts"
@@ -40,11 +41,13 @@ const decode = (json: unknown, version: number): Result.Result<Household, ReadRe
   if (version > fileVersion) return Result.fail(new FileNewer({ version, reads: fileVersion }))
   if (version < 5) return Result.fail(new FileTooOld({ version }))
   if (version === fileVersion) return Result.mapError(fromFile(json), (e) => unreadable(reason(e)))
-  return Result.flatMap(Result.mapError(from5(json), (e): ReadRefusal => unreadable(reason(e))), (file) =>
-    // Older apps turned this into an end date on opening, which takes the retirement plan's rules.
-    file.rules.some((r) => r.endsAtRetirement)
-      ? Result.fail(new FileTooOld({ version }))
-      : Result.succeed(translate(file)))
+  return Result.flatMap(Result.mapError(from5(json), (e): ReadRefusal => unreadable(reason(e))), (file): Result.Result<Household, ReadRefusal> => {
+    // The Mac app turns this into an end date on opening, by the retirement plan's rules. With no plan it means nothing.
+    if (file.retirement && file.rules.some((r) => r.endsAtRetirement)) return Result.fail(new FileTooOld({ version }))
+    const household = translate(file)
+    const wrong = unsound(household.ledger)
+    return wrong === undefined ? Result.succeed(household) : Result.fail(unreadable(wrong))
+  })
 }
 
 export const read = (text: string): Result.Result<Read, ReadRefusal> =>

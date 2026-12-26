@@ -1,5 +1,5 @@
 import { Result } from "effect"
-import { assertEvent, assign, fromPromise, setup } from "xstate"
+import { type ActorRefFrom, and, assertEvent, assign, fromPromise, setup, type SnapshotFrom, waitFor } from "xstate"
 import { change, type Household, type HouseholdCommand, isSafe, type Undo, undoOf } from "../contexts/household/index.ts"
 
 /** What the session needs done outside itself. Each fails with a refusal whose message the person can read. */
@@ -21,6 +21,8 @@ export interface SessionContext {
   readonly household: Household | undefined
   /** What's in the file, as far as this session knows. */
   readonly saved: Household | undefined
+  /** What the save that's running, or the last one that ran, was given. */
+  readonly saving: Household | undefined
   readonly undo: { readonly of: string; readonly change: Undo } | undefined
   readonly notice: Notice | undefined
 }
@@ -70,14 +72,14 @@ export const sessionMachine = setup({
       return input.household
     }),
     putInPlace: fromPromise(async ({ input }: { input: { ports: SessionPorts; household: Household } }) => {
-      await input.ports.putInPlace(input.household)
-      return input.household
+      return { household: input.household, copy: await input.ports.putInPlace(input.household) }
     }),
     look: fromPromise(({ input }: { input: SessionPorts }) => input.changedElsewhere())
   },
   guards: {
     isSaved: ({ context }) => context.saved === context.household,
-    canUndo: ({ context }) => canUndo(context)
+    canUndo: ({ context }) => canUndo(context),
+    changedWhileSaving: ({ context }) => context.saving !== context.household
   },
   actions: {
     change: assign(({ context, event }) => {
@@ -93,12 +95,16 @@ export const sessionMachine = setup({
         })
       })
     }),
+    /** Nothing asked for is dropped without a word. */
+    sayNotNow: assign({
+      notice: { kind: "problem", text: "Financy was still opening or saving the household's file, so that wasn't done. Try it again." }
+    }),
     undo: assign(({ context }) => ({ household: context.undo?.change.before, undo: undefined }))
   },
   delays: { saveAfter }
 }).createMachine({
   id: "session",
-  context: ({ input }) => ({ ports: input, household: undefined, saved: undefined, undo: undefined, notice: undefined }),
+  context: ({ input }) => ({ ports: input, household: undefined, saved: undefined, saving: undefined, undo: undefined, notice: undefined }),
   initial: "opening",
   on: {
     tell: { actions: assign({ notice: ({ event }) => event.notice }) },
@@ -106,6 +112,7 @@ export const sessionMachine = setup({
   },
   states: {
     opening: {
+      on: { change: { actions: "sayNotNow" }, undo: { actions: "sayNotNow" }, adopt: { actions: "sayNotNow" } },
       invoke: {
         src: "open",
         input: ({ context }) => context.ports,
@@ -128,6 +135,7 @@ export const sessionMachine = setup({
     },
     /** Takes in a household from a file the person picked, or the sample. */
     adopting: {
+      on: { change: { actions: "sayNotNow" }, undo: { actions: "sayNotNow" }, adopt: { actions: "sayNotNow" } },
       invoke: {
         src: "putInPlace",
         input: ({ context, event }) => {
@@ -137,12 +145,12 @@ export const sessionMachine = setup({
         onDone: {
           target: "ready",
           actions: assign(({ context, event }) => ({
-            household: event.output,
-            saved: event.output,
+            household: event.output.household,
+            saved: event.output.household,
             notice: undefined,
             undo: context.household && {
-              of: "Opened another household",
-              change: undoOf(context.household, event.output)
+              of: `Opened another household.${event.output.copy ? " The one before is under Kept copies, in the menu." : ""}`,
+              change: undoOf(context.household, event.output.household)
             }
           }))
         },
@@ -169,11 +177,14 @@ export const sessionMachine = setup({
           target: ".waiting",
           guard: "canUndo",
           actions: "undo"
-        }
+        },
+        // Only what's in the file is kept as a copy, so changes that aren't yet would go.
+        adopt: { actions: "sayNotNow" }
       },
       states: {
         saved: { on: { look: "looking", adopt: "#session.adopting" } },
         looking: {
+          on: { adopt: "#session.adopting" },
           invoke: {
             src: "look",
             input: ({ context }) => context.ports,
@@ -196,6 +207,7 @@ export const sessionMachine = setup({
           after: { saveAfter: "saving" }
         },
         saving: {
+          entry: assign({ saving: ({ context }) => context.household }),
           // A change made while this runs doesn't stop it: it's saved next.
           on: { change: { actions: "change" }, undo: { guard: "canUndo", actions: "undo" } },
           invoke: {
@@ -209,6 +221,12 @@ export const sessionMachine = setup({
               }))
             },
             onError: [
+              // The copy it made is without what was changed since, so that's kept in one too.
+              {
+                guard: and([({ event }) => isTagged(event.error, "ChangedElsewhere"), "changedWhileSaving"]),
+                target: "saving",
+                reenter: true
+              },
               {
                 guard: ({ event }) => isTagged(event.error, "ChangedElsewhere"),
                 target: "#session.opening",
@@ -224,3 +242,24 @@ export const sessionMachine = setup({
     }
   }
 })
+
+export type Session = ActorRefFrom<typeof sessionMachine>
+export type SessionSnapshot = SnapshotFrom<typeof sessionMachine>
+
+const isWaiting = (s: SessionSnapshot): boolean => s.matches({ ready: "waiting" })
+const isAtRest = (s: SessionSnapshot): boolean =>
+  s.matches("welcome") || s.matches("refused") || s.matches({ ready: "saved" }) || s.matches({ ready: "unsaved" })
+
+/** Whether closing now would lose something. */
+export const hasUnsaved = (s: SessionSnapshot): boolean =>
+  s.matches("adopting") || isWaiting(s) || s.matches({ ready: "saving" }) || s.matches({ ready: "unsaved" })
+
+/** Saves what isn't yet, without the usual wait, and says whether everything is in the file. */
+export const finishSaving = async (session: Session): Promise<boolean> => {
+  session.send({ type: "saveNow" })
+  for (;;) {
+    const s = await waitFor(session, (now) => isWaiting(now) || isAtRest(now))
+    if (!isWaiting(s)) return !s.matches({ ready: "unsaved" })
+    session.send({ type: "saveNow" })
+  }
+}
