@@ -11,7 +11,7 @@ import { type Account, balanceOn, filingOf, madeUpOf, register, type RegisterRow
 import type { ScheduledItem } from "../src/contexts/scheduling/index.ts"
 import { read, writeHousehold } from "../src/infrastructure/household-file/codec.ts"
 import { type AccountId, type CategoryId, type Day, Days, type LineId, type Moment, Money, type PartId } from "../src/shared-kernel/index.ts"
-import { $, account, bill, d, ledger, monthly, mortgageOf, transfer } from "./support/build.ts"
+import { $, account, bill, d, extra, ledger, monthly, mortgageOf, transfer } from "./support/build.ts"
 import { demo } from "./support/fixtures.ts"
 import { cardOfx, itsSavings, otherBank, qfx } from "./support/statements.ts"
 
@@ -167,6 +167,7 @@ describe("a statement", () => {
     const later = cardOfx.replaceAll("20261205", "20261206").replaceAll("C-", "D-")
     const one = importFiles(h, [{ name, text: cardOfx }], today, fresh()).waiting, both = importFiles(h, [{ name, text: later }], today, fresh()).waiting
     expect(waitingWith(one, both).map((w) => [w.files.map((f) => f.text), w.unknown.transactions])).toEqual([[[cardOfx, later], 6]])
+    expect(waitingWith(one, both).map((w) => w.id)).toEqual(one.map((w) => w.id))
     expect(waitingWith(one, importFiles(h, [{ name, text: cardOfx }], today, fresh()).waiting)).toEqual(one)
   })
   it("IM-08: a quiet month gives its balance alone", () => {
@@ -328,6 +329,16 @@ describe("a file and what's scheduled", () => {
       const { h: now, record } = bringIn(from, file, { on }), r = rowsOf(now, a).find((r) => r.posting.settles)!
       expect([say(r), record.replacedManual, r.isMove, r.parts.map((p) => p.line?.name), Money.sum(r.parts.map((p) => p.amount)), r.parts.every((p) => p.category)])
         .toEqual(["2026-12-04 -1500 TRANSFER OUT TO LOAN", replaced, true, ["Interest", "Principal", "Property tax"], -150_000, true])
+    }
+  })
+  it("the mortgage's payment and an extra are one move each with what the mortgage's own statement shows, whichever comes first", () => {
+    const a = chequing(5000, "2026-11-25"), house = account("Mortgage", -200_000, "2026-11-25", { kind: "mortgage", includeInCash: false }), on = d("2026-12-05")
+    const h: Household = { ...home([a, house], { keys: { Chequing: "cheq-0", Mortgage: "loan-1" } }), mortgage: mortgageOf(house, a, { paymentMatchText: ["loan"], extras: [{ ...extra("Extra", 300, monthly(3)), matchText: ["lump"] }] }) }
+    const left = csv(["2026-12-01", "TRANSFER OUT TO LOAN", -1500], ["2026-12-03", "LUMP SUM", -300]), arrived = csv(["2026-12-02", "PAYMENT", 1500], ["2026-12-03", "PREPAYMENT", 300]).replaceAll("cheq-0", "loan-1")
+    for (const files of [[left, arrived], [arrived, left]]) {
+      const now = files.reduce((so, f) => bringIn(so, f, { on }).h, h), entries = now.ledger.entries.filter((e) => e.kind === "recorded")
+      expect(entries.map((e) => [e.isMove, e.postings.map((p) => p.to)])).toEqual([[true, ["account", "account"]], [true, ["account", "account"]]])
+      expect([rowsOf(now, a).map(say).toSorted(), rowsOf(now, house).map((r) => r.amount).toSorted()]).toEqual([["2026-12-01 -1500 TRANSFER OUT TO LOAN", "2026-12-03 -300 LUMP SUM"], [150_000, 30_000]])
     }
   })
   it("a line someone wrote on the mortgage's payment stays, also under one of its categories", () => {
