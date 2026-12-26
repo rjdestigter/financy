@@ -43,6 +43,23 @@ export type RowPart = typeof RowPart.Type
 export const partsAddUp = ({ amount, parts }: { readonly amount: Cents; readonly parts?: ReadonlyArray<RowPart> }): boolean =>
   parts === undefined || Money.addUpTo(parts.map((x) => x.amount), amount)
 
+/** A payment's parts, and what the whole of it is under where none of them says so. */
+export interface Filing {
+  readonly parts: ReadonlyArray<RowPart>
+  readonly filedUnder?: CategoryId
+}
+
+/** Filed under another category: the lines with one of their own keep it, and everything else goes along. */
+export const filedAs = (parts: ReadonlyArray<RowPart>, category: CategoryId | undefined): Filing => {
+  const under = category === undefined ? {} : { category }
+  const lines = parts.flatMap(({ amount, category: own, line }): ReadonlyArray<RowPart> =>
+    line === undefined ? [] : own !== undefined && !line.followsPayment ? [{ amount, category: own, line }] : [{ amount, ...under, line: { ...line, followsPayment: true } }])
+  const others = parts.filter((p) => p.line === undefined)
+  return others.length > 0
+    ? { parts: [...lines, { amount: Money.sum(others.map((p) => p.amount)), ...under }] }
+    : { parts: lines, ...(category === undefined ? {} : { filedUnder: category }) }
+}
+
 /**
  * Money into (positive) or out of (negative) one of the household's own accounts: the row a bank shows for it. The two
  * sides of a move can carry different words and clear on different days, so each keeps its own.
@@ -103,6 +120,12 @@ export type EquityPosting = typeof EquityPosting.Type
 export const Posting = Schema.Union([AccountPosting, CategoryPosting, UnfiledPosting, TransitPosting, EquityPosting])
 export type Posting = typeof Posting.Type
 
+/** The other side of a part of a row. */
+export const postingFor = ({ amount, category, line }: RowPart): Posting =>
+  category === undefined
+    ? { to: "unfiled", amount: Money.negate(amount), ...(line && { line }) }
+    : { to: "category", category, amount: Money.negate(amount), ...(line && { line }) }
+
 /** The one rule of the ledger: money put somewhere came from somewhere, so an entry's postings add up to zero. */
 export const isBalanced = (postings: ReadonlyArray<Posting>): boolean =>
   Money.addUpTo(postings.map((p) => p.amount), Money.zero)
@@ -132,11 +155,27 @@ const accountAgainstEquity = {
 }
 
 /** What an account held before its first entry. Each account has one. */
-export const OpeningEntry = Schema.Struct({ kind: Schema.Literal("opening"), ...accountAgainstEquity })
+export const OpeningEntry = Schema.Struct({
+  kind: Schema.Literal("opening"),
+  ...accountAgainstEquity,
+  /**
+   * The known balance it was worked back from. What that balance had in it comes out of the opening, whenever it's
+   * recorded, and goes back there when it's taken out. Missing: the opening's own day.
+   */
+  workedBackFrom: opt(Schema.Struct({ day: Day, setAt: opt(Moment) }))
+})
 export type OpeningEntry = typeof OpeningEntry.Type
 
-/** What makes an account agree with a balance it's known to have had, when its entries don't. */
-export const AdjustmentEntry = Schema.Struct({ kind: Schema.Literal("adjustment"), ...accountAgainstEquity })
+/**
+ * What makes an account agree with a balance it's known to have had, for as far as its entries don't. One of nothing says
+ * that they do. What's recorded or taken out later, and was in that balance already, is made up here.
+ */
+export const AdjustmentEntry = Schema.Struct({
+  kind: Schema.Literal("adjustment"),
+  ...accountAgainstEquity,
+  /** When that balance was set. */
+  setAt: opt(Moment)
+})
 export type AdjustmentEntry = typeof AdjustmentEntry.Type
 
 export const Entry = Schema.Union([RecordedEntry, OpeningEntry, AdjustmentEntry])

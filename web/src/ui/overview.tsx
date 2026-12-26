@@ -1,0 +1,157 @@
+import { Button } from "react-aria-components"
+import { markAllAsDone, markAsDone } from "../application/dealing.ts"
+import type { Expected, Overview } from "../application/overview.ts"
+import type { Verb } from "../contexts/forecast/index.ts"
+import type { Household } from "../contexts/household/index.ts"
+import { type AccountId, type Day, Days, Money } from "../shared-kernel/index.ts"
+import { BalanceChart } from "./balance-chart.tsx"
+import { dotColour } from "./category-colour.ts"
+import { dealNow, MarkWithChanges, RowMenu } from "./dealing.tsx"
+import { Check, Warning } from "./icons.tsx"
+import { MoneyText } from "./money.tsx"
+import { type Session, useServices } from "./services.ts"
+import { useSheet } from "./use-sheet.ts"
+import { relativeDay, relativeDayInline } from "./words.ts"
+
+interface Dealing {
+  readonly household: Household
+  readonly session: Session
+  readonly today: Day
+}
+interface ScreenProps extends Dealing {
+  readonly view: Overview
+  readonly onOpenAccount: (id: AccountId) => void
+}
+
+const whole = (c: Parameters<typeof Money.formatMoney>[0]) => Money.formatMoney(c, { decimals: false })
+
+const Headline = ({ onOpenAccount, today, view: { account, balance, headline: { belowZero, days, low, why }, nextPay, notCounted } }: ScreenProps) => (
+  <div className="headline">
+    <div>
+      <p className="subtitle">{account.name}, lowest balance in the next {days} days</p>
+      <p className={low.isBelowAlert || low.balance < 0 ? "hero warn" : "hero"}>
+        {whole(low.balance)} <span className="aside">{low.day === today ? "today" : `on ${Days.shortDate(low.day)}`}</span>
+      </p>
+      {why && <p className="why">{why}</p>}
+      {notCounted.length > 0 && <p className="hint why">Not counted yet: {new Intl.ListFormat("en").format(notCounted)}.</p>}
+      {belowZero && (
+        <div className="problem">
+          <Warning />
+          <span>
+            Goes below $0 on {Days.mediumDate(belowZero.day)} if everything goes as planned
+            {belowZero.withExtras && ", including the extra mortgage payments"}.{" "}
+            <Button className="link" onPress={() => onOpenAccount(account.id)}>Open Cash flow</Button>
+          </span>
+        </div>
+      )}
+    </div>
+    <dl className="small-stats">
+      <div><dt>Today</dt><dd>{Money.formatMoney(balance)}</dd></div>
+      {nextPay && <div><dt>Next pay, {relativeDay(nextPay.day, today)}</dt><dd className="in">{Money.formatMoney(nextPay.amount, { sign: true, decimals: false })}</dd></div>}
+    </dl>
+  </div>
+)
+
+const What = ({ detail, isLate = false, row: { accountName, colour, item } }: { readonly row: Expected; readonly detail: string; readonly isLate?: boolean }) => (
+  <>
+    <span className="dot" style={{ background: dotColour(colour) }} />
+    <span className="what">
+      <span className="name">{item.name}</span>
+      {detail && <span className={`detail${isLate ? " warn" : ""}`}>{detail}</span>}
+    </span>
+    {item.isEstimate && <span className="chip accent">Estimate</span>}
+    {accountName && <span className="chip">{accountName}</span>}
+    <MoneyText cents={item.amount} sign />
+  </>
+)
+
+const Due = ({ row, verb, ...dealing }: Dealing & { readonly row: Expected; readonly verb: Verb }) => {
+  const { household, session, today } = dealing, { item } = row
+  const { fresh } = useServices()
+  const [sheet, setSheet] = useSheet<"change">(session)
+  const says = item.isLate ? `Expected ${Days.shortDate(item.lateSince ?? item.moved?.to ?? item.nominal)}, not marked or in your statements yet` : item.detail
+  return (
+    <li>
+      <What row={row} detail={says} isLate={item.isLate} />
+      <Button className="link" aria-label={`Change ${item.name}…`} onPress={() => setSheet("change")}>Change…</Button>
+      <Button className="button" aria-label={`Mark ${item.name} as ${verb}`} onPress={() => dealNow(session, markAsDone(household, item, today, fresh()))}>Mark {verb}</Button>
+      {sheet && <MarkWithChanges {...dealing} item={item} verb={verb} onClose={() => setSheet(undefined)} />}
+    </li>
+  )
+}
+
+const Today = ({ view: { due, nextDue }, ...dealing }: ScreenProps) => {
+  const { household, session, today } = dealing
+  const { fresh } = useServices()
+  const late = due.some((d) => d.item.isLate)
+  return (
+    <section aria-labelledby="today">
+      <div className="section-title">
+        <div>
+          <h2 id="today">Today</h2>
+          {due.length > 0 && <p className="subtitle">Scheduled for today{late && " or overdue"}. Mark each one once it's gone through; anything different, use Change.</p>}
+        </div>
+        {due.length > 1 && (
+          <Button className="link" onPress={() => dealNow(session, markAllAsDone(household, due.map((d) => d.item), today, fresh()))}>Mark all {due.length}</Button>
+        )}
+      </div>
+      {due.length === 0
+        ? <p className="nothing-due"><Check />Nothing due today.{nextDue && ` Next: ${nextDue.name} ${relativeDayInline(nextDue.day, today)}.`}</p>
+        // Two equal payments of one day have the same id.
+        : <ul className="rows">{due.map((row, i) => row.choices.mark && <Due key={`${row.item.id}|${i}`} row={row} verb={row.choices.mark} {...dealing} />)}</ul>}
+    </section>
+  )
+}
+
+const ComingUp = ({ onOpenAccount, view: { account, comingUp }, ...dealing }: ScreenProps) => (
+  <section aria-labelledby="coming">
+    <div className="section-title">
+      <div>
+        <h2 id="coming">Coming up</h2>
+        <p className="subtitle">The next two weeks, across all accounts</p>
+      </div>
+      <Button className="link" onPress={() => onOpenAccount(account.id)}>Open cash flow</Button>
+    </div>
+    {comingUp.length === 0 && <p className="none">Nothing scheduled in the next two weeks.</p>}
+    {comingUp.map(({ day, items }) => {
+      const relative = relativeDay(day, dealing.today)
+      return (
+        <div key={day} className="day">
+          <h3>{relative === Days.shortDate(day) ? relative : `${relative} · ${Days.shortDate(day)}`}</h3>
+          <ul className="rows">
+            {items.map((row, i) => (
+              <li key={`${row.item.id}|${i}`}>
+                <What row={row} detail={row.item.detail} />
+                <RowMenu coming={{ ...row, isSkipped: false }} {...dealing} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )
+    })}
+  </section>
+)
+
+export const OverviewScreen = (props: ScreenProps) => {
+  const { household, today, view } = props
+  return (
+    <>
+      <h1>Overview</h1>
+      <p className="subtitle">{Days.longDate(today)}</p>
+      <Headline {...props} />
+      <Today {...props} />
+      <BalanceChart household={household} account={view.account} today={today} />
+      <div className="pair">
+        <ComingUp {...props} />
+        <section aria-labelledby="glance">
+          <h2 id="glance">At a glance</h2>
+          <dl className="glance">
+            {view.glance.map(({ label, note, value }) => (
+              <div key={label}><dt>{label}</dt><dd>{value}</dd>{note && <dd className="hint">{note}</dd>}</div>
+            ))}
+          </dl>
+        </section>
+      </div>
+    </>
+  )
+}

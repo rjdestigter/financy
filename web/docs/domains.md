@@ -5,7 +5,7 @@ undone as one, and each part of it belongs to one domain.
 
 | Domain | Decides | Its words |
 |---|---|---|
-| **Ledger** | What the household has, owes, earned and spent | account, category, entry, posting, known balance, opening, adjustment, move, row, statement |
+| **Ledger** | What the household has, owes, earned and spent | account, category, entry, posting, known balance, opening, adjustment, move, row, statement, typed in, told, filed |
 | **Scheduling** | What's expected, and when | scheduled item, flow, schedule, occurrence, nominal date, turn, skipped, moved |
 | **Calendar** | Which days are business days | province, holiday, day off, bank and payroll calendar |
 | **Mortgage** | What's owed on the home, and when it's paid off | term, principal, interest, extra payment, payoff schedule |

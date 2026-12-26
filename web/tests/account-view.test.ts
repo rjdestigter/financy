@@ -1,23 +1,31 @@
 import { describe, expect, it } from "vitest"
-import { accountGroups, accountView } from "../src/application/account-view.ts"
-import { daysAhead, householdForecast } from "../src/application/household-forecast.ts"
+import { accountGroups } from "../src/application/account-view.ts"
+import { type AheadRow, cashFlow, noFilter, type PastRow } from "../src/application/cash-flow.ts"
+import { householdForecast } from "../src/application/household-forecast.ts"
 import { balanceAt } from "../src/contexts/forecast/index.ts"
 import type { Household } from "../src/contexts/household/index.ts"
 import { accountPostings, balancesOn } from "../src/contexts/ledger/index.ts"
 import type { ScheduledItem } from "../src/contexts/scheduling/index.ts"
-import { Days, Money } from "../src/shared-kernel/index.ts"
+import { type AccountId, type Day, Days, Money } from "../src/shared-kernel/index.ts"
 import { demo } from "./support/fixtures.ts"
 
 const today = Days.fromIso("2026-12-07")!
 const iso = Days.toIso
 const household = demo()
 const chequing = household.ledger.accounts[0]!
-const view = (h: Household = household) => accountView(h, chequing.id, today)!
+const daysAhead = 60
+/** One account's list, with everything that happened. */
+const accountView = (h: Household, account: AccountId, on: Day) => {
+  const flow = cashFlow(h, { account, filter: noFilter, showsTransfers: true, from: Days.day(1900, 1, 1), through: Days.addDays(on, daysAhead) }, on)
+  const past: ReadonlyArray<PastRow> = flow.months.flatMap((m) => m.past).toReversed(), comingUp: ReadonlyArray<AheadRow> = flow.months.flatMap((m) => m.ahead)
+  return { flow, balance: flow.balance!, past, comingUp, end: flow.stats.at(-1)!.value }
+}
+const view = (h: Household = household) => accountView(h, chequing.id, today)
 const withItem = (change: (i: ScheduledItem) => ScheduledItem, name: string): Household => ({
   ...household,
   scheduling: { ...household.scheduling, items: household.scheduling.items.map((i) => (i.name === name ? change(i) : i)) }
 })
-const daysOf = (h: Household, name: string) => view(h).ahead!.comingUp.filter((c) => c.item.name === name).map((c) => iso(c.item.day))
+const daysOf = (h: Household, name: string) => view(h).comingUp.filter((c) => c.item.name === name).map((c) => iso(c.item.day))
 
 describe("what the window shows of an account", () => {
   it("groups accounts, with what's owed as a positive total", () => {
@@ -41,7 +49,7 @@ describe("what the window shows of an account", () => {
       const f = householdForecast(h, on, { through: Days.addDays(on, daysAhead) })
       for (const { account, balance } of accountGroups(h, on).flatMap((g) => g.accounts)) {
         expect(balance).toBe(balanceAt(f, account.id, on) ?? balance)
-        expect(accountView(h, account.id, on)!.balance).toBe(balance)
+        expect(accountView(h, account.id, on).balance).toBe(balance)
       }
     }
   })
@@ -49,17 +57,17 @@ describe("what the window shows of an account", () => {
     const { balance, past } = view()
     expect(past[0]!.balance).toBe(balance)
     past.forEach((l, i) => expect(l.balance).toBe((past[i + 1]?.balance ?? 0) + l.amount))
-    expect(past.at(-1)!.kind).toBe("opening")
+    expect(past.at(-1)!.name).toBe("Opening balance")
   })
   it("lists only what's still to come, in order, in the days ahead", () => {
-    const days = view().ahead!.comingUp.map((c) => c.item.day)
+    const days = view().comingUp.map((c) => c.item.day)
     expect(days.length).toBeGreaterThan(10)
     expect(days).toEqual(days.toSorted((a, b) => a - b))
     expect(days.every((d) => d >= today && d <= today + daysAhead)).toBe(true)
   })
   it("a pay from a job is taken to be the last one that came in, and says so", () => {
-    const pays = view().ahead!.comingUp.filter((c) => c.item.name === "Prairie Ridge Engineering")
-    const last = view().past.find((l) => l.kind === "row" && l.row.payee.toLowerCase().includes("prairie ridge"))!
+    const pays = view().comingUp.filter((c) => c.item.name === "Prairie Ridge Engineering")
+    const last = view().past.find((l) => l.name.toLowerCase().includes("prairie ridge"))!
     expect(pays.length).toBeGreaterThan(2)
     for (const p of pays) expect([p.amount, p.item.detail]).toEqual([last.amount, "Taken to be the same as your last pay"])
   })
@@ -75,25 +83,25 @@ describe("what the window shows of an account", () => {
       }))
     }
     const pays = view({ ...household, ledger: { ...household.ledger, entries: [...entries, bonus] } })
-      .ahead!.comingUp.filter((c) => c.item.name === "Prairie Ridge Engineering").map((c) => c.amount)
-    expect(pays).toEqual(view().ahead!.comingUp.filter((c) => c.item.name === "Prairie Ridge Engineering").map((c) => c.amount))
+      .comingUp.filter((c) => c.item.name === "Prairie Ridge Engineering").map((c) => c.amount)
+    expect(pays).toEqual(view().comingUp.filter((c) => c.item.name === "Prairie Ridge Engineering").map((c) => c.amount))
   })
   it("each line ahead carries the balance at the end of its day, and says what isn't counted", () => {
-    const { ahead, balance } = view()
-    const moved = ahead!.comingUp.reduce((n, c) => n + c.amount, 0)
-    expect(ahead!.end).toBe(balance + moved)
-    expect(ahead!.low!.balance).toBeLessThanOrEqual(ahead!.end)
-    expect(ahead!.notCounted).toEqual([
+    const { balance, comingUp, end, flow } = view()
+    const moved = comingUp.reduce((n, c) => n + c.amount, 0)
+    expect(end).toBe(balance + moved)
+    expect(flow.stats.find((x) => x.label === "Lowest")!.value).toBeLessThanOrEqual(end)
+    expect(flow.notCounted).toEqual([
       "transfers made as needed", "your budget's plan for day-to-day spending", "RRSP contributions taken from your pay",
       "utility bills beyond their usual amounts", "your retirement plan"
     ])
   })
   it("FC-06: what an account has today is one figure everywhere, with what's due today in it", () => {
-    const day = Days.fromIso("2026-12-11")!
+    const day = Days.fromIso("2026-12-11")!!
     const chequing = household.ledger.accounts[0]!
-    const { ahead, balance } = accountView(household, chequing.id, day)!
+    const { balance, comingUp } = accountView(household, chequing.id, day)
     const inSidebar = accountGroups(household, day).flatMap((g) => g.accounts).find((a) => a.account.id === chequing.id)!.balance
-    const dueToday = ahead!.comingUp.filter((c) => c.item.day === day)
+    const dueToday = comingUp.filter((c) => c.item.day === day)
     expect(dueToday.length).toBeGreaterThan(0)
     expect([inSidebar, ...dueToday.map((c) => c.balance)]).toEqual(Array(dueToday.length + 1).fill(balance))
     expect(balance).not.toBe(balancesOn(household.ledger, day).get(chequing.id))
@@ -102,7 +110,7 @@ describe("what the window shows of an account", () => {
     const job = household.payroll.main!.ruleID!
     const entries = household.ledger.entries.filter((e) => !(e.kind === "recorded" && accountPostings(e).some((p) => p.settles?.item === job)))
     const h = { ...household, ledger: { ...household.ledger, entries } }
-    expect(accountView(h, household.ledger.accounts[0]!.id, today)!.ahead!.notCounted).toContain("pay from a job that has none recorded yet")
+    expect(accountView(h, household.ledger.accounts[0]!.id, today).flow.notCounted).toContain("pay from a job that has none recorded yet")
   })
   it("an item that stands for the mortgage's payment isn't a payment of its own beside it", () => {
     const item = household.scheduling.items.find((i) => i.name === "Enmax")!
@@ -110,8 +118,8 @@ describe("what the window shows of an account", () => {
     expect([daysOf(household, item.name).length > 0, daysOf(h, item.name)]).toEqual([true, []])
   })
   it("a mortgage payment lowers what's owed by its principal", () => {
-    const { ahead, balance } = accountView(household, household.mortgage!.accountID, today)!
-    expect(balance + ahead!.comingUp.reduce((n, c) => n + c.amount, 0)).toBe(ahead!.end)
+    const { balance, comingUp, end } = accountView(household, household.mortgage!.accountID, today)
+    expect(balance + comingUp.reduce((n, c) => n + c.amount, 0)).toBe(end)
   })
   it("DM-68, OD-15: a payment sent out later moves once; the next stays; a skipped one is listed, but not counted", () => {
     const usual = daysOf(household, "Enmax")
@@ -119,10 +127,11 @@ describe("what the window shows of an account", () => {
     const nominal = Days.fromIso("2026-12-20")!
     expect(daysOf(withItem((i) => ({ ...i, moved: [{ from: nominal, to: Days.fromIso("2026-12-23")! }] }), "Enmax"), "Enmax"))
       .toEqual(["2026-12-23", "2027-01-20"])
-    const { ahead } = accountView(withItem((i) => ({ ...i, skipped: [nominal] }), "Enmax"), household.ledger.accounts[0]!.id, today)!
-    const skipped = ahead!.comingUp.findIndex((c) => c.isSkipped)
-    expect(ahead!.comingUp[skipped]!.item).toMatchObject({ name: "Enmax", nominal })
-    expect(ahead!.comingUp[skipped]!.balance).toBe(ahead!.comingUp[skipped - 1]!.balance)
+    const { comingUp } = accountView(withItem((i) => ({ ...i, skipped: [nominal] }), "Enmax"), household.ledger.accounts[0]!.id, today)
+    const skipped = comingUp.findIndex((c) => c.isSkipped)
+    expect(comingUp[skipped]!.item).toMatchObject({ name: "Enmax", nominal })
+    expect(comingUp[skipped]!.balance).toBeUndefined()
+    expect(comingUp[skipped + 1]!.balance).toBe(comingUp[skipped - 1]!.balance! + comingUp[skipped + 1]!.amount)
   })
   it("a payment moved in from further ahead is listed, for what it comes to on its own date", () => {
     const from = Days.fromIso("2027-03-20")!, to = Days.fromIso("2027-01-25")!
@@ -130,7 +139,7 @@ describe("what the window shows of an account", () => {
       ...i, moved: [{ from, to }],
       amount: { kind: "steps", steps: [{ from: today, amount: Money.cents(100) }, { from, amount: Money.cents(300) }] }
     }), "Enmax")
-    expect(view(h).ahead!.comingUp.filter((c) => c.item.name === "Enmax").map((c) => [iso(c.item.day), c.amount]))
+    expect(view(h).comingUp.filter((c) => c.item.name === "Enmax").map((c) => [iso(c.item.day), c.amount]))
       // It also rises 2.1% each January.
       .toEqual([["2026-12-20", -100], ["2027-01-20", -102], ["2027-01-25", -306]])
   })

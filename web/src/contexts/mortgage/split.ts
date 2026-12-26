@@ -35,7 +35,7 @@ interface History {
   /** One for each time an extra went through, so one paid in parts lowers what's owed from each part's day. */
   readonly extras: ReadonlyArray<PaidExtra>
   /** The interest the bank charged, by the day of the payment it was in. */
-  readonly bank: ReadonlyMap<Day, Cents>
+  readonly bank: BankInterest
 }
 
 const sum = <T>(all: ReadonlyArray<T>, of: (x: T) => number): number => all.reduce((n, x) => n + of(x), 0)
@@ -54,12 +54,15 @@ const dueOn = (m: Mortgage, day: Day, calendar: BusinessCalendar): number =>
 const inAccount = (rows: ReadonlyArray<RegisterRow>, account: AccountId): ReadonlyArray<RegisterRow> =>
   rows.filter((r) => r.account === account)
 
+/** By the day a payment was printed. Without a figure, what was printed can't say. */
+type BankInterest = ReadonlyMap<Day, Cents | undefined>
+
 /**
  * The interest the bank charged on each regular payment, from the balances it printed: payment − tax − drop in what's
  * owed. A payment with another one due between it and the balance before it gets no figure: that drop covers both. Neither do two
  * on one day: a figure is found by its day.
  */
-const bankInterest = (m: Mortgage, rows: ReadonlyArray<RegisterRow>, calendar: BusinessCalendar): ReadonlyMap<Day, Cents> => {
+const bankInterest = (m: Mortgage, rows: ReadonlyArray<RegisterRow>, calendar: BusinessCalendar): BankInterest => {
   const known = inAccount(rows, m.accountID)
     .flatMap((row) => (row.posting.bank?.balance === undefined ? [] : [{ row, owed: Math.abs(row.posting.bank.balance) }]))
     .toSorted((a, b) => a.row.day - b.row.day || b.owed - a.owed)
@@ -77,16 +80,16 @@ const bankInterest = (m: Mortgage, rows: ReadonlyArray<RegisterRow>, calendar: B
   const isExtra = (r: RegisterRow): boolean =>
     r.payee.toLowerCase().includes("principal payment") || isForExtra(r) || isForExtra(sent.get(r.entry))
   const regular = known.filter(({ row }) => !isExtra(row)).map(({ row }) => row.day)
-  return new Map(known.flatMap(({ owed, row }, i): ReadonlyArray<readonly [Day, Cents]> => {
+  const figure = ({ owed, row }: (typeof known)[number], i: number): Cents | undefined => {
     const before = known[i - 1]
-    if (!before || isExtra(row) || before.row.day < m.paymentSchedule.start) return []
-    if (regular.filter((day) => day === row.day).length > 1) return []
+    if (!before || before.row.day < m.paymentSchedule.start || regular.filter((day) => day === row.day).length > 1) return undefined
     // A payment can go through a few days off its due date, so only one due well inside the two counts.
     const from = isExtra(before.row) ? before.row.day : before.row.day + 3
-    if (due.some((d) => d > from && d < row.day - 3)) return []
+    if (due.some((d) => d > from && d < row.day - 3)) return undefined
     const tax = paymentOn(m, row.day)?.taxPortion ?? 0
-    return [[row.day, Money.cents(row.amount - tax - (before.owed - owed))]]
-  }))
+    return Money.cents(row.amount - tax - (before.owed - owed))
+  }
+  return new Map(known.flatMap((k, i) => (isExtra(k.row) || k.row.amount <= 0 ? [] : [[k.row.day, figure(k, i)] as const])))
 }
 
 const history = (m: Mortgage, rows: ReadonlyArray<RegisterRow>, calendar: BusinessCalendar): History => {
@@ -153,7 +156,7 @@ const placeExtras = (
     const due = occurrences(plan.schedule, from, through, calendar)
     const mine = inTime.filter((e) => e.plan === plan.id)
     // A plan switched off only stops what was planned.
-    const unrecorded = due.filter((o) => plan.enabled && o.actual <= m.balanceDate && !mine.some((e) => e.nominal === o.nominal))
+    const unrecorded = due.filter((o) => plan.enabled && o.actual <= m.balanceDate && mine.filter((e) => e.nominal === o.nominal).length < o.turn)
     const onOtherDays = mine.filter((e) => !due.some((o) => o.nominal === e.nominal))
     return [
       ...parts(mine),
@@ -280,9 +283,9 @@ export const splitter = (m: Mortgage, rows: ReadonlyArray<RegisterRow>, calendar
       return { interest: Money.cents(interest), principal: Money.cents(amount - tax - interest), tax: Money.cents(tax) }
     }
     // The bank has one figure for a day, so it can't say what each of two payments was made of.
-    const bank = dueOn(m, scheduled, calendar) < 2
-      ? [day ?? scheduled, scheduled].flatMap((d) => near.map((off) => h.bank.get(Days.addDays(d, off)))).find((i) => i !== undefined)
-      : undefined
+    // The nearest payment it printed is this one, also when it says nothing of that one: the next one's is no guess at it.
+    const printed = [day ?? scheduled, scheduled].flatMap((d) => near.map((off) => Days.addDays(d, off))).find((d) => h.bank.has(d))
+    const bank = printed === undefined || dueOn(m, scheduled, calendar) > 1 ? undefined : h.bank.get(printed)
     if (bank !== undefined) return made(bank)
     const recorded = h.regular.filter((p) => p.nominal === nominal)[turn - 1]
     if (scheduled > m.balanceDate && !(recorded && recorded.day <= m.balanceDate)) {

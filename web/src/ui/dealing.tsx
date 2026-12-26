@@ -2,8 +2,7 @@ import type { DateValue } from "@internationalized/date"
 import { Result } from "effect"
 import { useState } from "react"
 import { Button, Menu, MenuItem, MenuTrigger, Popover } from "react-aria-components"
-import type { ComingUp } from "../application/account-view.ts"
-import { dontSkip, markAsDone, moveThisOne, type Movable, otherBudget, skipThisOne } from "../application/dealing.ts"
+import { type Choices, dontSkip, markAsDone, moveThisOne, type Movable, otherBudget, skipThisOne } from "../application/dealing.ts"
 import { type ForecastItem, usualDay, type Verb } from "../contexts/forecast/index.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { type Day, Days, Money } from "../shared-kernel/index.ts"
@@ -12,6 +11,7 @@ import { showCents } from "./field-number.ts"
 import { More } from "./icons.tsx"
 import { Problem } from "./problem.tsx"
 import { type Session, useServices } from "./services.ts"
+import { useSheet } from "./use-sheet.ts"
 
 /* What can be said of a payment ahead, from its row. */
 
@@ -26,7 +26,7 @@ interface SheetProps extends Dealing {
 }
 
 /** Sends what was decided to the household. What's refused comes back in words. */
-const send = (session: Session, dealt: ReturnType<typeof dontSkip>): string | undefined =>
+export const send = (session: Session, dealt: ReturnType<typeof dontSkip>): string | undefined =>
   Result.match(dealt, {
     onFailure: ({ message }) => message,
     onSuccess: ({ command, says }) => {
@@ -35,7 +35,7 @@ const send = (session: Session, dealt: ReturnType<typeof dontSkip>): string | un
     }
   })
 
-const MarkWithChanges = ({ household, item, onClose, session, today, verb }: SheetProps & { readonly verb: Verb }) => {
+export const MarkWithChanges = ({ household, item, onClose, session, today, verb }: SheetProps & { readonly verb: Verb }) => {
   const { fresh } = useServices()
   const [typed, setTyped] = useState(() => showCents(Math.abs(item.amount)))
   const [day, setDay] = useState<DateValue | null>(() => toDateValue(usualDay(item, today)))
@@ -65,6 +65,12 @@ const MarkWithChanges = ({ household, item, onClose, session, today, verb }: She
   )
 }
 
+/** From a menu or a button, a refusal has nowhere of its own to show. */
+export const dealNow = (session: Session, dealt: ReturnType<typeof dontSkip>): void => {
+  const why = send(session, dealt)
+  if (why !== undefined) session.send({ type: "tell", notice: { kind: "problem", text: why } })
+}
+
 const MoveThisOne = ({ household, item, move, onClose, session, today }: SheetProps & { readonly move: Movable }) => {
   const [day, setDay] = useState<DateValue | null>(() => toDateValue(item.day))
   const [refused, setRefused] = useState<string>()
@@ -90,16 +96,12 @@ const MoveThisOne = ({ household, item, move, onClose, session, today }: SheetPr
 }
 
 /** The menu at the end of a row ahead. Nothing is shown for one there's nothing to say of. */
-export const RowMenu = ({ coming: { choices, isSkipped, item }, household, session, today }: Dealing & { readonly coming: ComingUp }) => {
+export const RowMenu = ({ coming: { choices, isSkipped, item }, household, session, today }: Dealing & { readonly coming: { readonly choices: Choices; readonly isSkipped?: boolean; readonly item: ForecastItem } }) => {
   const { fresh } = useServices()
-  const [sheet, setSheet] = useState<"mark" | "move">()
+  const [sheet, setSheet] = useSheet<"mark" | "move">(session)
   const { canSkip, mark, move } = choices
   if (!isSkipped && !mark && !canSkip && !move) return null
-  /** From the menu, a refusal has nowhere of its own to show. */
-  const now = (dealt: ReturnType<typeof dontSkip>) => {
-    const why = send(session, dealt)
-    if (why !== undefined) session.send({ type: "tell", notice: { kind: "problem", text: why } })
-  }
+  const now = (dealt: ReturnType<typeof dontSkip>) => dealNow(session, dealt)
   const hasRoom = move && move.earliest <= move.latest
   const deal = { household, item, onClose: () => setSheet(undefined), session, today }
   return (

@@ -78,7 +78,8 @@ const opening = (a: Account5, rows: ReadonlyArray<Transaction5>): OpeningEntry =
     id: a.id as string as EntryId,
     account: a.id,
     day: Days.addDays(rows.reduce((first, t) => (t.date < first ? t.date : first), Days.addDays(known.day, 1)), -1),
-    amount: Money.subtract(known.amount, Money.sum(alreadyIn.map((t) => t.amount)))
+    amount: Money.subtract(known.amount, Money.sum(alreadyIn.map((t) => t.amount))),
+    workedBackFrom: { day: known.day, ...present({ setAt: known.setAt }) }
   }
 }
 

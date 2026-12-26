@@ -133,6 +133,9 @@ export const monthDay = (d: Day): string => {
 }
 /** "Mon Dec 14" */
 export const shortDate = (d: Day): string => `${weekdayNames[weekday(d) - 1]} ${monthDay(d)}`
+const wholeWeekdayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const
+/** "Monday, December 14" */
+export const longDate = (d: Day): string => `${wholeWeekdayNames[weekday(d) - 1]}, ${monthName(d)} ${civil(d).day}`
 /** "Dec 14, 2026" */
 export const mediumDate = (d: Day): string => `${monthDay(d)}, ${civil(d).year}`
 /** "Feb 2028" */

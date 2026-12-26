@@ -1,13 +1,31 @@
 import { Disclosure, DisclosurePanel, Button, Heading, ListBox, ListBoxItem } from "react-aria-components"
 import type { AccountGroup } from "../application/account-view.ts"
 import { type AccountId, Money } from "../shared-kernel/index.ts"
-import { Chevron } from "./icons.tsx"
+import type { ReactNode } from "react"
+import { Chevron, Grid, Lines } from "./icons.tsx"
 
-export const Sidebar = ({ groups, onSelect, selected }: {
-  readonly groups: ReadonlyArray<AccountGroup>; readonly selected: AccountId | undefined; readonly onSelect: (id: AccountId) => void
+export type Screen = "overview" | "cashFlow"
+const screens: ReadonlyArray<{ readonly id: Screen; readonly name: string; readonly Icon: () => ReactNode }> = [
+  { id: "overview", name: "Overview", Icon: Grid }, { id: "cashFlow", name: "Cash flow", Icon: Lines }
+]
+
+export const Sidebar = ({ groups, onOpen, onSelect, screen, selected }: {
+  readonly groups: ReadonlyArray<AccountGroup>
+  /** The open screen. Missing while Cash flow shows an account other than the main one: that one's row is lit instead. */
+  readonly screen: Screen | undefined
+  readonly onOpen: (screen: Screen) => void
+  readonly selected: AccountId | undefined
+  readonly onSelect: (id: AccountId) => void
 }) => (
-  <nav className="sidebar" aria-label="Accounts">
+  <nav className="sidebar" aria-label="Screens and accounts">
     <p className="app-name">Financy</p>
+    <ul className="screens">
+      {screens.map(({ Icon, id, name }) => (
+        <li key={id}>
+          <Button {...(screen === id ? { "aria-current": "page" as const } : {})} onPress={() => onOpen(id)}><Icon /><span>{name}</span></Button>
+        </li>
+      ))}
+    </ul>
     {groups.map((g) => (
       <Disclosure key={g.name} defaultExpanded className="group">
         <Heading level={2}>
@@ -22,7 +40,6 @@ export const Sidebar = ({ groups, onSelect, selected }: {
               const picked = keys === "all" ? undefined : g.accounts.find((a) => keys.has(a.account.id))
               if (picked) onSelect(picked.account.id)
             }}
-            disallowEmptySelection
           >
             {g.accounts.map(({ account, balance }) => (
               <ListBoxItem key={account.id} id={account.id} textValue={account.name} className="account">

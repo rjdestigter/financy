@@ -71,7 +71,7 @@ export const ledger = (accounts: ReadonlyArray<Account>, entries: ReadonlyArray<
     categories: [],
     entries: [
       ...accounts.map((a): Entry => ({
-        kind: "opening", id: id<EntryId>(), day: d("2020-01-01"), account: a.id, amount: Money.cents(a.known.amount - total(a))
+        kind: "opening", id: id<EntryId>(), day: d("2020-01-01"), account: a.id, amount: Money.cents(a.known.amount - total(a)), workedBackFrom: { day: a.known.day, ...(a.known.setAt === undefined ? {} : { setAt: a.known.setAt }) }
       })),
       ...entries
     ]

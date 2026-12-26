@@ -19,9 +19,10 @@ test("the desktop app keeps the household in a file, saves on closing, and refus
   const first = await start(folder)
   await first.page.getByRole("button", { name: "Look around a sample household" }).click()
   await expect(first.page.getByRole("option", { name: "Everyday Chequing" })).toContainText("$3,184.52")
+  await first.page.getByRole("button", { name: "Cash flow", exact: true }).click()
   await first.page.getByRole("button", { name: "Update balance…" }).click()
-  await first.page.getByRole("textbox").fill("2,000.00")
-  await first.page.getByRole("button", { name: "Save" }).click()
+  await first.page.getByRole("dialog").getByRole("textbox").fill("2,000.00")
+  await first.page.getByRole("button", { name: "Save", exact: true }).click()
   // Closed before the 400 ms are up.
   await first.app.close()
   expect(JSON.parse(await readFile(file, "utf8")).ledger.accounts[0].known.amount).toBe(200_000)
@@ -39,9 +40,10 @@ test("the desktop app keeps the household in a file, saves on closing, and refus
   const backup = join(folder, "household", "household.backup.json")
   await writeFile(backup, `{"version": 99}`)
   const unsaved = await start(folder)
+  await unsaved.page.getByRole("button", { name: "Cash flow", exact: true }).click()
   await unsaved.page.getByRole("button", { name: "Update balance…" }).click()
-  await unsaved.page.getByRole("textbox").fill("1,000.00")
-  await unsaved.page.getByRole("button", { name: "Save" }).click()
+  await unsaved.page.getByRole("dialog").getByRole("textbox").fill("1,000.00")
+  await unsaved.page.getByRole("button", { name: "Save", exact: true }).click()
   await expect(unsaved.page.getByRole("status")).toContainText("Not saved")
   const answers = async (response: number) =>
     unsaved.app.evaluate(({ dialog }, response) => {

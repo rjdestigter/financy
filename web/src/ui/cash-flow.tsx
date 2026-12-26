@@ -1,0 +1,332 @@
+import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
+import { Button, Checkbox, Input, Menu, MenuItem, MenuTrigger, Popover, TextField, ToggleButton, ToggleButtonGroup } from "react-aria-components"
+import {
+  type AheadRow, type CashFlow, cashFlow, type CashFlowMonth, isFilterOn, noFilter, type PastFilter, type PastRow, type Totals
+} from "../application/cash-flow.ts"
+import { markAsDone } from "../application/dealing.ts"
+import { fileUnder, openTransaction } from "../application/transactions.ts"
+import type { Household } from "../contexts/household/index.ts"
+import { takesTypedIn, type Told } from "../contexts/ledger/index.ts"
+import { type AccountId, type CategoryId, type Day, Days, Money, type RowId } from "../shared-kernel/index.ts"
+import { dotColour } from "./category-colour.ts"
+import { dealNow, RowMenu } from "./dealing.tsx"
+import { Check, Chevron, More } from "./icons.tsx"
+import { MoneyText } from "./money.tsx"
+import { Picker } from "./picker.tsx"
+import { type Session, useServices } from "./services.ts"
+import { DeleteTransaction, TransactionSheet } from "./transaction-sheet.tsx"
+import { useSheet } from "./use-sheet.ts"
+
+interface Dealing {
+  readonly household: Household
+  readonly session: Session
+  readonly today: Day
+}
+/** What a recorded row can ask for. */
+interface Asking {
+  readonly onEdit: (row: RowId) => void
+  readonly onDelete: (row: RowId) => void
+}
+
+const whole = (c: Parameters<typeof Money.formatMoney>[0]) => Money.formatMoney(c, { decimals: false })
+const inAndOut = ({ moneyIn, moneyOut }: Totals): string => `${whole(moneyIn)} in · ${whole(moneyOut)} out`
+
+// ── What to look at ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+const ahead = [
+  { id: "30", name: "30 days", through: (t: Day) => Days.addDays(t, 30) }, { id: "60", name: "60 days", through: (t: Day) => Days.addDays(t, 60) },
+  { id: "90", name: "90 days", through: (t: Day) => Days.addDays(t, 90) }, { id: "1y", name: "1 year", through: (t: Day) => Days.addMonths(t, 12) },
+  { id: "5y", name: "5 years", through: (t: Day) => Days.addMonths(t, 60) }, { id: "10y", name: "10 years", through: (t: Day) => Days.addMonths(t, 120) },
+  { id: "20y", name: "20 years", through: (t: Day) => Days.addMonths(t, 240) }
+] as const
+type Ahead = (typeof ahead)[number]["id"]
+
+const longAgo = Days.day(1900, 1, 1)
+const back = [
+  { id: "30", name: "Last 30 days", says: "in the last 30 days", from: (t: Day) => Days.addDays(t, -30) },
+  { id: "3m", name: "3 months", says: "in the last 3 months", from: (t: Day) => Days.addMonths(t, -3) },
+  { id: "1y", name: "1 year", says: "in the last year", from: (t: Day) => Days.addMonths(t, -12) },
+  { id: "all", name: "Everything", says: "so far", from: () => longAgo }
+] as const
+type Back = (typeof back)[number]["id"]
+
+const everyAccount = "all", anyCategory = "any"
+
+const Filters = ({ categories, filter, onChange }: {
+  readonly categories: CashFlow["categories"]; readonly filter: PastFilter; readonly onChange: (f: PastFilter) => void
+}) => (
+  <div className="controls" role="group" aria-label="Filters, for what's already happened">
+    <Picker
+      label="Category" hidesLabel value={filter.category ?? anyCategory}
+      options={[{ id: anyCategory, name: "All categories" }, { id: "none", name: "No category" }, ...categories.map((c) => ({ id: c.id as string, name: c.name }))]}
+      onPick={(id) => onChange({ ...filter, category: id === anyCategory ? undefined : id as CategoryId | "none" })}
+    />
+    <TextField aria-label="Payee" value={filter.payee} onChange={(payee) => onChange({ ...filter, payee })}><Input className="input" placeholder="Payee" /></TextField>
+    <Picker
+      label="Direction" hidesLabel value={filter.direction}
+      options={[{ id: "both", name: "Money in and out" }, { id: "in", name: "Money in" }, { id: "out", name: "Money out" }]}
+      onPick={(direction) => onChange({ ...filter, direction })}
+    />
+    {isFilterOn(filter) && <Button className="link" onPress={() => onChange(noFilter)}>Clear filters</Button>}
+  </div>
+)
+
+// ── Rows ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const Cells = ({ children, date, detail, name, row }: {
+  readonly row: PastRow | AheadRow; readonly date: ReactNode; readonly name: ReactNode; readonly detail: ReactNode; readonly children: ReactNode
+}) => (
+  <>
+    <td className="when">{date}</td>
+    <td className="what">
+      <div>
+        <span className="dot" style={{ background: dotColour(row.colour) }} />
+        <span className="words"><span className="name">{name}</span><span className={`detail${row.isWarning ? " warn" : ""}`}>{detail}</span></span>
+      </div>
+    </td>
+    <td className="amount"><MoneyText cents={row.amount} sign /></td>
+    <td className={`amount${row.isLow ? " low" : ""}`}>
+      {row.kind === "past" && row.accountName !== undefined ? <span className="detail">{row.accountName}</span> : row.balance !== undefined && <MoneyText cents={row.balance} quiet />}
+    </td>
+    <td className="do">{children}</td>
+  </>
+)
+
+const ChooseCategory = ({ household, row, session }: Dealing & { readonly row: RowId }) => (
+  <MenuTrigger>
+    <Button className="link">Choose category</Button>
+    <Popover className="popover list">
+      <Menu
+        items={household.ledger.categories.filter((c) => !c.archived && c.kind === "top" || c.kind === "inside" && !c.archived)}
+        onAction={(id) => dealNow(session, fileUnder(household, row, id as CategoryId))}
+      >
+        {(c) => <MenuItem id={c.id} textValue={c.name} className={c.kind}>{c.name}</MenuItem>}
+      </Menu>
+    </Popover>
+  </MenuTrigger>
+)
+
+const Past = ({ dealing, onDelete, onEdit, row }: Asking & { readonly row: PastRow; readonly dealing: Dealing }) => {
+  const [open, setOpen] = useState(false)
+  const id = row.row, when = Days.shortDate(row.day)
+  return (
+    <>
+      <tr className="past">
+        <Cells
+          row={row} date={when}
+          name={id === undefined ? row.name : <Button className="open" onPress={() => onEdit(id)}>{row.name}</Button>}
+          detail={
+            <>
+              {row.parts.length > 0 && (
+                <Button className={`parts${open ? " open" : ""}`} aria-expanded={open} aria-label={`Parts of ${row.name}`} onPress={() => setOpen(!open)}><Chevron /></Button>
+              )}
+              {row.detail}{row.needsCategory && id !== undefined && <>{" "}<ChooseCategory {...dealing} row={id} /></>}
+            </>
+          }
+        >
+          {id !== undefined && (
+            <MenuTrigger>
+              <Button className="button icon plain" aria-label={`${row.name}, ${when}, ${Money.formatMoney(row.amount)}`}><More /></Button>
+              <Popover placement="bottom end" className="popover">
+                <Menu>
+                  <MenuItem onAction={() => onEdit(id)}>{row.isImported ? "Edit description and category…" : "Edit…"}</MenuItem>
+                  <MenuItem onAction={() => onDelete(id)}>Delete…</MenuItem>
+                </Menu>
+              </Popover>
+            </MenuTrigger>
+          )}
+        </Cells>
+      </tr>
+      {open && row.parts.map((p, i) => (
+        <tr key={i} className="part">
+          <td />
+          <td className="what"><div><span className="words"><span>{p.name}</span>{p.category !== "" && p.category !== p.name && <span className="detail">{p.category}</span>}</span></div></td>
+          <td className="amount"><MoneyText cents={p.amount} sign quiet /></td><td /><td />
+        </tr>
+      ))}
+    </>
+  )
+}
+
+const Expected = ({ dealing, row }: { readonly row: AheadRow; readonly dealing: Dealing }) => {
+  const { household, session, today } = dealing, { fresh } = useServices(), { mark } = row.choices
+  return (
+    <tr className={row.isSkipped ? "expected skipped" : "expected"}>
+      <Cells row={row} date={Days.shortDate(row.day)} name={row.name} detail={row.detail}>
+        {mark && (
+          <Button
+            className="button icon plain" aria-label={`Mark ${row.name} as ${mark}`}
+            onPress={() => dealNow(session, markAsDone(household, row.item, today, fresh()))}
+          >
+            <Check />
+          </Button>
+        )}
+        <RowMenu coming={row} {...dealing} />
+      </Cells>
+    </tr>
+  )
+}
+
+// ── Months ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const Month = ({ balance, dealing, isOpen, month, onToggle, showsAhead, ...asking }: Asking & {
+  readonly month: CashFlowMonth; readonly isOpen: boolean; readonly onToggle: () => void; readonly dealing: Dealing
+  readonly balance: CashFlow["balance"]
+  /** For one account: its balances, and what's still to come. */
+  readonly showsAhead: boolean
+}) => {
+  const { closing, isFiltered, isNow, name, toCome, totals } = month
+  return (
+    <tbody aria-label={name}>
+      <tr className="month">
+        <th colSpan={2} scope="rowgroup">
+          <Button aria-expanded={isOpen} className={isOpen ? "open" : ""} onPress={onToggle}>
+            <Chevron /><span className="name">{name}</span>
+            <span className="detail">{isFiltered && "Filtered: "}{inAndOut(totals)}{!isOpen && ` · ${totals.count} item${totals.count === 1 ? "" : "s"}`}</span>
+          </Button>
+        </th>
+        <th className="amount">{isOpen ? "Amount" : <MoneyText cents={totals.net} sign quiet />}</th>
+        <th className="amount">{isOpen ? (showsAhead ? "Balance" : "Account") : closing !== undefined && !isFiltered && <MoneyText cents={closing} quiet />}</th>
+        <th className="do" />
+      </tr>
+      {isOpen && month.past.map((r) => <Past key={r.key} row={r} dealing={dealing} {...asking} />)}
+      {isNow && (
+        <tr className="today">
+          <th colSpan={3} scope="row">Today · {Days.shortDate(dealing.today)}</th>
+          <td className="amount">{balance !== undefined && Money.formatMoney(balance)}</td><td />
+        </tr>
+      )}
+      {isNow && toCome && <tr className="to-come"><td colSpan={5} className="detail">Still to come this month, not filtered: {inAndOut(toCome)}</td></tr>}
+      {/* Two alike on one day have the same key. */}
+      {isOpen && month.ahead.map((r, i) => <Expected key={`${r.key}|${i}`} row={r} dealing={dealing} />)}
+    </tbody>
+  )
+}
+
+// ── The screen ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export const CashFlowScreen = ({ account, onPickAccount, onUpdateBalance, ...dealing }: Dealing & {
+  /** Every account without. */
+  readonly account: AccountId | undefined
+  readonly onPickAccount: (id: AccountId | undefined) => void
+  readonly onUpdateBalance: () => void
+}) => {
+  const { household, today } = dealing
+  const [range, setRange] = useState<Ahead>("60")
+  const [since, setSince] = useState<Back>("30")
+  const [showsTransfers, setShowsTransfers] = useState(true)
+  const [filter, setFilter] = useState(noFilter)
+  // Months opened or closed by hand. The rest are as they start: up to next month open.
+  const [toggled, setToggled] = useState<ReadonlyMap<Day, boolean>>(new Map())
+  const [sheet, setSheet] = useSheet<{ readonly kind: "record" } | { readonly kind: "edit" | "delete"; readonly was: Told }>(dealing.session)
+  const span = back.find((b) => b.id === since)!
+  const view = useMemo(() => cashFlow(household, {
+    account, filter, showsTransfers, from: span.from(today), through: ahead.find((a) => a.id === range)!.through(today)
+  }, today), [household, account, filter, showsTransfers, span, range, today])
+
+  const nextMonth = Days.addMonths(Days.addDays(today, 1 - Days.civil(today).day), 1)
+  const isOpen = (m: CashFlowMonth): boolean => toggled.get(m.start) ?? m.start <= nextMonth
+  const areAllOpen = view.months.every(isOpen)
+  const setAll = (open: boolean) => setToggled(new Map(view.months.map((m) => [m.start, open])))
+
+  const list = useRef<HTMLDivElement>(null)
+  // The list opens at today, a fifth of the way down.
+  useEffect(() => {
+    const row = list.current?.querySelector("tr.today"), page = list.current?.closest("main")
+    if (row && page) page.scrollTop = Math.max(0, row.getBoundingClientRect().top - page.getBoundingClientRect().top + page.scrollTop - page.clientHeight / 5)
+  }, [account])
+
+  const ask = (kind: "edit" | "delete") => (row: RowId) => {
+    const was = openTransaction(household, row)
+    if (was) setSheet({ kind, was })
+  }
+  const close = () => setSheet(undefined)
+  const name = view.account?.name
+  const nothingPast = view.months.every((m) => m.past.length === 0), nothingAhead = view.months.every((m) => m.ahead.length === 0)
+
+  return (
+    <>
+      <header className="page-header">
+        <div>
+          <h1>Cash flow</h1>
+          <p className="subtitle">{name ?? "All accounts"}</p>
+        </div>
+        <div className="buttons-row">
+          {view.account && <Button className="button" onPress={onUpdateBalance}>Update balance…</Button>}
+          {household.ledger.accounts.some(takesTypedIn) && (
+            <Button className="button prominent" onPress={() => setSheet({ kind: "record" })}>Record a transaction…</Button>
+          )}
+        </div>
+      </header>
+      <div className="controls">
+        <Picker
+          label="Account" hidesLabel value={account ?? everyAccount} onPick={(id) => onPickAccount(id === everyAccount ? undefined : id as AccountId)}
+          options={[
+            { id: everyAccount, name: "All accounts" },
+            // What's owed on a mortgage follows its own schedule. One opened from the sidebar is still named.
+            ...household.ledger.accounts.filter((a) => a.kind !== "mortgage" || a.id === account).map((a) => ({ id: a.id as string, name: a.name }))
+          ]}
+        />
+        {view.account && (
+          <ToggleButtonGroup
+            className="segments" aria-label="How far ahead" selectionMode="single" disallowEmptySelection selectedKeys={[range]}
+            onSelectionChange={(keys) => setRange((now) => ahead.find((a) => keys.has(a.id))?.id ?? now)}
+          >
+            {ahead.map((a) => <ToggleButton key={a.id} id={a.id}>{a.name}</ToggleButton>)}
+          </ToggleButtonGroup>
+        )}
+        <span className="together">
+          <Button className="link" onPress={() => setAll(!areAllOpen)}>{areAllOpen ? "Collapse all" : "Expand all"}</Button>
+          <Checkbox className="checkbox" isSelected={showsTransfers} onChange={setShowsTransfers}><span className="box" aria-hidden="true" />Show transfers</Checkbox>
+        </span>
+      </div>
+      <Filters categories={view.categories} filter={filter} onChange={setFilter} />
+      {view.stats.length > 0 && (
+        <dl className="stats" title="Transfers between your own accounts aren't in Coming in or Going out.">
+          {view.stats.map((s, i) => (
+            <div key={s.label} className={`${i === 0 ? "hero" : ""}${s.isWarning ? " low" : ""}`}>
+              <dt className="label">{s.label}</dt><dd className="figure">{i === 0 ? Money.formatMoney(s.value) : whole(s.value)}</dd>
+              {s.note && <dd className="label">{s.note}</dd>}
+            </div>
+          ))}
+        </dl>
+      )}
+      {!view.account && <p className="note">What's already happened in every account, together. Pick one account to see its balance and what's coming.</p>}
+      {view.notCounted.length > 0 && <p className="hint note">Not counted yet: {new Intl.ListFormat("en").format(view.notCounted)}.</p>}
+      {view.shortDays[0] !== undefined && (
+        <p className="detail warn note">On {Days.mediumDate(view.shortDays[0])} something is due that none of your accounts can pay, so it's left out.</p>
+      )}
+      <div className="how-far">
+        <span className="detail">
+          {since !== "all" && `Showing from ${Days.mediumDate(span.from(today))}.`}
+          {view.older && ` ${view.older.count.toLocaleString("en")} older transaction${view.older.count === 1 ? "" : "s"}, back to ${Days.mediumDate(view.older.since)}.`}
+        </span>
+        {(view.older || since !== "30") && back.filter((b) => b.id !== since).map((b) => (
+          <Button key={b.id} className="link" onPress={() => setSince(b.id)}>{b.name}</Button>
+        ))}
+      </div>
+      {nothingPast && (
+        <p className="none">
+          {view.isFiltered ? `Nothing ${span.says} matches these filters. ` : `Nothing for ${name ?? "any account"} ${span.says}.`}
+          {view.isFiltered && <Button className="link" onPress={() => setFilter(noFilter)}>Clear filters</Button>}
+        </p>
+      )}
+      <div ref={list}>
+        <table className="register flow" aria-label="What happened, and what's coming">
+          {view.months.map((m) => (
+            <Fragment key={m.start}>
+              <Month
+                month={m} isOpen={isOpen(m)} onToggle={() => setToggled((now) => new Map(now).set(m.start, !isOpen(m)))} dealing={dealing}
+                balance={view.balance} showsAhead={view.account !== undefined} onEdit={ask("edit")} onDelete={ask("delete")}
+              />
+            </Fragment>
+          ))}
+        </table>
+      </div>
+      {view.account && nothingAhead && <p className="none">Nothing scheduled for {name} in this period.</p>}
+      {sheet?.kind === "record" && <TransactionSheet {...dealing} account={account} onClose={close} />}
+      {sheet?.kind === "edit" && <TransactionSheet {...dealing} was={sheet.was} onClose={close} onDelete={() => setSheet({ kind: "delete", was: sheet.was })} />}
+      {sheet?.kind === "delete" && <DeleteTransaction {...dealing} was={sheet.was} onClose={close} />}
+    </>
+  )
+}

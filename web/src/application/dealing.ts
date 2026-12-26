@@ -6,7 +6,7 @@ import { change, type Household, type HouseholdCommand, schedulingFacts } from "
 import { accountPostings, findAccount, type RecordedEntry } from "../contexts/ledger/index.ts"
 import { canMovePayments, itemOccurrences, moveRange, occurrences } from "../contexts/scheduling/index.ts"
 import { type Cents, type Day, Days, type EntryId, type LineId, type Moment, Money, type RowId } from "../shared-kernel/index.ts"
-import { daysAhead, householdForecast } from "./household-forecast.ts"
+import { householdForecast, outlook } from "./household-forecast.ts"
 
 /*
  * What someone can say of a payment the forecast expects: it went through, not this one, on another day. Each comes to
@@ -93,8 +93,8 @@ const recording = (entry: RecordedEntry, fresh: Fresh): HouseholdCommand => ({
 })
 
 /** One shown a while ago may have been dealt with elsewhere since, so it's looked for again. */
-const stillExpected = (h: Household, shown: ForecastItem, today: Day, through: Day = Days.latest(shown.day, Days.addDays(today, daysAhead))) => {
-  const { items } = householdForecast(h, today, { through })
+const stillExpected = (h: Household, shown: ForecastItem, today: Day) => {
+  const { items } = outlook(h, today)
   const item = items.find((i) => isSamePayment(i, shown))
   return item && { item, items }
 }
@@ -113,10 +113,28 @@ export const markAsDone = (
   const day = really.day ?? usualDay(item, today)
   if (day > today) return refuse("That's in the future. Pick today or an earlier day.")
   const entry = entryIn(h, item, items, { amount, day, memo: "" }, fresh)
+  const name = findAccount(h.ledger, item.account)?.name ?? "its account"
+  const signed = item.amount > 0 ? amount : Money.negate(amount)
   return Result.succeed({
     command: recording(entry, fresh),
-    says: `Marked ${item.name} as ${verbOf(h.ledger, item)}: ${Money.formatMoney(amount)}${day === today ? "" : ` on ${Days.mediumDate(day)}`}.`
+    says: `Marked ${item.name} as ${verbOf(h.ledger, item)}: ${Money.formatMoney(signed, { sign: true })} ${item.amount > 0 ? "into" : "from"} ${name} ${
+      day === today ? "today" : `on ${Days.mediumDate(day)}`}.`
   })
+}
+
+/** All of them as expected, in order: two of one item on one date are told apart by what's recorded already. */
+export const markAllAsDone = (h: Household, shown: ReadonlyArray<ForecastItem>, today: Day, fresh: Fresh): Dealing => {
+  const [only] = shown
+  if (only && shown.length === 1) return markAsDone(h, only, today, fresh)
+  type SoFar = { readonly h: Household; readonly commands: ReadonlyArray<HouseholdCommand> }
+  const all = shown.reduce<Result.Result<SoFar, NotDealt>>((so, item) =>
+    Result.flatMap(so, (now) =>
+      Result.flatMap(markAsDone(now.h, item, today, fresh), ({ command }) =>
+        Result.match(change(now.h, command), {
+          onFailure: ({ message }): Result.Result<SoFar, NotDealt> => refuse(message),
+          onSuccess: (after) => Result.succeed({ h: after, commands: [...now.commands, command] })
+        }))), Result.succeed({ h, commands: [] }))
+  return Result.map(all, ({ commands }) => ({ command: { domain: "together", commands }, says: `Marked ${shown.length} items as happened.` }))
 }
 
 // ── Not this one ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -155,9 +173,7 @@ const movedWords = (item: ForecastItem, planned: Day, to: Day): string => {
 }
 
 export const moveThisOne = (h: Household, shown: ForecastItem, to: Day, today: Day): Dealing => {
-  // The payment after it says how far it can go, so that one has to be in the forecast too.
-  const months = Math.max(3, Math.ceil((shown.day - today) / 28) + 3)
-  const item = stillExpected(h, shown, today, Days.addMonths(today, months))?.item
+  const item = stillExpected(h, shown, today)?.item
   if (!item) return goneSince()
   const can = movable(h, item, today)
   if (!can) return refuse("Only a bill, payment or set transfer can be moved: a pay, a transfer worked out on its day and a spending estimate can't.")

@@ -1,13 +1,14 @@
 import { Match, Result, Schema } from "effect"
 import {
-  type AccountId, type Cents, Day, Days, type EntryId, type Moment, Money
+  type AccountId, type CategoryId, type Cents, Day, Days, type EntryId, type Moment, Money, type RowId
 } from "../../shared-kernel/index.ts"
 import { Account, type CardPaymentKey, type CardPaymentMove, type KnownBalance } from "./account.ts"
 import { Category } from "./category.ts"
 import {
   accountPostings, type AccountPosting, type AdjustmentEntry, Entry, isBalanced, movements, type OpeningEntry,
-  partsAddUp, type RecordedEntry
+  partsAddUp, type Posting, postingFor, type RecordedEntry, type RowPart
 } from "./entry.ts"
+import { registerRows } from "./register.ts"
 
 /** The first thing that comes twice, if any. */
 const repeated = (ids: ReadonlyArray<string>): string | undefined => {
@@ -86,7 +87,7 @@ export const typedInWindow = 7
  * or was typed in since the balance was set and is dated within a week before it. Anything else was in it already.
  */
 export const countsSinceKnown = (
-  known: KnownBalance,
+  known: Pick<KnownBalance, "day" | "setAt">,
   row: { readonly day: Day; readonly recordedAt?: Moment }
 ): boolean =>
   row.day > known.day ||
@@ -101,6 +102,22 @@ export type LedgerCommand =
   | { readonly kind: "openAccount"; readonly account: Account; readonly entry: EntryId }
   | { readonly kind: "recordEntry"; readonly entry: RecordedEntry; readonly adjustments: ReadonlyArray<EntryId> }
   | { readonly kind: "setKnownBalance"; readonly account: AccountId; readonly known: KnownBalance; readonly adjustment: EntryId; readonly today: Day }
+  /**
+   * Takes a row out, and the other side of its move when that was typed in too: a side that came from a statement stays, on
+   * its way to or from somewhere. `adjustments` has an id for each account it's in.
+   */
+  | { readonly kind: "removeRow"; readonly row: RowId; readonly adjustments: ReadonlyArray<EntryId> }
+  /** Says what a row was for, in other words or under other categories. What the bank said of it stays. */
+  | {
+    readonly kind: "fileRow"
+    readonly row: RowId
+    readonly payee: string
+    readonly memo: string
+    /** What it was for, signed like the row. Missing: as it was. */
+    readonly parts?: ReadonlyArray<RowPart>
+    /** What the whole of it is under, where the parts don't say. */
+    readonly filedUnder?: CategoryId
+  }
   /** Whether the day fits is for whoever works the card's payments out. No day puts the payment back on its own. */
   | {
     readonly kind: "moveCardPayment"
@@ -114,10 +131,13 @@ export type LedgerCommand =
 export type LedgerEvent =
   | { readonly kind: "accountOpened"; readonly account: Account; readonly opening: OpeningEntry }
   | { readonly kind: "entryRecorded"; readonly entry: RecordedEntry }
+  | { readonly kind: "entryRemoved"; readonly entry: EntryId }
+  /** The entry is this now, in the same place. */
+  | { readonly kind: "entryRestated"; readonly entry: RecordedEntry }
   | { readonly kind: "balanceKnown"; readonly account: AccountId; readonly known: KnownBalance }
   /** The account's opening is this now. */
   | { readonly kind: "openingRestated"; readonly opening: OpeningEntry }
-  /** The account's adjustment for that day is this now; an adjustment of nothing goes away. */
+  /** The account's adjustment for that day is this now. */
   | { readonly kind: "balanceAdjusted"; readonly adjustment: AdjustmentEntry }
   | { readonly kind: "adjustmentsDropped"; readonly account: AccountId; readonly after: Day }
   /** The card's moved payments are these now. */
@@ -125,7 +145,7 @@ export type LedgerEvent =
 
 export class LedgerRefusal extends Schema.TaggedError<LedgerRefusal>()("LedgerRefusal", {
   reason: Schema.Literals([
-    "unbalanced", "noAccount", "unknownAccount", "unknownCategory", "alreadyThere", "missingId", "sameAccount", "notYet"
+    "unbalanced", "noAccount", "unknownRow", "isMove", "unknownAccount", "unknownCategory", "alreadyThere", "missingId", "sameAccount", "notYet"
   ]),
   message: Schema.String
 }) {}
@@ -141,17 +161,19 @@ const openingOf = (ledger: Ledger, account: AccountId): OpeningEntry | undefined
 const adjustmentOn = (ledger: Ledger, account: AccountId, day: Day): AdjustmentEntry | undefined =>
   ledger.entries.find((e): e is AdjustmentEntry => e.kind === "adjustment" && e.account === account && e.day === day)
 
-/** Adds `amount` to what the account's adjustment for a day makes up. */
-const adjust = (ledger: Ledger, account: AccountId, day: Day, amount: Cents, id: EntryId): ReadonlyArray<LedgerEvent> => {
-  if (amount === 0) return []
-  const now = adjustmentOn(ledger, account, day)
+/** Adds `amount` to what the account's adjustment for a day makes up. `setAt` is for a balance that was set just now. */
+const adjust = (ledger: Ledger, account: AccountId, day: Day, amount: Cents, id: EntryId, setAt?: Moment): ReadonlyArray<LedgerEvent> => {
+  const now = adjustmentOn(ledger, account, day), at = setAt ?? now?.setAt
   return [{
     kind: "balanceAdjusted",
     adjustment: {
-      kind: "adjustment", id: now?.id ?? id, day, account, amount: Money.add(now?.amount ?? Money.zero, amount)
+      kind: "adjustment", id: now?.id ?? id, day, account, amount: Money.add(now?.amount ?? Money.zero, amount),
+      ...(at === undefined ? {} : { setAt: at })
     }
   }]
 }
+
+const whenKnown = ({ day, setAt }: Pick<KnownBalance, "day" | "setAt">) => (setAt === undefined ? { day } : { day, setAt })
 
 const decideOpenAccount = (
   ledger: Ledger,
@@ -162,25 +184,58 @@ const decideOpenAccount = (
     : Result.succeed([{
       kind: "accountOpened",
       account,
-      opening: { kind: "opening", id: entry, day: account.known.day, account: account.id, amount: account.known.amount }
+      opening: {
+        kind: "opening", id: entry, day: account.known.day, account: account.id, amount: account.known.amount, workedBackFrom: whenKnown(account.known)
+      }
     }])
 
 /**
- * What a row in an account asks for besides itself. A row the known balance already had in it mustn't move that balance:
- * something before the account's opening comes out of the opening, anything later out of the adjustment for that day.
+ * Where a row that a known balance already has in it is made up, so that it doesn't move that balance or any after it: in
+ * the opening when that was worked back from a balance with the row in it, else on the day of the first one that has it.
+ * Undefined when none has.
  */
+const madeUpIn = (ledger: Ledger, { id, known }: Account, entry: RecordedEntry, posting: AccountPosting): "opening" | Day | undefined => {
+  const day = posting.day ?? entry.day, opening = openingOf(ledger, id)
+  const row = posting.recordedAt === undefined ? { day } : { day, recordedAt: posting.recordedAt }
+  if (opening && !countsSinceKnown(opening.workedBackFrom ?? { day: opening.day }, row)) return "opening"
+  const adjusted = ledger.entries
+    .flatMap((e) => (e.kind === "adjustment" && e.account === id && e.day < known.day ? [whenKnown(e)] : []))
+    .toSorted((a, b) => a.day - b.day)
+  return [...adjusted, known].find((k) => !countsSinceKnown(k, row))?.day
+}
+
+/**
+ * A ledger saved before openings said what they were worked back from. That's the known balance, as far as nothing had to
+ * be made up since; with an adjustment there's no telling, so only what comes before the opening goes into it.
+ * One saved a little later can still name a balance that a back-dated one has replaced: it's from that one since.
+ */
+export const withOpeningsExplained = (ledger: Ledger): Ledger => {
+  const adjustments = Map.groupBy(ledger.entries.filter((e) => e.kind === "adjustment"), (e) => e.account)
+  return {
+    ...ledger,
+    entries: ledger.entries.map((e) => {
+      const known = e.kind === "opening" ? findAccount(ledger, e.account)?.known : undefined
+      if (e.kind !== "opening" || !known) return e
+      const adjusted = adjustments.get(e.account) ?? []
+      const from = e.workedBackFrom ?? (adjusted.length > 0 ? { day: e.day } : whenKnown(known))
+      const first = [...adjusted, known].reduce<Pick<KnownBalance, "day" | "setAt">>((so, k) => (k.day < so.day ? k : so), from)
+      return { ...e, workedBackFrom: whenKnown(first) }
+    })
+  }
+}
+
+/** What a row in an account asks for besides itself. The opening is always from before the first row. */
 const absorb = (ledger: Ledger, entry: RecordedEntry, posting: AccountPosting, id: EntryId): ReadonlyArray<LedgerEvent> => {
   const account = findAccount(ledger, posting.account)
   if (!account) return []
-  const day = posting.day ?? entry.day
-  const row = posting.recordedAt === undefined ? { day } : { day, recordedAt: posting.recordedAt }
-  const counts = countsSinceKnown(account.known, row)
-  const opening = openingOf(ledger, posting.account)
-  if (opening && day <= opening.day) {
-    const amount = counts ? opening.amount : Money.subtract(opening.amount, posting.amount)
-    return [{ kind: "openingRestated", opening: { ...opening, day: Days.addDays(day, -1), amount } }]
-  }
-  return counts ? [] : adjust(ledger, posting.account, account.known.day, Money.negate(posting.amount), id)
+  const opening = openingOf(ledger, posting.account), where = madeUpIn(ledger, account, entry, posting)
+  const day = Days.earliest(opening?.day ?? Infinity as Day, Days.addDays(posting.day ?? entry.day, -1))
+  // Its day can change here; what it was worked back from can't.
+  const restated = opening && { ...opening, workedBackFrom: opening.workedBackFrom ?? { day: opening.day }, day, amount: where === "opening" ? Money.subtract(opening.amount, posting.amount) : opening.amount }
+  return [
+    ...(restated && (restated.day !== opening.day || restated.amount !== opening.amount) ? [{ kind: "openingRestated", opening: restated } as const] : []),
+    ...(typeof where === "number" ? adjust(ledger, posting.account, where, Money.negate(posting.amount), id) : [])
+  ]
 }
 
 const decideRecordEntry = (
@@ -226,13 +281,86 @@ const decideSetKnownBalance = (
     { kind: "balanceKnown", account, known },
     // What made up a later difference was measured from the balance this one replaces.
     { kind: "adjustmentsDropped", account, after: known.day },
-    ...(opening && opening.day > known.day
-      ? [{ kind: "openingRestated", opening: { ...opening, day: known.day } } as const]
+    // It's worked back from this one too when the balance it came from was a later one.
+    ...(opening && (opening.day > known.day || (opening.workedBackFrom ?? opening).day > known.day)
+      ? [{ kind: "openingRestated", opening: { ...opening, day: Days.earliest(opening.day, known.day), workedBackFrom: whenKnown(known) } } as const]
       : [])
   ]
   const after = settled.reduce(evolve, ledger)
   const difference = Money.subtract(known.amount, balanceOn(after, account, known.day))
-  return Result.succeed([...settled, ...adjust(after, account, known.day, difference, adjustment)])
+  return Result.succeed([...settled, ...adjust(after, account, known.day, difference, adjustment, known.setAt)])
+}
+
+const findRow = (ledger: Ledger, row: RowId) => {
+  for (const entry of ledger.entries) {
+    const posting = entry.kind === "recorded" ? accountPostings(entry).find((p) => p.row === row) : undefined
+    if (entry.kind === "recorded" && posting) return { entry, posting }
+  }
+  return undefined
+}
+const notThere = () => refuse("unknownRow", "That transaction isn't there any more.")
+
+/** From a statement, so importing that again would bring it back. */
+export const isImported = ({ bank }: AccountPosting): boolean => bank?.fingerprint !== undefined
+
+/** What taking a row out asks for besides that. A balance known to have been there, with the row in it, still was. */
+const release = (ledger: Ledger, entry: RecordedEntry, posting: AccountPosting, id: EntryId): ReadonlyArray<LedgerEvent> => {
+  const account = findAccount(ledger, posting.account), opening = openingOf(ledger, posting.account)
+  if (!account) return []
+  const where = madeUpIn(ledger, account, entry, posting)
+  return typeof where === "number" ? adjust(ledger, posting.account, where, posting.amount, id)
+    : where === "opening" && opening ? [{ kind: "openingRestated", opening: { ...opening, amount: Money.add(opening.amount, posting.amount) } }]
+    : []
+}
+
+/** What's left of a transfer when its other side is taken out: what it was for stays with it. */
+const withoutOtherSide = (entry: RecordedEntry, kept: AccountPosting): RecordedEntry => {
+  const { parts: _, ...mine } = kept, was = registerRows(entry).find((r) => r.row === kept.row)
+  return {
+    ...entry,
+    postings: [mine, ...(was?.parts ?? [{ amount: kept.amount }]).map(({ amount, ...forWhat }: RowPart): Posting => ({ to: "transit", amount: Money.negate(amount), ...forWhat }))]
+  }
+}
+
+const decideRemoveRow = (ledger: Ledger, { adjustments, row }: Extract<LedgerCommand, { kind: "removeRow" }>): Decision => {
+  const found = findRow(ledger, row)
+  if (!found) return notThere()
+  const { entry } = found
+  const kept = accountPostings(entry).find((p) => p.row !== row && isImported(p))
+  const gone = accountPostings(entry).filter((p) => p !== kept)
+  if (adjustments.length < gone.length) return refuse("missingId", "Each account in the entry needs an id for its adjustment.")
+  if (repeated([...adjustments, ...ledger.entries.map((e) => e.id)])) return refuse("alreadyThere", "The id for an adjustment is taken.")
+  return Result.succeed([
+    kept ? { kind: "entryRestated", entry: withoutOtherSide(entry, kept) } : { kind: "entryRemoved", entry: entry.id },
+    ...gone.flatMap((p, i) => release(ledger, entry, p, adjustments[i] as EntryId))
+  ])
+}
+
+const decideFileRow = (ledger: Ledger, { filedUnder: under, memo, parts, payee, row }: Extract<LedgerCommand, { kind: "fileRow" }>): Decision => {
+  const found = findRow(ledger, row)
+  if (!found) return notThere()
+  const { entry, posting } = found
+  const own = accountPostings(entry)
+  const categories = new Set(ledger.categories.map((c) => c.id))
+  if (parts && (entry.isMove || own.length > 1)) return refuse("isMove", "Money between your own accounts isn't filed under a category.")
+  if (parts && (parts.length === 0 || !partsAddUp({ amount: posting.amount, parts }))) {
+    return refuse("unbalanced", "The parts of a payment don't add up to it.")
+  }
+  if (parts && [under, ...parts.map((p) => p.category)].some((c) => c !== undefined && !categories.has(c))) {
+    return refuse("unknownCategory", "That category isn't there any more.")
+  }
+  const { awaitingReview: _, filedUnder, memo: __, needsReview: ___, payee: ____, ...rest } = posting
+  const words = own.length === 1 ? {} : { ...(payee === entry.payee ? {} : { payee }), ...(memo === entry.memo ? {} : { memo }) }
+  const whole = parts ? under : filedUnder
+  const mine: AccountPosting = { ...rest, ...words, ...(whole === undefined ? {} : { filedUnder: whole }) }
+  return Result.succeed([{
+    kind: "entryRestated",
+    entry: {
+      ...entry,
+      ...(own.length === 1 ? { payee, memo } : {}),
+      postings: parts ? [mine, ...parts.map(postingFor)] : entry.postings.map((p) => (p === posting ? mine : p))
+    }
+  }])
 }
 
 const isFor = (move: CardPaymentMove, key: CardPaymentKey): boolean =>
@@ -262,6 +390,8 @@ export const decide = (ledger: Ledger, command: LedgerCommand): Decision =>
     Match.discriminatorsExhaustive("kind")({
       openAccount: (c) => decideOpenAccount(ledger, c),
       recordEntry: (c) => decideRecordEntry(ledger, c),
+      removeRow: (c) => decideRemoveRow(ledger, c),
+      fileRow: (c) => decideFileRow(ledger, c),
       setKnownBalance: (c) => decideSetKnownBalance(ledger, c),
       moveCardPayment: (c) => decideMoveCardPayment(ledger, c)
     })
@@ -277,6 +407,8 @@ const evolve = (ledger: Ledger, event: LedgerEvent): Ledger =>
         entries: [...ledger.entries, e.opening]
       }),
       entryRecorded: (e) => ({ ...ledger, entries: [...ledger.entries, e.entry] }),
+      entryRemoved: (e) => ({ ...ledger, entries: ledger.entries.filter((x) => x.id !== e.entry) }),
+      entryRestated: (e) => ({ ...ledger, entries: ledger.entries.map((x) => (x.id === e.entry.id ? e.entry : x)) }),
       balanceKnown: (e) => ({
         ...ledger,
         accounts: ledger.accounts.map((a) => {
@@ -291,7 +423,7 @@ const evolve = (ledger: Ledger, event: LedgerEvent): Ledger =>
       }),
       balanceAdjusted: (e) => {
         const others = ledger.entries.filter((x) => !(x.kind === "adjustment" && x.id === e.adjustment.id))
-        return { ...ledger, entries: e.adjustment.amount === 0 ? others : [...others, e.adjustment] }
+        return { ...ledger, entries: [...others, e.adjustment] }
       },
       adjustmentsDropped: (e) => ({
         ...ledger,
