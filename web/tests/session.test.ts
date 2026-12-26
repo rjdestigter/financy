@@ -173,6 +173,17 @@ describe("a session", () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(canUndo(now().context)).toBe(true)
   })
+  it("counts each household that takes another's place, also one that Undo brings back", async () => {
+    const { actor, now } = await start(), before = now().context.opened, opened = () => now().context.opened - before
+    actor.send({ type: "adopt", household: { ...household, preferences: { ...household.preferences, lookAheadDays: 9 } } })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(opened()).toBe(1)
+    actor.send({ type: "undo" })
+    expect([opened(), now().context.household]).toEqual([2, household])
+    actor.send(setBalance(1))
+    actor.send({ type: "undo" })
+    expect(opened()).toBe(2)
+  })
   it("a change made while a save finds the file changed elsewhere is kept in a copy too", async () => {
     const kept: Array<number | undefined> = []
     const { actor, now } = await start({
