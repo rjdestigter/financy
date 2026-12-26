@@ -113,7 +113,8 @@ const Header = ({ day, firstWeekday, household, onLook, span, today }: Looking &
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || document.querySelector("[role=dialog], [role=alertdialog], [role=menu]")) return
-      const go = { "[": () => step(-1), "]": () => canGoOn && step(1), t: () => onLook(today) }[e.key]
+      const keys: Readonly<Record<string, () => void>> = { "[": () => step(-1), "]": () => canGoOn && step(1), t: () => onLook(today) }
+      const go = keys[e.key]
       if (!go) return
       e.preventDefault()
       go()
