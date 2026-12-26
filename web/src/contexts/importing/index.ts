@@ -5,6 +5,7 @@ import { AccountId, CategoryId, Day, Moment, PartId } from "../../shared-kernel/
 export * from "./bank-file.ts"
 export { CsvLayout } from "./csv-layout.ts"
 export { type CsvGuess, guessLayout, readingPositiveAs } from "./csv-guess.ts"
+export * from "./whose.ts"
 export { type Doubt, FileRefusal, type FileRow, type Read, unsure } from "./file-row.ts"
 
 const opt = Schema.optionalKey
