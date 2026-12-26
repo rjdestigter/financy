@@ -164,6 +164,9 @@ export const problemWith = (ledger: Ledger, typed: TypedIn, today: Day, was?: To
   return was?.typed.kind === "transfer" && was.typed.to === undefined ? undefined : { field: "to", message: "Pick the other account." }
 }
 
+const ofReceipt = ({ hasOwnLines, receipt }: AccountPosting): Pick<AccountPosting, "hasOwnLines" | "receipt"> =>
+  ({ ...(receipt === undefined ? {} : { receipt }), ...(hasOwnLines ? { hasOwnLines } : {}) })
+
 export interface TypedIds {
   readonly entry: EntryId
   readonly left: RowId
@@ -191,7 +194,7 @@ export const entryTyped = (ledger: Ledger, given: TypedIn, ids: TypedIds, was?: 
       ...(said && old.day === day && said.day !== day ? { day: said.day } : {}),
       ...(said && old.payee === typed.payee && said.payee !== typed.payee ? { payee: said.payee } : {}),
       ...(said && old.memo === typed.memo && said.memo !== typed.memo ? { memo: said.memo } : {}),
-      ...(same.receipt === undefined ? {} : { receipt: same.receipt }), ...(same.hasOwnLines ? { hasOwnLines: same.hasOwnLines } : {}),
+      ...ofReceipt(same),
       ...(same.bank !== undefined && same.amount === cents ? { bank: same.bank } : {})
     } : {}
     return { to: "account", account: where, amount: cents, row: same?.row ?? id, ...(recordedAt === undefined ? {} : { recordedAt }), ...own }
@@ -201,10 +204,10 @@ export const entryTyped = (ledger: Ledger, given: TypedIn, ids: TypedIds, was?: 
     isMove: kind === "transfer", postings
   })
   const first = before.find((p) => p.account === old?.account)
+  // What it says of its receipt moves along to an account that had no side of its own, unless its own account is still there as the other side.
   const left: AccountPosting = {
     ...side(account, signed, ids.left),
-    // It moves along to an account that had no side of its own, unless its own account is still there as the other side.
-    ...(first?.receipt === undefined || first.account === to || before.some((p) => p.account === account) ? {} : { receipt: first.receipt }), ...(was?.settles ? { settles: was.settles } : {})
+    ...(first && first.account !== to && !before.some((p) => p.account === account) ? ofReceipt(first) : {}), ...(was?.settles ? { settles: was.settles } : {})
   }
   const isSameAmount = old?.kind === kind && old.amount === amount
 
