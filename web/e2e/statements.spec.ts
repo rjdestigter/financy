@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test"
+import { expect, type Page, test } from "./support/test.ts"
 
 /** The sample household, two months after its last statements. */
 const open = async (page: Page, today: string) => {
