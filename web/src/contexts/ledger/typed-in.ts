@@ -125,7 +125,7 @@ export const problemWithLines = (typed: TypedIn): TypedProblem | undefined => {
 /** Where all of a payment went: its lines, and what they leave over. */
 export const filingOf = ({ amount, category, kind, lines = [] }: TypedIn): Filing => {
   const signed = (cents: Cents) => (kind === "moneyIn" ? cents : Money.negate(cents)), under = category === undefined ? {} : { category }
-  const parts = lines.map(({ amount, category: own, line }): RowPart =>
+  const parts = lines.map(({ amount, category: own, line: { workedOut: _, ...line } }): RowPart =>
     own === undefined ? { amount: signed(amount), ...under, line: { ...line, followsPayment: true } } : { amount: signed(amount), category: own, line })
   const rest = leftOver({ amount, lines })
   return rest !== 0 || parts.length === 0

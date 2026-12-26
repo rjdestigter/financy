@@ -1,5 +1,5 @@
 import { businessCalendar } from "../contexts/calendar/index.ts"
-import { madeOf, mortgageLines } from "../contexts/forecast/index.ts"
+import { madeOf } from "../contexts/forecast/index.ts"
 import { type Household, paidByJobs, schedulingFacts } from "../contexts/household/index.ts"
 import { byRules, type FileRow, typedInPairs } from "../contexts/importing/index.ts"
 import {
@@ -229,11 +229,11 @@ const splitPayments = ({ daysOff, ledger, mortgage }: Household, now: Working, i
     const nominal = r.posting.settles!.nominal!, turn = (turns.get(nominal) ?? 0) + 1
     turns.set(nominal, turn)
     const lines = r.parts.filter((p) => p.line)
-    if (!lines.every((p) => mortgageLines.has(p.line!.name) && (p.category === undefined || roles.has(p.category)))) continue
+    if (!lines.every((p) => p.line!.workedOut && (p.category === undefined || roles.has(p.category)))) continue
     const made = split({ nominal, turn, amount: Money.negate(r.amount), day: r.day })
     if (!made) continue
     const parts = madeOf({ split: made }, ledger.categories).map(({ amount, category, name }): RowPart => (
-      { amount, ...under(category), line: { id: lines.find((p) => p.line!.name === name)?.line!.id ?? id() as LineId, name } }))
+      { amount, ...under(category), line: { id: lines.find((p) => p.line!.name === name)?.line!.id ?? id() as LineId, name, workedOut: true } }))
     if (JSON.stringify(parts.map((p) => [p.amount, p.category])) === JSON.stringify(r.parts.map((p) => [p.amount, p.category]))) continue
     now.set(r.entry, madeUpOf(byId.get(r.entry)!, r.row, parts))
   }

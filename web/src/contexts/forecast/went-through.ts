@@ -89,7 +89,7 @@ export const entryFor = (
   const settles = settledBy(item, mortgagePayment)
   // What it's made of was worked out for the whole of it.
   const made = amount === Math.abs(item.amount) ? madeOf(item, categories).map(({ amount, category, name, of }): RowPart => (
-    { amount, line: { id: ids[of], name }, ...(category === undefined ? {} : { category }) })) : []
+    { amount, line: { id: ids[of], name, workedOut: true }, ...(category === undefined ? {} : { category }) })) : []
   const incomeTax = inRole(categories, "incomeTax")
   // More left than the payment when the bank kept tax from it.
   const parts = made.length === 0 || held === 0
