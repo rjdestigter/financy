@@ -2,7 +2,6 @@ import { type ReactNode, useDeferredValue, useMemo, useState } from "react"
 import { Button, Checkbox, Dialog, DialogTrigger, Form, Heading, Input, Label, Menu, MenuItem, MenuTrigger, Popover, Radio, RadioGroup, Separator, TextField } from "react-aria-components"
 import type { Result } from "effect"
 import { mainAccount } from "../application/account-view.ts"
-import { budgetFor } from "../application/budget/budget.ts"
 import { effectOf } from "../application/budget/fits.ts"
 import {
   addCategory, cover, coverChoices, dayToDayPlans, estimateStillSpent, planAsTyped, planFor, potsOf, problemWithCategory, removeFromBudget, showUnder, spentBefore, whereItGoes
@@ -252,5 +251,3 @@ export const CoverIt = ({ row, ...budgeting }: Budgeting & { readonly row: PlanR
     <Frame name={`Cover ${row.node.category.name}`}>{(close) => <Covering {...budgeting} row={row} close={close} />}</Frame>
   </DialogTrigger>
 )
-
-export const budgetingIn = (household: Household, session: Session, today: Day, month: Day): Budgeting => ({ household, session, today, b: budgetFor(household, today)(month) })
