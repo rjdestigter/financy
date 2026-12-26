@@ -1,7 +1,7 @@
 import { balanceAt, type Forecast, type ForecastItem, itemsFor, type LowPoint, lowPoint } from "../contexts/forecast/index.ts"
 import type { Household } from "../contexts/household/index.ts"
 import {
-  type Account, type Category, categoryPath, findAccount, isCash, isImported, lineage, type RateScenario, register, type RegisterRow, type RowPart, statement
+  type Account, type Category, categoryPath, findAccount, isCash, isImported, lineage, type RateScenario, register, type RegisterRow, type RowPart, runsLow, statement
 } from "../contexts/ledger/index.ts"
 import { type AccountId, type CategoryId, type Cents, type Day, Days, Money, type RowId } from "../shared-kernel/index.ts"
 import { colourKey } from "./colour.ts"
@@ -205,7 +205,7 @@ const describing = (h: Household) => {
 }
 
 const isLowIn = (account: Account) => (balance: Cents | undefined): boolean =>
-  balance !== undefined && isCash(account) && (balance < 0 || (account.lowBalanceAlert !== undefined && balance < account.lowBalanceAlert))
+  balance !== undefined && runsLow(account, balance)
 
 /** The other side of each transfer, by the row on this one. */
 const otherSides = (rows: ReadonlyArray<RegisterRow>): ReadonlyMap<RowId, RegisterRow> =>

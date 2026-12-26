@@ -70,6 +70,10 @@ export type Account = typeof Account.Type
 const cashKinds: ReadonlySet<AccountKind> = new Set(["chequing", "savings", "cash"])
 const debtKinds: ReadonlySet<AccountKind> = new Set(["creditCard", "mortgage", "loan"])
 export const isCash = (a: Account): boolean => cashKinds.has(a.kind)
+/** Worth what someone last said it was, and changing between those times. */
+export const isValuedByHand = (a: Account): boolean => a.kind === "investment" || a.kind === "asset"
+/** Whether money for spending runs low with a balance: below its alert, or below zero. */
+export const runsLow = (a: Account, balance: Cents): boolean => isCash(a) && balance < Math.max(a.lowBalanceAlert ?? 0, 0)
 export const isDebt = (a: Account): boolean => debtKinds.has(a.kind)
 
 export const RateScenario = Schema.Literals(["conservative", "expected", "optimistic"])

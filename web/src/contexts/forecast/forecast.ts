@@ -32,7 +32,7 @@ export interface Forecast {
   /** Each account's balance at the end of each day, today first. */
   readonly daily: ReadonlyMap<AccountId, ReadonlyArray<Cents>>
   readonly skipped: ReadonlyArray<ForecastItem>
-  /** Scheduled lately and already in a balance. */
+  /** Scheduled lately and already in a balance. A card's payment that `hasLeft` is in the payer's, so the card owes less by it from that day. */
   readonly inBalance: ReadonlyArray<ForecastItem>
   /** Days something had to be paid and no account could. */
   readonly shortDays: ReadonlyArray<Day>
@@ -78,7 +78,9 @@ const withCardPayments = (
           : paidOn > today && !balanceCounts(card, paidOn)
           ? [{ ...item, day: paidOn, hasLeft: true }]
           : [])],
-      inBalance: [...so.inBalance, ...counted.map((p) => ({ ...p.item, day: p.paidOn, isLate: false }))],
+      inBalance: [...so.inBalance, ...counted.map((p) => ({
+        ...p.item, day: p.paidOn, isLate: false, ...(balanceCounts(card, p.paidOn) ? {} : { hasLeft: true })
+      }))],
       start: new Map(so.start).set(card.id, Money.add(so.start.get(card.id) ?? Money.zero, owedLess))
     }
   }, { items: known.items, inBalance: known.inBalance, start })

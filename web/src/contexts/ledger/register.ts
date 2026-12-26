@@ -1,4 +1,5 @@
-import { type AccountId, type CategoryId, type Cents, type Day, type EntryId, Money, type RowId, type ScheduledItemId } from "../../shared-kernel/index.ts"
+import { type AccountId, type CategoryId, type Cents, type Day, type EntryId, Money, remembered, type RowId, type ScheduledItemId } from "../../shared-kernel/index.ts"
+import type { Account } from "./account.ts"
 import type { Ledger } from "./ledger.ts"
 import { accountPostings, type AccountPosting, type Line, type Posting, type RecordedEntry, type RowPart } from "./entry.ts"
 
@@ -54,9 +55,17 @@ export const registerRows = (e: RecordedEntry): ReadonlyArray<RegisterRow> => {
   })
 }
 
-/** Every row in the ledger, in the order recorded. */
-export const register = (ledger: Ledger): ReadonlyArray<RegisterRow> =>
-  ledger.entries.flatMap((e) => (e.kind === "recorded" ? registerRows(e) : []))
+/** Every row in the ledger, in the order recorded. Found once for a ledger. */
+export const register = remembered((ledger: Ledger): ReadonlyArray<RegisterRow> =>
+  ledger.entries.flatMap((e) => (e.kind === "recorded" ? registerRows(e) : [])))
+
+/**
+ * What of a row is money in or out for the household as a whole. All of one that isn't between its own accounts. Of a
+ * transfer, only what's filed, such as a loan's payment, and only once: on the side it left, when both are known.
+ */
+export const moneyInOrOut = (r: RegisterRow, account: Account | undefined, isArrival: boolean): ReadonlyArray<RowPart> =>
+  // A mortgage's own side only says what's still owed.
+  account?.kind === "mortgage" || (r.isMove && isArrival) ? [] : r.isMove ? r.parts.filter((p) => p.category !== undefined) : r.parts
 
 /** One thing that changed an account's balance, and the balance after it. */
 export type StatementLine =
@@ -76,7 +85,8 @@ export const statement = (ledger: Ledger, account: AccountId): ReadonlyArray<Sta
   const lines = ledger.entries.flatMap((e): ReadonlyArray<WithoutBalance<StatementLine>> =>
     e.kind === "recorded"
       ? registerRows(e).filter((r) => r.account === account).map((row) => ({ kind: "row", row, day: row.day, amount: row.amount }))
-      : e.account === account
+      // A balance that agreed changed nothing.
+      : e.account === account && !(e.kind === "adjustment" && e.amount === 0)
       ? [{ kind: e.kind, id: e.id, day: e.day, amount: e.amount }]
       : []
   )

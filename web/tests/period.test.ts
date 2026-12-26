@@ -36,6 +36,26 @@ describe("balances", () => {
       expect(astray(h, period(h, start, Days.addDays(start, long), now))).toEqual([])
     }), { numRuns: 60 })
   })
+  it("a card's payment that only the paying account's balance has is told on its day, and the card owes less from then", () => {
+    const a = account("Chequing", 3000, "2026-12-04")
+    const card = account("Visa", -400, "2026-12-03", { kind: "creditCard", paidFrom: a.id, cardHabit: { kind: "statementInFull", statementDay: 1, dueDay: 4 } })
+    const h = home([a, card]), p = period(h, d("2026-12-01"), d("2026-12-12"), today)
+    expect(p.movements).toMatchObject([{ kind: "arrived", day: d("2026-12-04"), name: "Visa payment", detail: "Chequing → Visa · In Chequing's balance already", counted: [] }])
+    expect(astray(h, p)).toEqual([])
+    for (const [day, owed] of [["2026-12-03", -400], ["2026-12-04", 0], ["2026-12-06", 0], ["2026-12-07", 0]] as const) {
+      const one = period(h, d(day), d(day), today)
+      expect([of(one, card.id).closing, astray(h, one)]).toEqual([$(owed), []])
+    }
+  })
+  it("add up for any household with cards, bills and transfers, whatever was known when", () => {
+    const day = fc.integer({ min: -9, max: 9 }).map((n) => Days.toIso(Days.addDays(today, n)))
+    return fc.assert(fc.property(day, day, day, day, day, fc.integer({ min: 1, max: 28 }), fc.oneof(fc.integer({ min: 1, max: 7 }), fc.integer({ min: 1, max: 28 })), day, fc.nat({ max: 12 }), (k1, k2, k3, due, typed, closes, pays, from, long) => {
+      const a = account("Chequing", 3000, k1 < "2026-12-07" ? k1 : "2026-12-07"), b = account("Savings", 90, k2 < "2026-12-07" ? k2 : "2026-12-07", { kind: "savings" })
+      const card = account("Visa", -400, k3 < "2026-12-07" ? k3 : "2026-12-07", { kind: "creditCard", paidFrom: a.id, cardHabit: { kind: "statementInFull", statementDay: closes, dueDay: pays } })
+      const h = home([a, b, card], [bill("Phone", 60, on(due), card), transfer("Save", 25, on(due), a, b)], typed <= "2026-12-07" ? [row(card, -33, typed)] : [])
+      expect(astray(h, period(h, d(from), Days.addDays(d(from), long), today))).toEqual([])
+    }), { numRuns: 150 })
+  })
   it("a balance set by hand is told where it was set", () => {
     const h = demo(), a = h.ledger.accounts[0]!
     const set = Result.getOrThrow(change(h, {
@@ -98,6 +118,17 @@ describe("what moved", () => {
     expect(at("2026-12-01", "2026-12-04").movements).toHaveLength(1)
     expect(at("2026-12-03", "2026-12-03").movements).toMatchObject([{ account: b.id, amount: $(200), counted: [], detail: "Savings · Transfer" }])
     for (const p of [at("2026-12-01", "2026-12-02"), at("2026-12-03", "2026-12-04"), at("2026-11-30", "2026-12-05")]) expect(astray(h, p)).toEqual([])
+  })
+  it("one filed on both sides counts once, where it left", () => {
+    const a = account("Chequing", 3000, "2026-12-06"), car = account("Car loan", -900, "2026-12-06", { kind: "loan" }), filedUnder = demo().ledger.categories[0]!.id
+    const e = row(a, -300, "2026-12-01", undefined, car, { filedUnder })
+    const two = e.kind === "recorded" ? { ...e, postings: e.postings.map((p) => (p.to === "account" && p.account === car.id ? { ...p, day: d("2026-12-03"), filedUnder } : p)) } : e
+    const h = home([a, car], [], [two]), p = period(h, d("2026-12-01"), d("2026-12-03"), today), last = period(h, d("2026-12-03"), d("2026-12-03"), today)
+    expect([p.moneyIn, p.moneyOut, last.moneyIn, last.moneyOut]).toEqual([0, $(300), 0, 0])
+  })
+  it("a card with money to spare doesn't lower what the others owe", () => {
+    const cards = [account("Visa", -400, "2026-12-06", { kind: "creditCard" }), account("Amex", 50, "2026-12-06", { kind: "creditCard" })]
+    expect(period(home(cards), today, today, today).groups).toMatchObject([{ name: "Credit cards owed", total: $(400) }])
   })
   it("a mortgage's payment is money out, the same whether it's expected or went through", () => {
     const h = demo(), due = outlook(h, today).items.find((i) => i.source.kind === "mortgagePayment")!, day = due.day
@@ -168,15 +199,15 @@ describe("days, weeks and months", () => {
     expect(stepped("month", d("2026-12-31"), 1, last)).toBe(d("2027-01-31"))
   })
   it("says how far away it is, and what it rests on", () => {
-    const say = (span: "day" | "week" | "month", day: string) => whereItIs(span, d(day), today, sunday)
+    const say = (span: "day" | "week" | "month", day: string) => whereItIs(span, d(day), today, sunday, d("2046-12-07"))
     expect([
       say("day", "2026-12-07"), say("day", "2026-12-08"), say("day", "2026-12-06"), say("day", "2026-11-25"), say("day", "2026-12-28"),
       say("day", "2028-12-06"), say("day", "2036-12-07"), say("week", "2026-12-12"), say("week", "2026-12-13"), say("week", "2026-12-28"),
-      say("month", "2027-01-31"), say("month", "2026-11-01"), say("month", "2027-04-01"), say("month", "2030-01-01")
+      say("month", "2027-01-31"), say("month", "2026-11-01"), say("month", "2027-04-01"), say("month", "2030-01-01"), say("day", "2046-12-08")
     ]).toEqual([
       "Today · what's happened so far, then what's still expected", "Tomorrow · forecast", "Yesterday · from your statements", "12 days ago · from your statements",
       "In 3 weeks · forecast", "In 2 years · forecast", "In 10 years · forecast", "This week · what's happened so far, then what's expected", "Next week · forecast",
-      "In 3 weeks · forecast", "Next month · forecast", "Last month · from your statements", "In 4 months · forecast", "In 3 years · forecast"
+      "In 3 weeks · forecast", "Next month · forecast", "Last month · from your statements", "In 4 months · forecast", "In 3 years · forecast", "In 20 years · past the forecast"
     ])
   })
   it("names it, with the year when it isn't this one", () => {

@@ -98,31 +98,42 @@ describe("the ledger", () => {
     const start = d("2026-06-01")
     const step = fc.oneof(
       fc.record({ kind: fc.constant("purchase" as const), day: fc.integer({ min: -40, max: 60 }), amount: fc.integer({ min: -50_000, max: 50_000 }), typed: fc.boolean() }),
-      fc.record({ kind: fc.constant("balance" as const), day: fc.integer({ min: -20, max: 50 }), amount: fc.integer({ min: -100_000, max: 100_000 }) })
+      fc.record({ kind: fc.constant("balance" as const), day: fc.integer({ min: -20, max: 50 }), amount: fc.integer({ min: -100_000, max: 100_000 }) }),
+      fc.record({ kind: fc.constant("takeOut" as const), which: fc.nat({ max: 13 }) })
     )
     return fc.assert(
       fc.property(fc.array(step, { maxLength: 14 }), (steps) => {
         const a = account("Chequing", 10_000, start)
-        let known = a.known
-        const rows: Array<{ day: Days.Day; amount: number; recordedAt?: Moment }> = []
+        // The balances that were set, oldest first. One replaces those of its own day and after.
+        let set = [a.known]
+        let rows: ReadonlyArray<{ id: RowId; day: Days.Day; amount: number; recordedAt?: Moment }> = []
         let ledger = run(open(a))
         steps.forEach((s, i) => {
-          const day = Days.addDays(start, s.day), now = i + 1
+          const now = i + 1
           if (s.kind === "purchase") {
+            const day = Days.addDays(start, s.day)
             ledger = Result.getOrThrow(handle(ledger, purchase(a.id, s.amount, day, s.typed ? now : undefined)))
-            rows.push({ day, amount: s.amount, ...(s.typed ? { recordedAt: at(now) } : {}) })
-          } else {
-            known = { amount: Money.cents(s.amount), day, setAt: at(now) }
+            rows = [...rows, { id: register(ledger).at(-1)!.row, day, amount: s.amount, ...(s.typed ? { recordedAt: at(now) } : {}) }]
+          } else if (s.kind === "balance") {
+            const day = Days.addDays(start, s.day), known = { amount: Money.cents(s.amount), day, setAt: at(now) }
+            set = [...set.filter((k) => k.day < day), known]
             ledger = Result.getOrThrow(handle(ledger, { kind: "setKnownBalance", account: a.id, known, adjustment: id<EntryId>(), today: day }))
+          } else {
+            const out = rows[s.which % Math.max(1, rows.length)]
+            if (!out) return
+            ledger = Result.getOrThrow(handle(ledger, { kind: "removeRow", row: out.id, adjustments: [id<EntryId>()] }))
+            rows = rows.filter((r) => r !== out)
           }
-          for (let on = known.day; on <= start + 62; on = Days.addDays(on, 1)) {
+          // Each holds from its day until the next one that was set.
+          for (let on = set[0]!.day; on <= start + 62; on = Days.addDays(on, 1)) {
+            const known = set.findLast((k) => k.day <= on)!
             const expected = rows.filter((r) => r.day <= on && countsSinceKnown(known, r)).reduce((t, r) => t + r.amount, known.amount as number)
             expect([Days.toIso(on), balanceOn(ledger, a.id, on)]).toEqual([Days.toIso(on), expected])
           }
           expect(total(ledger)).toBe(0)
         })
       }),
-      { numRuns: 300 }
+      { numRuns: 500 }
     )
   })
 })

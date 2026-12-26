@@ -1,15 +1,13 @@
-import { getDayOfWeek } from "@internationalized/date"
-import { useEffect, useMemo, useState } from "react"
+import { type DateValue, getDayOfWeek } from "@internationalized/date"
+import { useEffect, useMemo, useRef, useState } from "react"
 import {
   Button, Calendar, CalendarCell, CalendarGrid, Checkbox, Dialog, DialogTrigger, Menu, MenuItem, MenuTrigger, Popover, Separator, ToggleButton, ToggleButtonGroup, Tooltip, TooltipTrigger, useLocale
 } from "react-aria-components"
-import { kindGroups } from "../application/account-view.ts"
 import { lastDayAhead } from "../application/household-forecast.ts"
 import {
   type AccountOver, canStepOn, type DayOver, type Movement, type Period, period, type Span, spanAround, stepped, titleOf, whereItIs
 } from "../application/period.ts"
 import type { Household } from "../contexts/household/index.ts"
-import { isCash } from "../contexts/ledger/index.ts"
 import { retireDay } from "../contexts/retirement/index.ts"
 import { type AccountId, type Cents, type Day, Days, Money, type RowId } from "../shared-kernel/index.ts"
 import { DayField, fromDateValue, toDateValue } from "./amount-and-day.tsx"
@@ -59,6 +57,9 @@ const PickDate = ({ day, household, last, onPick, today }: {
 }) => {
   const { date, month, year } = { ...Days.civil(day), date: Days.civil(day).day }
   const pick = (to: Day, isDone = true) => onPick(Days.earliest(to, last), isDone)
+  // What's typed so far, until it's a whole date. It follows the day when that changes in another way.
+  const [typed, setTyped] = useState<{ readonly on: DateValue | null; readonly to: Day; readonly seen: Day }>({ on: toDateValue(day), to: day, seen: day })
+  if (typed.seen !== day) setTyped({ on: typed.to === day ? typed.on : toDateValue(day), to: day, seen: day })
   const from = Math.min(Days.civil(firstOf(household)).year, Days.civil(today).year - 1, year)
   const years = Array.from({ length: Math.max(Days.civil(last).year, year) - from + 1 }, (_, i) => String(from + i))
   const retiring = household.retirement && retireDay(household.retirement)
@@ -71,8 +72,14 @@ const PickDate = ({ day, household, last, onPick, today }: {
         />
         <Picker label="Year" hidesLabel value={String(year)} options={years.map((y) => ({ id: y, name: y }))} onPick={(y) => pick(Days.clampedDay(Number(y), month, date), false)} />
       </div>
-      {/* Half a date typed isn't one to go to. */}
-      <DayField key={day} label="Date" value={toDateValue(day)} max={last} onChange={(d) => d && d.year >= 1900 && pick(fromDateValue(d), false)} />
+      <DayField
+        label="Date" value={typed.on} max={last}
+        onChange={(on) => {
+          const to = on && on.year >= 1900 ? Days.earliest(fromDateValue(on), last) : day
+          setTyped({ ...typed, on, to })
+          if (to !== day) onPick(to, false)
+        }}
+      />
       <Calendar
         aria-label="Date" value={toDateValue(day)} maxValue={toDateValue(last)} focusedValue={toDateValue(day)}
         onFocusChange={(d) => d && pick(fromDateValue(d), false)} onChange={(d) => pick(fromDateValue(d))}
@@ -117,8 +124,8 @@ const Header = ({ day, firstWeekday, household, onLook, span, today }: Looking &
   return (
     <header className="page-header">
       <div>
-        <h1 className="hero">{titleOf(span, day, today, firstWeekday)}</h1>
-        <p className="subtitle">{whereItIs(span, day, today, firstWeekday)}</p>
+        <h1 className="hero" tabIndex={-1}>{titleOf(span, day, today, firstWeekday)}</h1>
+        <p className="subtitle">{whereItIs(span, day, today, firstWeekday, last)}</p>
       </div>
       <div className="buttons-row">
         <ToggleButtonGroup
@@ -138,7 +145,7 @@ const Header = ({ day, firstWeekday, household, onLook, span, today }: Looking &
           <Popover placement="bottom end" className="popover">
             <Dialog aria-label="Pick a date">
               <PickDate
-                household={household} today={today} day={day} last={last}
+                household={household} today={today} day={Days.earliest(day, last)} last={last}
                 onPick={(to, isDone) => {
                   onLook(to)
                   if (isDone) setPicking(false)
@@ -165,7 +172,7 @@ const Tile = ({ isChosen, isSmall, onPick, over: { cash, count, day, hasPay, isL
     <Button
       className={`tile${isSmall ? " small" : ""}${isToday ? " now" : ""}${day > today ? " ahead" : ""}${isChosen ? " chosen" : ""}`}
       aria-label={[
-        Days.mediumDate(day), ...(isToday ? ["today"] : []), `${whole(moneyIn)} in`, `${whole(moneyOut)} out`, ...(hasPay ? ["payday"] : []),
+        `${Days.shortDate(day)}, ${Days.civil(day).year}`, ...(isToday ? ["today"] : []), `${whole(moneyIn)} in`, `${whole(moneyOut)} out`, ...(hasPay ? ["payday"] : []),
         ...(cash === undefined ? [] : [`${whole(cash)} at the end of the day`]), ...(isLow ? ["an account ends it below its alert"] : [])
       ].join(", ")}
       {...(isChosen ? { "aria-current": "date" as const } : {})}
@@ -201,15 +208,17 @@ const DaysOver = ({ chosen, days, firstWeekday, isMonth, onPick, today }: {
 // ── Notes and figures ───────────────────────────────────────────────────────────────────────────────────────────────
 
 const Lows = ({ lows, onOpenAccount, today }: { readonly lows: Period["lows"]; readonly today: Day; readonly onOpenAccount: (id: AccountId) => void }) =>
-  lows[0] && (
+  lows.length > 0 && (
     <div className="problem">
       <Warning />
-      <span>
-        {lows.map(({ account, balance, day }) =>
-          `${account.name} is at ${whole(balance)} ${relativeDayInline(day, today)}, ${balance < 0 ? "below zero" : `below your ${whole(account.lowBalanceAlert ?? Money.zero)} alert`}.`
-        ).join(" ")}{" "}
-        <Button className="link" onPress={() => onOpenAccount(lows[0]!.account.id)}>Open Cash flow</Button>
-      </span>
+      <div>
+        {lows.map(({ account, balance, day }) => (
+          <p key={account.id}>
+            {account.name} is at {whole(balance)} {relativeDayInline(day, today)}, {balance < 0 ? "below zero" : `below your ${whole(account.lowBalanceAlert ?? Money.zero)} alert`}.{" "}
+            <Button className="link" aria-label={`Open Cash flow for ${account.name}`} onPress={() => onOpenAccount(account.id)}>Open Cash flow</Button>
+          </p>
+        ))}
+      </div>
     </div>
   )
 
@@ -220,20 +229,23 @@ const Figures = ({ over: { cash, moneyIn, moneyOut, netWorth }, span }: { readon
     return <dd className="label">{by === 0 ? "No change" : `${Money.formatMoney(by, { sign: true, decimals: false })} ${span === "day" ? "on the day" : `over the ${span}`}`}</dd>
   }
   return (
-    <dl className="stats" title="Transfers between your own accounts and investment growth aren't in Money in or Money out.">
-      {cash.closing !== undefined && (
-        <div className={cash.closing < 0 ? "low" : ""}><dt className="label">Cash at end of {span}</dt><dd className="figure">{whole(cash.closing)}</dd>{change(cash)}</div>
-      )}
-      <div className={moneyIn > 0 ? "in" : ""}><dt className="label">Money in</dt><dd className="figure">{whole(moneyIn)}</dd></div>
-      <div><dt className="label">Money out</dt><dd className="figure">{whole(moneyOut)}</dd></div>
-      {netWorth.closing !== undefined && <div><dt className="label">Net worth</dt><dd className="figure">{whole(netWorth.closing)}</dd>{change(netWorth)}</div>}
-    </dl>
+    <>
+      <dl className="stats">
+        {cash.closing !== undefined && (
+          <div className={cash.closing < 0 ? "low" : ""}><dt className="label">Cash at end of {span}</dt><dd className="figure">{whole(cash.closing)}</dd>{change(cash)}</div>
+        )}
+        <div className={moneyIn > 0 ? "in" : ""}><dt className="label">Money in</dt><dd className="figure">{whole(moneyIn)}</dd></div>
+        <div><dt className="label">Money out</dt><dd className="figure">{whole(moneyOut)}</dd></div>
+        {netWorth.closing !== undefined && <div><dt className="label">Net worth</dt><dd className="figure">{whole(netWorth.closing)}</dd>{change(netWorth)}</div>}
+      </dl>
+      <p className="hint">Transfers between your own accounts and investment growth aren't in Money in or Money out.</p>
+    </>
   )
 }
 
 // ── What moved ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const statusWords = { recorded: "Gone through", corrected: "Set by hand", expected: "Expected", skipped: "Skipped" } as const
+const statusWords = { recorded: "Gone through", corrected: "Set by hand", arrived: "Gone through", expected: "Expected", skipped: "Skipped" } as const
 
 /** Where a movement comes from, to look at or change it there. */
 const sourceOf = (m: Movement, onEdit: (row: RowId) => void, onOpenAccount: (id: AccountId) => void): () => void =>
@@ -281,12 +293,14 @@ const RecordedMenu = ({ links, m, onDelete, onEdit }: {
   </MenuTrigger>
 )
 
-const nothing = ({ start, when }: Period, span: Span, today: Day): string => {
+const nothing = ({ forecastEnds, start, when }: Period, span: Span, today: Day): string => {
+  if (forecastEnds !== undefined && start > forecastEnds) return "The forecast doesn't go this far."
   const at = span === "day" ? relativeDayInline(start, today) : span === "week" ? (when === "now" ? "this week" : "that week") : `in ${Days.monthName(start)}`
   return when === "past" ? `Nothing in your statements ${at}.` : when === "ahead" ? `Nothing expected ${at}.` : `Nothing has gone through or is expected ${at}.`
 }
 
-const WhatMoved = ({ dealing, onLook, onOpenAccount, over, span }: Pick<Looking, "span" | "onLook"> & {
+const WhatMoved = ({ dealing, onOpenAccount, onOpenDay, over, span }: {
+  readonly span: Span; readonly onOpenDay: (day: Day) => void
   readonly over: Period; readonly dealing: Dealing; readonly onOpenAccount: (id: AccountId) => void
 }) => {
   const { today } = dealing
@@ -299,13 +313,13 @@ const WhatMoved = ({ dealing, onLook, onOpenAccount, over, span }: Pick<Looking,
     // Two alike on one day have the same key.
     <ul className="rows">{all.map((m, i) => <Row key={`${m.key}|${i}`} m={m} dealing={dealing} onEdit={onEdit} onDelete={onDelete} onOpenAccount={onOpenAccount} />)}</ul>
   )
-  const isDone = (m: Movement): boolean => m.kind === "recorded" || m.kind === "corrected"
+  const isDone = (m: Movement): boolean => m.kind !== "expected" && m.kind !== "skipped"
   const groups = span !== "day"
     ? [...Map.groupBy(shown, (m) => m.day)].map(([day, all]) => {
       const relative = relativeDay(day, today), about = over.days.find((d) => d.day === day)
       return {
         key: day, all, heading: (
-          <Button className="day-heading" onPress={() => onLook(day, "day")}>
+          <Button className="day-heading" onPress={() => onOpenDay(day)}>
             <span>{relative === Days.shortDate(day) ? relative : `${relative} · ${Days.shortDate(day)}`}</span>
             {about?.cash !== undefined && <span className={about.isLow ? "warn" : ""}>Cash {whole(about.cash)} at end of day</span>}
           </Button>
@@ -334,10 +348,9 @@ const WhatMoved = ({ dealing, onLook, onOpenAccount, over, span }: Pick<Looking,
 
 // ── Beside it ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const Balance = ({ isOwed, onOpen, over: { account, closing, isApproximate, opening } }: { readonly over: AccountOver; readonly isOwed: boolean; readonly onOpen: () => void }) => {
+const Balance = ({ isOwed, onOpen, over: { account, closing, isApproximate, isLow, opening } }: { readonly over: AccountOver; readonly isOwed: boolean; readonly onOpen: () => void }) => {
   const shown = (c: Cents): Cents => (isOwed ? Money.negate(c) : c)
   const change = closing === undefined || opening === undefined ? Money.zero : Money.subtract(closing, opening)
-  const isLow = closing !== undefined && isCash(account) && closing < Math.max(account.lowBalanceAlert ?? 0, 0)
   const why = closing === undefined ? `Not known: nothing says what ${account.name} had by then, or it's past the forecast.`
     : isApproximate
     ? account.kind === "mortgage" ? "Before the mortgage's last known balance, so it's that balance." : `From before ${account.name}'s last update, so how its value changed since isn't known.`
@@ -360,17 +373,12 @@ const Balances = ({ onOpenAccount, over, span }: { readonly over: Period; readon
   <section aria-labelledby="balances">
     <h2 id="balances">Balances</h2>
     <p className="subtitle">{span === "day" ? "At the end of the day, and the change on it" : `At the end of ${Days.shortDate(over.end)}, and the change over the ${span}`}</p>
-    {kindGroups.map(({ kinds, name, owed }) => {
-      const accounts = over.accounts.filter((a) => kinds.includes(a.account.kind))
-      if (accounts.length === 0) return null
-      const closings = accounts.map((a) => a.closing), total = closings.every((c) => c !== undefined) ? Money.sum(closings) : undefined
-      return (
-        <div key={name} className="balance-group">
-          <h3><span>{name}</span>{total !== undefined && <span>{Money.compactMoney(owed ? Money.negate(total) : total)}</span>}</h3>
-          {accounts.map((a) => <Balance key={a.account.id} over={a} isOwed={owed} onOpen={() => onOpenAccount(a.account.id)} />)}
-        </div>
-      )
-    })}
+    {over.groups.map(({ accounts, isOwed, name, total }) => (
+      <div key={name} className="balance-group">
+        <h3><span>{name}</span>{total !== undefined && <span>{Money.compactMoney(total)}</span>}</h3>
+        {accounts.map((a) => <Balance key={a.account.id} over={a} isOwed={isOwed} onOpen={() => onOpenAccount(a.account.id)} />)}
+      </div>
+    ))}
   </section>
 )
 
@@ -403,15 +411,21 @@ export const CalendarScreen = ({ day, household, onLook, onOpenAccount, session,
   // The tiles show the week the day is in.
   const { days } = useMemo(() => (span === "day" ? period(household, week.start, week.end, today) : over), [household, span, week.start, week.end, today, over])
   const dealing = { household, session, today }
+  const page = useRef<HTMLDivElement>(null)
+  const openDay = (d: Day) => {
+    onLook(d, "day")
+    // What was pressed goes away with the week or month, so the keyboard goes on from the title.
+    page.current?.querySelector("h1")?.focus()
+  }
   return (
-    <div className="calendar">
+    <div className="calendar" ref={page}>
       <Header day={day} span={span} onLook={onLook} household={household} today={today} firstWeekday={firstWeekday} />
-      <DaysOver days={days} today={today} chosen={span === "day" ? day : undefined} isMonth={span === "month"} firstWeekday={firstWeekday} onPick={(d) => onLook(d, "day")} />
+      <DaysOver days={days} today={today} chosen={span === "day" ? day : undefined} isMonth={span === "month"} firstWeekday={firstWeekday} onPick={openDay} />
       <Lows lows={over.lows} today={today} onOpenAccount={onOpenAccount} />
       {over.forecastEnds !== undefined && <p className="hint note">The forecast goes as far as {Days.mediumDate(over.forecastEnds)}, so there are no balances past that.</p>}
       <Figures over={over} span={span} />
       <div className="pair wide">
-        <WhatMoved over={over} span={span} dealing={dealing} onLook={onLook} onOpenAccount={onOpenAccount} />
+        <WhatMoved over={over} span={span} dealing={dealing} onOpenDay={openDay} onOpenAccount={onOpenAccount} />
         <div>
           <Balances over={over} span={span} onOpenAccount={onOpenAccount} />
           <Spending spending={over.spending} />

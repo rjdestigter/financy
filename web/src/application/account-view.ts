@@ -13,6 +13,7 @@ export interface AccountGroup {
   readonly accounts: ReadonlyArray<{ readonly account: Account; readonly balance: Cents }>
 }
 
+/** The groups accounts are listed in, everywhere. */
 export const kindGroups: ReadonlyArray<{ name: string; owed: boolean; kinds: ReadonlyArray<AccountKind> }> = [
   { name: "Cash", owed: false, kinds: ["chequing", "savings", "cash"] },
   { name: "Investments", owed: false, kinds: ["investment"] },
@@ -20,6 +21,10 @@ export const kindGroups: ReadonlyArray<{ name: string; owed: boolean; kinds: Rea
   { name: "Credit cards owed", owed: true, kinds: ["creditCard"] },
   { name: "Loans owed", owed: true, kinds: ["mortgage", "loan"] }
 ]
+
+/** What a group comes to. What's owed is a positive total, and a card or loan with money to spare doesn't lower it. */
+export const groupTotal = (owed: boolean, accounts: ReadonlyArray<{ readonly balance: Cents }>): Cents =>
+  Money.sum(accounts.map((a) => (owed ? Money.cents(Math.max(0, -a.balance)) : a.balance)))
 
 /**
  * What each account has today, everywhere it's shown: the forecast's first day. That's what's recorded, with what's due
@@ -36,7 +41,6 @@ export const accountGroups = (h: Household, today: Day): ReadonlyArray<AccountGr
     const accounts = h.ledger.accounts
       .filter((a) => kinds.includes(a.kind))
       .map((account) => ({ account, balance: balances.get(account.id) ?? Money.zero }))
-    const total = Money.sum(accounts.map((a) => a.balance))
-    return accounts.length === 0 ? [] : [{ name, total: owed ? Money.negate(total) : total, accounts }]
+        return accounts.length === 0 ? [] : [{ name, total: groupTotal(owed, accounts), accounts }]
   })
 }

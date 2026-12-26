@@ -1,11 +1,12 @@
 import { balanceAt, type Forecast, type ForecastItem, madeOf } from "../contexts/forecast/index.ts"
 import { type Household, paidByJobs } from "../contexts/household/index.ts"
 import {
-  type Account, balancesEachDay, balancesOn, findAccount, isCash, isImported, lineage, register, type RegisterRow
+  type Account, balancesEachDay, balancesOn, findAccount, isCash, isImported, isValuedByHand, lineage, moneyInOrOut, register, runsLow
 } from "../contexts/ledger/index.ts"
 import { payoffSchedule } from "../contexts/mortgage/index.ts"
 import { businessCalendar } from "../contexts/calendar/index.ts"
-import { type AccountId, type CategoryId, type Cents, type Day, Days, Money, type RowId } from "../shared-kernel/index.ts"
+import { type AccountId, type CategoryId, type Cents, type Day, Days, type EntryId, Money, remembered, type RowId } from "../shared-kernel/index.ts"
+import { groupTotal, kindGroups } from "./account-view.ts"
 import { lateWords } from "./cash-flow.ts"
 import { colourKey } from "./colour.ts"
 import { type Choices, choicesFor } from "./dealing.ts"
@@ -24,6 +25,15 @@ export interface AccountOver {
   readonly closing: Cents | undefined
   /** From before the account's value was last told, so what it did in between isn't in it. */
   readonly isApproximate: boolean
+  readonly isLow: boolean
+}
+
+export interface GroupOver {
+  readonly name: string
+  /** What's in it is owed, and shown as a positive amount. */
+  readonly isOwed: boolean
+  readonly total: Cents | undefined
+  readonly accounts: ReadonlyArray<AccountOver>
 }
 
 /** What one thing did to one account. */
@@ -55,6 +65,8 @@ export type Movement =
   | Moved & { readonly kind: "recorded"; readonly row: RowId; readonly isImported: boolean }
   /** A difference with a balance set by hand. */
   | Moved & { readonly kind: "corrected" }
+  /** A card's payment that isn't recorded, but that the paying account's balance has in it: the card owes less by it. */
+  | Moved & { readonly kind: "arrived" }
   | Moved & { readonly kind: "expected" | "skipped"; readonly item: ForecastItem; readonly choices: Choices }
 
 export interface DayOver {
@@ -95,6 +107,7 @@ export interface Period {
   readonly end: Day
   readonly when: "past" | "now" | "ahead"
   readonly accounts: ReadonlyArray<AccountOver>
+  readonly groups: ReadonlyArray<GroupOver>
   readonly movements: ReadonlyArray<Movement>
   readonly days: ReadonlyArray<DayOver>
   readonly lows: ReadonlyArray<Low>
@@ -109,14 +122,15 @@ export interface Period {
 
 // ── Balances ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const isValuedByHand = (a: Account): boolean => a.kind === "investment" || a.kind === "asset"
-
 /** What's owed on the mortgage after its payments up to a day. Before its own known balance, that one. */
 const mortgageOwed = ({ daysOff, mortgage }: Household) => {
   if (!mortgage) return undefined
   const { rows } = payoffSchedule(mortgage, businessCalendar(daysOff))
   return (day: Day): Cents => Money.negate(rows.findLast((r) => r.day <= day)?.balance ?? mortgage.balance)
 }
+
+/** Card payments only the paying account's balance knows of. */
+const arrivedIn = ({ inBalance }: Forecast): ReadonlyArray<ForecastItem> => inBalance.filter((i) => i.source.kind === "cardPayment" && i.hasLeft)
 
 type Balances = ReadonlyMap<AccountId, ReadonlyArray<Cents | undefined>>
 
@@ -125,12 +139,18 @@ const balancesOver = (h: Household, f: Forecast, from: Day, through: Day): Balan
   const { today } = f, now = balancesOn(h.ledger, today)
   const past = balancesEachDay(h.ledger, from, Days.earliest(through, Days.addDays(today, -1)))
   const owed = from < today ? mortgageOwed(h) : undefined
+  const openings = new Map(h.ledger.entries.flatMap((e) => (e.kind === "opening" ? [[e.account, e.amount] as const] : [])))
+  const arrived = arrivedIn(f)
   return new Map(h.ledger.accounts.map((a) => {
-    const opening = h.ledger.entries.find((e) => e.kind === "opening" && e.account === a.id)
+    const paid = arrived.filter((i) => i.to === a.id)
+    const recorded = (day: Day): Cents | undefined => {
+      const balance = past.get(a.id)?.[day - from]
+      return balance === undefined ? undefined : Money.sum([balance, ...paid.filter((i) => i.day <= day).map((i) => Money.negate(i.amount))])
+    }
     const before = (day: Day): Cents | undefined =>
       owed && a.id === h.mortgage?.accountID ? owed(day)
         // What an investment or a home is worth was about its first value before that was known.
-        : past.get(a.id)?.[day - from] ?? (isValuedByHand(a) && opening?.kind === "opening" ? opening.amount : undefined)
+        : recorded(day) ?? (isValuedByHand(a) ? openings.get(a.id) : undefined)
     const ahead = (day: Day): Cents | undefined => day > f.through ? undefined : balanceAt(f, a.id, day) ?? now.get(a.id)
     return [a.id, Array.from({ length: through - from + 1 }, (_, i) => {
       const day = Days.addDays(from, i)
@@ -164,20 +184,25 @@ const describing = (h: Household) => {
   return { about, colour }
 }
 
-const byDayThenKind = { recorded: 0, corrected: 0, expected: 1, skipped: 2 } as const
+const byDayThenKind = { recorded: 0, corrected: 0, arrived: 0, expected: 1, skipped: 2 } as const
 const inOrder = (a: Movement, b: Movement): number =>
   a.day - b.day || byDayThenKind[a.kind] - byDayThenKind[b.kind] || Number(a.amount <= 0) - Number(b.amount <= 0) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
 
+/** The row the money left from, of each transfer with both sides known. */
+const departuresOf = remembered((ledger: Household["ledger"]): ReadonlyMap<EntryId, RowId> =>
+  new Map([...Map.groupBy(register(ledger).filter((r) => r.isMove), (r) => r.entry)].flatMap(([entry, rows]) =>
+    (rows.length < 2 ? [] : [[entry, rows.reduce((so, r) => (r.amount < so.amount ? r : so)).row] as const]))))
+
 const happened = (h: Household, start: Day, end: Day): ReadonlyArray<Movement> => {
   const { about, colour } = describing(h), jobs = paidByJobs(h)
-  const isMortgage = (r: RegisterRow): boolean => findAccount(h.ledger, r.account)?.kind === "mortgage"
+  const accounts = new Map(h.ledger.accounts.map((a) => [a.id, a])), departures = departuresOf(h.ledger)
   const recorded = [...Map.groupBy(register(h.ledger).filter((r) => r.day >= start && r.day <= end), (r) => r.entry).values()].flatMap((rows) => {
     // A transfer with both sides here is one, told from where the money left.
     const [r, other] = rows.toSorted((a, b) => a.amount - b.amount)
     if (!r) return []
-    const filed = r.parts.filter((p) => p.category !== undefined)
-    // What's filed of a transfer, such as a loan's payment, is spending. The mortgage's own side never is.
-    const counted = isMortgage(r) ? [] : r.isMove ? filed : r.parts, isTransfer = isMortgage(r) || (r.isMove && filed.length === 0)
+    const left = departures.get(r.entry), account = accounts.get(r.account)
+    const filed = r.parts.filter((p) => p.category !== undefined), counted = moneyInOrOut(r, account, left !== undefined && left !== r.row)
+    const isTransfer = account?.kind === "mortgage" || (r.isMove && filed.length === 0)
     return [{
       kind: "recorded" as const, key: r.row, row: r.row, isImported: isImported(r.posting), day: r.day, name: r.payee || "No name",
       detail: about(r.account, other?.account, r.parts, isTransfer, r.memo),
@@ -186,11 +211,20 @@ const happened = (h: Household, start: Day, end: Day): ReadonlyArray<Movement> =
       isPay: r.posting.settles !== undefined && jobs.has(r.posting.settles.item), colour: colour(r.category ?? filed[0]?.category, isTransfer)
     }]
   })
-  const corrected = h.ledger.entries.flatMap((e): ReadonlyArray<Movement> => e.kind !== "adjustment" || e.day < start || e.day > end ? [] : [{
+  const corrected = h.ledger.entries.flatMap((e): ReadonlyArray<Movement> => e.kind !== "adjustment" || e.amount === 0 || e.day < start || e.day > end ? [] : [{
     kind: "corrected", key: e.id, day: e.day, name: "Balance set by hand", detail: about(e.account, undefined, [], false, "The difference with the transactions here"),
     account: e.account, amount: e.amount, changes: [{ account: e.account, amount: e.amount }], counted: [], isTransfer: false, isPay: false, colour: undefined
   }])
   return [...recorded, ...corrected]
+}
+
+const arrivals = (h: Household, f: Forecast, start: Day, end: Day): ReadonlyArray<Movement> => {
+  const { about } = describing(h)
+  return arrivedIn(f).flatMap((i): ReadonlyArray<Movement> => i.to === undefined || i.day < start || i.day > end ? [] : [{
+    kind: "arrived", key: `arrived|${i.id}`, day: i.day, name: i.name, account: i.account, amount: i.amount,
+    detail: about(i.account, i.to, [], true, `In ${findAccount(h.ledger, i.account)?.name ?? "the account"}'s balance already`),
+    changes: [{ account: i.to, amount: Money.negate(i.amount) }], counted: [], isTransfer: true, isPay: false, colour: undefined
+  }])
 }
 
 const awaited = (h: Household, f: Forecast, start: Day, end: Day): ReadonlyArray<Movement> => {
@@ -250,20 +284,24 @@ export const period = (h: Household, start: Day, end: Day, today: Day): Period =
   const last = end - start + 1
   const over = (of: ReadonlyArray<Account>): TotalOver => ({ opening: totalOf(of.map((a) => at(a, 0))), closing: totalOf(of.map((a) => at(a, last))) })
   const movements = [
-    ...happened(h, start, Days.earliest(end, today)), ...awaited(h, f, Days.latest(start, today), end)
+    ...happened(h, start, Days.earliest(end, today)), ...arrivals(h, f, start, end), ...awaited(h, f, Days.latest(start, today), end)
   ].toSorted(inOrder)
   const byDay = Map.groupBy(movements, (m) => m.day)
   const cash = accounts.filter((a) => isCash(a) && a.includeInCash)
-  const isLow = (a: Account, balance: Cents | undefined): balance is Cents => balance !== undefined && balance < Math.max(a.lowBalanceAlert ?? 0, 0)
+  const isLow = (a: Account, balance: Cents | undefined): balance is Cents => balance !== undefined && runsLow(a, balance)
+  const each = accounts.map((account): AccountOver => {
+    const isMortgage = account.id === h.mortgage?.accountID, closing = at(account, last)
+    const told = isMortgage ? h.mortgage.balanceDate : account.known.day
+    return {
+      account, opening: at(account, 0), closing, isLow: account.includeInCash && isLow(account, closing),
+      isApproximate: (isMortgage || isValuedByHand(account)) && end < today && end < told
+    }
+  })
   return {
-    start, end, when: end < today ? "past" : start > today ? "ahead" : "now", movements,
-    accounts: accounts.map((account) => {
-      const isMortgage = account.id === h.mortgage?.accountID
-      const told = isMortgage ? h.mortgage.balanceDate : account.known.day
-      return {
-        account, opening: at(account, 0), closing: at(account, last),
-        isApproximate: (isMortgage || isValuedByHand(account)) && end < today && end < told
-      }
+    start, end, when: end < today ? "past" : start > today ? "ahead" : "now", movements, accounts: each,
+    groups: kindGroups.flatMap(({ kinds, name, owed }) => {
+      const mine = each.filter((a) => kinds.includes(a.account.kind)), known = mine.flatMap((a) => (a.closing === undefined ? [] : [{ balance: a.closing }]))
+      return mine.length === 0 ? [] : [{ name, isOwed: owed, accounts: mine, total: known.length < mine.length ? undefined : groupTotal(owed, known) }]
     }),
     days: Array.from({ length: last }, (_, i) => {
       const day = Days.addDays(start, i), real = (byDay.get(day) ?? []).filter((m) => m.kind !== "skipped")
@@ -312,11 +350,12 @@ const distance = (days: number): string =>
   : days < 730 ? `${Math.max(2, Math.round(days / 30.44))} months` : `${Math.round(days / Days.daysPerYear)} years`
 
 /** "In 3 weeks · forecast": how far away it is, and what it rests on. */
-export const whereItIs = (span: Span, day: Day, today: Day, firstWeekday: Days.Weekday): string => {
+export const whereItIs = (span: Span, day: Day, today: Day, firstWeekday: Days.Weekday, last: Day): string => {
   const { end, start } = spanAround(span, day, firstWeekday), now = spanAround(span, today, firstWeekday)
-  const named = (last: string, next: string, far: string): string => {
-    const isPast = end < today, words = Math.abs(units) === 1 ? (isPast ? last : next) : isPast ? `${far} ago` : `In ${far}`
-    return `${words} · ${isPast ? "from your statements" : "forecast"}`
+  const named = (previous: string, next: string, far: string): string => {
+    const isPast = end < today
+    const words = Math.abs(units) === 1 ? (isPast ? previous : next) : isPast ? `${far} ago` : `In ${far}`
+    return `${words} · ${isPast ? "from your statements" : start > last ? "past the forecast" : "forecast"}`
   }
   const months = ({ month, year }: Days.CivilDate): number => year * 12 + month
   const units = span === "day" ? day - today : span === "week" ? (start - now.start) / 7 : months(Days.civil(start)) - months(Days.civil(today))

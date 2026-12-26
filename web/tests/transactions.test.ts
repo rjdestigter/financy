@@ -125,6 +125,22 @@ describe("changing one", () => {
       expect(noteOnly({ ...base, ...e })).toEqual(expected)
     }
   })
+  it("the tax kept back from a withdrawal stays when its amount or account changes", () => {
+    const a = chequing(), b = savings(), other = account("Other", 0, "2026-12-06"), tax = demo().ledger.categories.find((c) => c.role === "incomeTax")!.id
+    const h = home([a, b, other], [], [{
+      kind: "recorded", id: uid(1) as EntryId, day: d("2026-12-08"), payee: "Withdrawal", memo: "", isMove: true,
+      postings: [
+        { to: "account", account: b.id, amount: $(-1250), row: uid(2) as RowId, recordedAt: 5 as Moment }, { to: "account", account: a.id, amount: $(1000), row: uid(3) as RowId, recordedAt: 5 as Moment },
+        { to: "category", category: tax, amount: $(250) }
+      ]
+    }]), was = opened(h)
+    for (const more of [{ amount: $(1260) }, { to: other.id }]) {
+      const now = last(after(h, changeTransaction(h, was, { ...was.typed, ...more }, today, fresh())))
+      expect(now.postings).toContainEqual({ to: "category", category: tax, amount: $(250) })
+      expect(accountPostings(now)[1]!.amount).toBe((more.amount ?? $(1250)) - $(250))
+    }
+    expect(why(changeTransaction(h, was, { ...was.typed, amount: $(250) }, today, fresh()))).toBe("$250.00 of it was kept back, so it should be more than that.")
+  })
   it("a move seen only where it came in gets its other side, the right way round", () => {
     const a = chequing(), b = savings()
     const h = home([a, b], [], [{

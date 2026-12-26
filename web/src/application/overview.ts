@@ -6,6 +6,7 @@ import { type Account, type AccountKind, findAccount, register } from "../contex
 import { payoffSchedule } from "../contexts/mortgage/index.ts"
 import { businessCalendar } from "../contexts/calendar/index.ts"
 import { type AccountId, type Cents, type Day, Days, Money } from "../shared-kernel/index.ts"
+import { groupTotal } from "./account-view.ts"
 import { colourKey } from "./colour.ts"
 import { type Choices, choicesFor } from "./dealing.ts"
 import { notCounted, outlook, usualEnd } from "./household-forecast.ts"
@@ -164,7 +165,7 @@ const glance = (h: Household, f: Forecast): ReadonlyArray<Glance> => {
       label: "Investments", value: whole(total(investments)), note: investments.map((a) => `${a.name} ${whole(a.balance)}`).join(" · ")
     }]),
     ...(home.length === 0 ? [] : [{ label: "Home & assets", value: whole(total(home)), note: "Your estimate" }]),
-    { label: "Credit cards owed", value: whole(Money.negate(total(of("creditCard")))), ...(payers.length > 0 ? { note: `Paid from ${payers.join(", ")}` } : {}) },
+    { label: "Credit cards owed", value: whole(groupTotal(true, of("creditCard"))), ...(payers.length > 0 ? { note: `Paid from ${payers.join(", ")}` } : {}) },
     ...mortgageFree(h)
   ]
 }
