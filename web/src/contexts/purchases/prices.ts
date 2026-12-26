@@ -39,10 +39,13 @@ const unitOf = ({ quantity, unit }: Purchase, item: CatalogueItem): Unit | undef
   return quantity || its.of.startsWith("each") ? its : undefined
 }
 
-/** The prices that can be compared with the latest one, oldest first. */
+/** The prices that can be compared with the latest one, oldest first. None when it isn't known what the latest one is for. */
 export const pricesOf = (item: CatalogueItem, bought: ReadonlyArray<Purchase>): ReadonlyArray<Price> => {
-  const all = bought.flatMap((purchase) => { const unit = unitOf(purchase, item); return unit ? [{ purchase, unit }] : [] }), last = all.at(-1)?.unit
-  return last === undefined ? [] : all.flatMap(({ purchase, unit }) => (unit.of === last.of ? [{ purchase, each: unitPrice(purchase) * (last.size / unit.size) }] : []))
+  const newest = bought.at(-1), last = newest && unitOf(newest, item)
+  return last === undefined ? [] : bought.flatMap((purchase) => {
+    const unit = unitOf(purchase, item)
+    return unit?.of === last.of ? [{ purchase, each: unitPrice(purchase) * (last.size / unit.size) }] : []
+  })
 }
 
 /** The last price against the first, 0.1 for 10% more. Undefined until there are two to compare. */
