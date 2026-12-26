@@ -90,7 +90,11 @@ test("a household whose file is taken away while it's open can be saved again", 
 test("UA-13: the menus follow the sidebar, and what's chosen in them happens", async () => {
   const folder = await mkdtemp(join(tmpdir(), "financy-e2e-"))
   const { app, page } = await start(folder)
+  // Nothing that needs a household can be chosen without one.
+  const canFind = () => app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.items.find((m) => m.label === "Edit")!.submenu!.items[0]!.enabled)
+  expect(await canFind()).toBe(false)
   await page.getByRole("button", { name: "Look around a sample household" }).click()
+  await expect.poll(canFind).toBe(true)
   const view = () => app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.items.find((m) => m.label === "View")!.submenu!.items
     .map((i) => (i.type === "separator" ? "" : `${i.label} ${i.accelerator ?? ""}`.trim())).slice(0, 6))
   await page.locator(".screens .place").nth(1).click({ button: "right" })
