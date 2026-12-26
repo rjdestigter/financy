@@ -55,6 +55,12 @@ describe("it went through", () => {
     const less = after(h, markAsDone(h, find(h, today, "Out"), d(today), fresh(), { amount: $(4500) }))
     expect([fund, a].map((x) => balanceOn(less.ledger, x.id, d(today)))).toEqual([$(45_000), $(7500)])
   })
+  it("a changed amount is taxed for what it is, also when the planned one was too small for any", () => {
+    const fund = account("RRSP", 50_000, "2026-12-06", { kind: "investment", registration: "rrsp" }), a = chequing()
+    const h = home([fund, a], [transfer("Out", 0.01, on("2026-12-15"), fund, a)]), today = "2026-12-15"
+    const marked = after(h, markAsDone(h, find(h, today, "Out"), d(today), fresh(), { amount: $(4500) }))
+    expect([fund, a].map((x) => balanceOn(marked.ledger, x.id, d(today)))).toEqual([$(45_000), $(7500)])
+  })
   it("a mortgage payment says what it was made of", () => {
     const h = demo(), today = "2026-12-07"
     const payment = householdForecast(h, d(today)).items.find((i) => i.source.kind === "mortgagePayment")!
@@ -196,6 +202,11 @@ describe("on another day", () => {
     const cover = find(go, "2026-12-07", "Visa payment", "2026-12-17")
     expect(why(moveThisOne(go, cover, d("2026-12-14"), today))).toBe("It can't be paid before the charge it covers, on Dec 15, 2026.")
     expect(Result.getOrThrow(moveThisOne(go, cover, d("2027-01-04"), today)).says).toBe("Moved Visa payment to Jan 4, 2027, from Dec 17, 2026.")
+    // Two alike on one day: the one that was picked moves.
+    const alike = home([a, visa], [1, 2].map(() => bill("Fare", 40, on("2026-12-15"), visa)))
+    const [, second] = ahead(alike, "2026-12-07").items.filter((i) => i.slot?.key.kind === "charge")
+    const command = Result.getOrThrow(moveThisOne(alike, second!, d("2026-12-18"), today)).command
+    expect(command).toMatchObject({ command: { payment: second!.slot!.key } })
     // Weekly charges: the next payment is much nearer than a month.
     const weekly = home([a, visa], ["2026-12-10", "2026-12-17", "2026-12-24"].map((x) => bill("Lunch", 80, on(x), visa)))
     const lunch = weekly.scheduling.items[0]!
@@ -206,6 +217,21 @@ describe("on another day", () => {
     }
     const then = after(go, moveThisOne(go, cover, d("2026-12-18"), today))
     expect([days(ahead(then, "2026-12-07"), "Hydro"), days(ahead(then, "2026-12-07"), "Visa payment")]).toEqual([["2026-12-15"], ["2026-12-09", "2026-12-18"]])
+  })
+})
+
+describe("a moved card payment that was made", () => {
+  it("stays made when a later one is moved", () => {
+    const a = chequing(5000, "2026-12-09")
+    const visa = account("Visa", -200, "2026-12-01", {
+      kind: "creditCard", paidFrom: a.id, cardHabit: { kind: "statementInFull", statementDay: 20, dueDay: 11 },
+      movedPayments: [{ kind: "statement", closing: d("2026-11-20"), to: d("2026-12-09") }]
+    })
+    const h = home([a, visa], [bill("Fun", 90, on("2026-12-14"), visa)]), today = d("2026-12-10")
+    const [next, ...none] = ahead(h, "2026-12-10").items.filter((i) => i.source.kind === "cardPayment")
+    expect([next!.nominal, none]).toEqual([d("2027-01-11"), []])
+    const moved = after(h, moveThisOne(h, next!, d("2027-01-08"), today))
+    expect(days(ahead(moved, "2026-12-10"), "Visa payment")).toEqual(["2027-01-08"])
   })
 })
 
@@ -248,6 +274,9 @@ describe("by itself", () => {
     expect(recorded(open(with_({ recordsItselfFrom: d("2026-12-04") }), "2026-12-05"))).toEqual([])
     expect(recorded(open(with_({ skipped: [d("2026-12-03")] }), "2026-12-05"))).toEqual([])
     expect(recorded(open(with_({ isActive: false }), "2026-12-05"))).toEqual([])
+    // What was due while it was paused isn't gone back for when it's on again.
+    const looked = open(with_({ isActive: false }), "2027-01-20").scheduling.recordedThrough
+    expect(looked).toBe(d("2027-01-20"))
     const known = { ...a, known: { ...a.known, day: d("2026-12-04") } }
     const later = home([known], [rent!])
     expect(recorded(open({ ...later, scheduling: { ...later.scheduling, recordedThrough: d("2026-12-02") } }, "2026-12-05"))).toEqual([])

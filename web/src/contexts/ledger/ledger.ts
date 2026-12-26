@@ -240,14 +240,19 @@ const isFor = (move: CardPaymentMove, key: CardPaymentKey): boolean =>
     ? move.kind === "statement" && move.closing === key.closing
     : move.kind === "charge" && move.item === key.item && move.nominal === key.nominal
 
+/**
+ * How long a move is kept after the day it's to, in days. Until the statement it was for is behind us, it still says that a
+ * balance as of that day has the payment.
+ */
+const movesKept = 62
+
 const decideMoveCardPayment = (
   ledger: Ledger,
   { card, payment, to, today }: Extract<LedgerCommand, { kind: "moveCardPayment" }>
 ): Decision => {
   const account = findAccount(ledger, card)
   if (!account) return refuse("unknownAccount", "That card isn't there any more.")
-  // Days gone by move nothing any more.
-  const others = (account.movedPayments ?? []).filter((m) => m.to >= today && !isFor(m, payment))
+  const others = (account.movedPayments ?? []).filter((m) => m.to >= Days.addDays(today, -movesKept) && !isFor(m, payment))
   return Result.succeed([{ kind: "cardPaymentsMoved", card, moves: to === undefined ? others : [...others, { ...payment, to }] }])
 }
 

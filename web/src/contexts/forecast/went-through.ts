@@ -128,9 +128,11 @@ export const entryFor = (
 
 /** Tax kept from a withdrawal: the forecast's own figure, or what the bank would keep from another amount. */
 export const heldFrom = (ledger: Ledger, item: ForecastItem, items: ReadonlyArray<ForecastItem>, amount: Cents): Cents => {
-  const held = items.find((i) => i.source.kind === "taxHeldBack" && i.source.from === item.id)
-  if (!held) return Money.zero
-  if (amount === Math.abs(item.amount)) return Money.negate(held.amount)
+  if (item.amount > 0) return Money.zero
+  if (amount === Math.abs(item.amount)) {
+    const held = items.find((i) => i.source.kind === "taxHeldBack" && i.source.from === item.id)
+    return held ? Money.negate(held.amount) : Money.zero
+  }
   const from = findAccount(ledger, item.account), to = item.to === undefined ? undefined : findAccount(ledger, item.to)
   return from ? withTax(amount, from, to).held : Money.zero
 }

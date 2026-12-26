@@ -54,7 +54,7 @@ export const movesOnto = (card: AccountId, items: ReadonlyArray<ForecastItem>): 
 
 // ── Payments that can be moved ──────────────────────────────────────────────────────────────────────────────────────
 
-const keyText = (k: CardPaymentKey): string => (k.kind === "statement" ? `s|${k.closing}` : `c|${k.item}|${k.nominal}`)
+export const keyText = (k: CardPaymentKey): string => (k.kind === "statement" ? `s|${k.closing}` : `c|${k.item}|${k.nominal}`)
 
 /** The day each payment moved by hand goes on. */
 type HandMoves = ReadonlyMap<string, Day>

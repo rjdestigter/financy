@@ -82,11 +82,15 @@ export const paidByJobs = (h: Pick<Household, "payroll">): ReadonlySet<Scheduled
   new Set(jobsOf(h).flatMap((job) => (job.ruleID ? [job.ruleID] : [])))
 
 /** What the rest of the household knows that says what can be done with a scheduled payment. */
-export const schedulingFacts = (h: Household): SchedulingFacts => ({
-  calendar: businessCalendar(h.daysOff),
-  matches: settledCount(h.ledger),
-  paidByJob: paidByJobs(h)
-})
+export const schedulingFacts = (h: Household): SchedulingFacts => {
+  const known = facts.get(h)
+  if (known) return known
+  const found = { calendar: businessCalendar(h.daysOff), matches: settledCount(h.ledger), paidByJob: paidByJobs(h) }
+  facts.set(h, found)
+  return found
+}
+/** A household never changes, so what it knows is found once: a list asks for each of its rows. */
+const facts = new WeakMap<Household, SchedulingFacts>()
 
 export const change = (h: Household, c: HouseholdCommand): Result.Result<Household, HouseholdRefusal> =>
   Match.value(c).pipe(
