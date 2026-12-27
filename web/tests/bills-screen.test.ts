@@ -50,6 +50,13 @@ describe("what it says", () => {
     const changes = (...totals: ReadonlyArray<number>) => billHistory({ ...here.biller, received: totals.map((t, i): Bill => ({ ...bill!, id: id() as PartId, date: d(`2026-0${i + 1}-05`), lines: [line(t)] })) }).changes.map((c) => [c.from, c.to])
     expect([changes(1000, 1010), changes(1000, 1011), changes(499, 900), changes(1000, 499, 1200)]).toEqual([[], [[10, 10.11]], [], [[10, 12]]])
   })
+  it("two lines of one name for two meters have prices of their own, and a tax is no price of what's used", () => {
+    const { biller } = of(demo()), [a, b] = biller.template.lines, tax = biller.template.lines.find((l) => l.basis === "tax")!, line = (billLineID: PartId, amount: number) => ({ id: id() as never, name: "Energy", amount: amount as Cents, quantity: 100, unit: "kWh", billLineID })
+    const bills = ["2026-01-05", "2026-02-05"].map((date): Bill => ({ ...biller.received![0]!, id: id() as PartId, date: d(date), lines: [line(a!.id, 1000), line(b!.id, 2000)] }))
+    expect(billHistory({ ...biller, received: bills }).changes).toEqual([])
+    const power = biller.template.meters[0]!, taxed = { ...biller, template: { ...biller.template, lines: biller.template.lines.map((l) => (l.id === tax.id ? { ...l, isUsage: true, meterID: power.id } : l)) } }
+    expect(billHistory(taxed).meters[0]!.prices).toEqual(billHistory(biller).meters[0]!.prices)
+  })
   it("IM-99: every bar has a name that fits, and the year where it changes", () => {
     const days = ["2025-11-08", "2025-12-08", "2026-01-08"].map(d), said = (room: number) => barLabels(days, room).map((l) => `${l.month}|${l.year ?? ""}`)
     expect([said(44), said(43.9), said(26), said(25.9)]).toEqual([["Nov ’25|", "Dec ’25|", "Jan ’26|"], ["Nov|’25", "Dec|", "Jan|’26"], ["Nov|’25", "Dec|", "Jan|’26"], ["N|’25", "D|", "J|’26"]])
@@ -126,7 +133,7 @@ describe("the breakdown", () => {
   })
   it("a price or a use past any bill is refused", () => {
     const h = demo(), power = of(h).biller.template.meters[0]!, tooMuch = "That makes a bill more than Financy can keep. Check the figure."
-    expect([editLine(h, of(h), lineOf(h, "Electricity energy"), { perUnit: 100_000_000_000_000 }), setUse(h, of(h), power, 1, 1e300)].map(whyNot)).toEqual([tooMuch, tooMuch])
+    expect([editLine(h, of(h), lineOf(h, "Electricity energy"), { perUnit: 100_000_000_000_000 }), setUse(h, of(h), power, 1, 1e300)].map(whyNot)).toEqual([tooMuch, "That's past 1,000,000,000. Check it."])
   })
   it("what stands for the mortgage's payment can't have one", () => {
     const h = demo(), like = withoutBreakdown(h)[0]!, standsIn = { ...like, id: h.mortgage!.paymentRuleID, name: "Mortgage" }
@@ -176,7 +183,7 @@ describe("a bill", () => {
     ])
   })
   it("starts as what the payment it's for is likely to be", () => {
-    const h = demo(), early = d("2026-12-19"), late = d("2026-12-21"), of_ = of(h), total = (day: typeof early) => Money.sum(billToFill(h, of_, day, fresh).lines.map((l) => l.amount))
+    const h = demo(), early = d("2026-12-19"), late = d("2026-12-21"), { rises: _, ...item } = of(h).item, of_: BillerHere = { ...of(h), item }, total = (day: typeof early) => Money.sum(billToFill(h, of_, day, fresh).lines.map((l) => l.amount))
     const likely = (on: string) => Money.sum(estimate(of_.biller.template, d(on)).map((l) => l.amount))
     expect([total(early), total(late)]).toEqual([likely("2026-12-20"), likely("2027-01-20")])
     expect(likely("2026-12-20")).not.toBe(likely("2027-01-20"))
@@ -191,7 +198,14 @@ describe("a bill", () => {
   it("a number that isn't one isn't kept", () => {
     const h = demo(), bill = billToFill(h, of(h), today, fresh)
     expect(whyNot(saveBill(h, of(h), { ...bill, readings: [{ meterID: bill.readings[0]!.meterID, amount: Infinity }] }, today, fresh))).toBe("Type a number for what was used.")
+    expect(whyNot(saveBill(h, of(h), { ...bill, readings: [{ meterID: bill.readings[0]!.meterID, amount: 1e308 }] }, today, fresh))).toBe("Something used is past 1,000,000,000. Check it.")
     expect(readNumber("9".repeat(400))).toBeUndefined()
+  })
+  it("in a later year, costs what the forecast has with prices grown", () => {
+    const h = demo(), { item } = of(h), rising: Household = { ...h, scheduling: { items: h.scheduling.items.map((i) => (i.id === item.id ? { ...i, rises: { from: d("2025-01-01"), rate: 0.1 } } : i)) } }
+    const later = d("2027-12-09"), here = of(rising), coming = scheduledDetails(rising, here.item, later).dates[0]!, filled = Money.sum(billToFill(rising, here, later, fresh).lines.map((l) => l.amount))
+    expect([estimateOf(rising, here, later).total, filled]).toEqual([coming.amount, coming.amount])
+    expect(filled).toBeGreaterThan(Money.sum(estimate(here.biller.template, coming.nominal).map((l) => l.amount)))
   })
   it("typed in by hand, it leaves the days its payments are on alone", () => {
     fc.assert(fc.property(fc.integer({ min: -30, max: 30 }), (away) => {
