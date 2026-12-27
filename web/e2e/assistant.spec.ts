@@ -106,6 +106,23 @@ test("Claude's desktop app is connected with one click, and the rest of its sett
   await rm(folder, { recursive: true, force: true })
 })
 
+test("an assistant can't start the setup while dropped files are being read", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "fin-")), app = await _electron.launch({
+    args: [...(process.getuid?.() === 0 ? ["--no-sandbox"] : []), "."],
+    env: { ...process.env as Record<string, string>, FINANCY_FOLDER: folder, FINANCY_TODAY: "2026-12-07" }
+  })
+  const page = await app.firstWindow(), starts = page.getByRole("button", { name: "Let an AI assistant set it up" })
+  await expect(starts).toBeEnabled()
+  await page.evaluate(() => {
+    Blob.prototype.arrayBuffer = () => new Promise(() => {})
+  })
+  const picking = page.waitForEvent("filechooser")
+  await page.getByRole("button", { name: /Drop your bank downloads here/ }).click()
+  await (await picking).setFiles({ name: "chequing.csv", mimeType: "text/csv", buffer: Buffer.from("Date,Amount\n") })
+  await expect(starts).toBeDisabled()
+  await app.close()
+})
+
 test("an assistant does the first-run setup, and the person checks it", async () => {
   const folder = await mkdtemp(join(tmpdir(), "fin-")), launch = () => _electron.launch({
     args: [...(process.getuid?.() === 0 ? ["--no-sandbox"] : []), "."],

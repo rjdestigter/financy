@@ -24,8 +24,10 @@ import { useDrop } from "./use-importing.tsx"
 type Step = "welcome" | "accounts" | "regular" | "forecast"
 const steps = [{ id: "accounts", name: "Your accounts" }, { id: "regular", name: "What repeats" }, { id: "forecast", name: "Your forecast" }] as const satisfies ReadonlyArray<{ readonly id: Step; readonly name: string }>
 
-const Welcome = ({ onAssistant, onFiles, onStart, problem, session, stillWanted }: {
+const Welcome = ({ isReading, onAssistant, onFiles, onStart, problem, session, stillWanted }: {
   readonly session: Session; readonly problem: string | undefined; readonly onFiles: (files: ReadonlyArray<File>) => void; readonly onStart: () => void
+  /** Files that were dropped are still being read, and go along with what's set up. */
+  readonly isReading: boolean
   /** Missing where no assistant can reach. */
   readonly onAssistant: (() => void) | undefined
   /**
@@ -62,7 +64,7 @@ const Welcome = ({ onAssistant, onFiles, onStart, problem, session, stillWanted 
       <p className="hint">From your bank's website, not its phone app: 6 months of each account, as QFX or OFX (it may say Quicken or Money), or else CSV.</p>
       <div className="links">
         <Button className="link" isDisabled={loading === "file"} isPending={loading === "sample"} onPress={() => void load("sample", openSample)}><Eye />Try a sample household</Button>
-        {onAssistant && <Button className="link" isDisabled={loading !== undefined} onPress={onAssistant}><Hand />Let an AI assistant set it up</Button>}
+        {onAssistant && <Button className="link" isDisabled={loading !== undefined || isReading} onPress={onAssistant}><Hand />Let an AI assistant set it up</Button>}
         <Button className="link" onPress={() => setShows("private")}><Lock />What stays private</Button>
         <Button className="link" onPress={onStart}>No downloads? Start without</Button>
       </div>
@@ -165,7 +167,7 @@ export const Setup = ({ isOpening, problem, session, startsAt }: {
       <main ref={page}>
         <div className="setup-page" inert={isOpening}>
           {step !== "welcome" && problem && <Problem text={problem} />}
-          {step === "welcome" ? <Welcome stillWanted={stillWanted} session={session} problem={problem} onFiles={(some) => void add(some)} onStart={() => go("accounts")} onAssistant={assistants && withAssistant} />
+          {step === "welcome" ? <Welcome stillWanted={stillWanted} isReading={reading > 0} session={session} problem={problem} onFiles={(some) => void add(some)} onStart={() => go("accounts")} onAssistant={assistants && withAssistant} />
             : step === "accounts" ? <SetupAccounts draft={draft} built={built} onChange={setDraft} onFiles={(some) => void add(some)} />
             : step === "regular"
             ? <SetupRegular found={found} household={household} hasFiles={accounts.some((a) => a.transactions > 0)} onTurn={(one, isOn) => setLooked(lookedAt(looked, turned(found, one, isOn)))} />

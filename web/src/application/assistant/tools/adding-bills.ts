@@ -79,8 +79,11 @@ const ratesChanged = (before: BillTemplate, now: BillTemplate): ReadonlyArray<st
 
 const adding = { biller: needed(text("The biller's name from get_finance_context, e.g. \"Enmax\"")), ...onBill, source: text("e.g. the PDF's file name") }
 
+/** What's scheduled by a name as it's told here, without its account number. */
+const toldAs = (h: Household, name: string): ReadonlyArray<ScheduledItem> => h.scheduling.items.filter((i) => nameKey(withoutNumbers(i.name)) === nameKey(name))
+
 const add = ({ biller, ...sent }: Given<typeof adding>, asked: Asked) => Result.gen(function*() {
-  const { fresh, household: h, today } = asked, called = h.scheduling.items.filter((i) => nameKey(withoutNumbers(i.name)) === nameKey(biller)), [one] = called
+  const { fresh, household: h, today } = asked, called = toldAs(h, biller), [one] = called
   // It may be told by a name without its account number, which the app has with it.
   const file = yield* failed(checkedBill(billOf(one && called.length === 1 ? one.name : biller, sent)))
   const plain = yield* failed(filing(h, file, today, fresh)), { of } = plain.filed
@@ -188,7 +191,8 @@ const madeNew = (h: Household, sent: SettingUp, total: Cents, { fresh, today }: 
 })
 
 const setUp = (sent: SettingUp, asked: Asked) => Result.gen(function*() {
-  const { fresh, household: h, today } = asked, { document } = sent.firstBill, had = h.scheduling.items.find((i) => nameKey(i.name) === nameKey(sent.name))
+  const { fresh, household: h, today } = asked, { document } = sent.firstBill, exact = h.scheduling.items.find((i) => nameKey(i.name) === nameKey(sent.name)), called = exact ? [exact] : toldAs(h, sent.name), [had] = called
+  if (called.length > 1) return yield* refuse(`${counted(called.length, "scheduled item")} are called “${sent.name}” here, without their account numbers. The person can rename one in the app.`)
   if (had) yield* existing(h, had)
   const name = had?.name ?? sent.name, template = yield* templateFrom(sent, fresh), file = yield* failed(checkedBill(billOf(name, sent.firstBill)))
   const item = had ?? (yield* madeNew(h, sent, sent.firstBill.total, asked)), keeps = yield* maybe(document, (path) => keptAs(path, name, file.date))

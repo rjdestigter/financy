@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { chmod, copyFile, mkdir, open, readFile, rename, rm, stat } from "node:fs/promises"
+import { chmod, copyFile, mkdir, open, readFile, realpath, rename, rm, stat } from "node:fs/promises"
 import { homedir } from "node:os"
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path"
 import { type Copied, documentKind, documentKinds } from "../application/documents.ts"
@@ -43,6 +43,11 @@ export const documentsFolder = (path: string): DocumentsFolder => {
     const place = resolve(path, name), within = relative(path, place)
     return within === "" || within.startsWith("..") || isAbsolute(within) || !documentKinds.some((k) => k === documentKind(place)) ? undefined : place
   }
+  /** Whether it's in the folder for real: one of the folders in there can be a link to somewhere else. */
+  const isInside = async (place: string): Promise<boolean> => {
+    const within = relative(await realpath(path), await realpath(place))
+    return !within.startsWith("..") && !isAbsolute(within)
+  }
   const keep: DocumentsFolder["keep"] = async (sent, as) => {
     const from = fromHome(sent), wanted = placeOf(as), kind = documentKind(from)
     if (!wanted || documentKind(wanted) !== kind) return { problem: `The bill's document should be a PDF or a picture, not .${kind}.` }
@@ -52,12 +57,13 @@ export const documentsFolder = (path: string): DocumentsFolder => {
     const scrap = join(dirname(wanted), `.${randomUUID()}.tmp`)
     try {
       if (kind === "pdf" && await startOf(from) !== "%PDF") return { problem: `${basename(from)} isn't a PDF.` }
-      const { at, isThere } = await placeFor(from, wanted), kept = { as: relative(path, at).replaceAll("\\", "/") }
-      if (isThere) return kept
-      for (const folder of [path, dirname(at)]) {
+      for (const folder of [path, dirname(wanted)]) {
         await mkdir(folder, { recursive: true, mode: 0o700 })
+        if (!await isInside(folder)) return { problem: `The folder for its copy, ${basename(folder)}, is a link to somewhere else.` }
         await chmod(folder, 0o700)
       }
+      const { at, isThere } = await placeFor(from, wanted), kept = { as: relative(path, at).replaceAll("\\", "/") }
+      if (isThere) return kept
       // Under a name nobody looks at until it's whole.
       await copyFile(from, scrap)
       await chmod(scrap, 0o600)
@@ -79,7 +85,7 @@ export const documentsFolder = (path: string): DocumentsFolder => {
     },
     find: async (name) => {
       const place = placeOf(name)
-      return place !== undefined && (await stat(place).catch(() => undefined))?.isFile() ? place : undefined
+      return place !== undefined && (await stat(place).catch(() => undefined))?.isFile() && await isInside(place) ? place : undefined
     }
   }
 }
