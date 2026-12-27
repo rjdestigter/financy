@@ -24,6 +24,8 @@ const withNothingChanged = (tool: ToolName, why: string): string =>
  */
 const withoutTheirNumbers = ({ billing, scheduling }: Household, text: string): string =>
   [...scheduling.items, ...billing.flatMap(({ template }) => (template ? [...template.lines, ...template.meters] : []))].map((n) => n.name)
+    // An answer that's JSON has a quote in a name written another way.
+    .flatMap((name) => [name, JSON.stringify(name).slice(1, -1)])
     .filter((name) => withoutNumbers(name) !== name).toSorted((a, b) => b.length - a.length)
     .reduce((so, name) => so.replaceAll(name, () => withoutNumbers(name)), text)
 

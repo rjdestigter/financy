@@ -75,6 +75,9 @@ describe("mark_paid", () => {
     ]
     for (const text of told) expect(text).toContain("Enmax …")
     expect(told.join(" ")).not.toMatch(/4021|7788/)
+    const inQuotes = { ...h, scheduling: { ...h.scheduling, items: h.scheduling.items.map((i) => ({ ...i, name: i.name.replace("Enmax", "Enmax \"home\"") })) } }, { text } = call(allowing(inQuotes, { reading: true }), "get_calendar", { from: "2026-12-07", through: "2027-02-20" })
+    expect(text).toContain("Enmax \\\"home\\\" …")
+    expect(text).not.toContain("7788")
   })
   it("says why it can't", () => {
     expect(whyNot(start, "mark_paid", {})).toBe("It needs an `id` from get_calendar, or the item's `name`. Nothing was changed.")
@@ -123,6 +126,12 @@ describe("set_balance", () => {
     const debt = does(seeing, "set_balance", { account: "Car loan", balance: 9000 })
     expect(debt.text).toMatch(/^Car loan now shows \$9,000\.00 owed, as of today \(Dec 7, 2026\)\. It showed \$[\d,.]+ owed\.$/)
     expect(shows(debt.h, "Car loan")).toBe(-900_000)
+  })
+  it("takes zero for an account that nobody gave a balance yet", () => {
+    const { ledger } = start, h = { ...start, ledger: { ...ledger, accounts: ledger.accounts.map((a) => (a.name === "TFSA" ? { ...a, known: { amount: 0 as typeof a.known.amount, day: a.known.day } } : a)) } }
+    const gave = does(h, "set_balance", { account: "TFSA", balance: shows(h, "TFSA") / 100 }).h
+    expect(gave.ledger.accounts.find((a) => a.name === "TFSA")!.known.setAt).toBeDefined()
+    expect(call(gave, "set_balance", { account: "TFSA", balance: shows(gave, "TFSA") / 100 }).text).toContain("Nothing changed.")
   })
   it("needs both, and an account it knows", () => {
     expect(whyNot(start, "set_balance", { account: "TFSA" })).toBe("It needs the `balance`, in dollars. Nothing was changed.")
