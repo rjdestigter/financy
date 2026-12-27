@@ -3,7 +3,7 @@ import { businessCalendar } from "../../contexts/calendar/index.ts"
 import type { Household } from "../../contexts/household/index.ts"
 import { type CategoryRole, register, type RegisterRow } from "../../contexts/ledger/index.ts"
 import {
-  dailyRate, effectiveRate, type Mortgage, mostYears, owedOn, paidIn, paymentOn, type PayoffSchedule, payoffSchedule, splitter, uncoveredPayment, usualPrepaymentLimit
+  dailyRate, effectiveRate, interestByTerms, type Mortgage, mostYears, owedOn, paidIn, paymentOn, type PayoffSchedule, payoffSchedule, regularDateNear, uncoveredPayment, usualPrepaymentLimit
 } from "../../contexts/mortgage/index.ts"
 import { type Cents, type Day, Days, Money, remembered } from "../../shared-kernel/index.ts"
 
@@ -149,29 +149,48 @@ export interface PaymentRow {
 /** How far back payments that were made are shown, and how far off a side of one can be, in days. */
 const monthsBack = 3, daysOffAtMost = 5
 
+type Arrived = ReturnType<typeof paidIn>[number]
+/**
+ * What arrived with what was sent for it, each once: of one move, else of one amount and within days of each other, the oldest first
+ * and rather one that's for the same kind of payment.
+ */
+const sidesTogether = (arrived: ReadonlyArray<Arrived>, sent: ReadonlyArray<RegisterRow>, forRegular: (r: RegisterRow) => boolean): ReadonlyArray<Arrived & { readonly sent: RegisterRow | undefined }> => {
+  const near = (a: Arrived, s: RegisterRow): boolean => s.amount === -a.row.amount && Math.abs(s.day - a.row.day) <= daysOffAtMost
+  const ways = [(a: Arrived, s: RegisterRow) => s.entry === a.row.entry, (a: Arrived, s: RegisterRow) => near(a, s) && forRegular(s) !== a.isExtra, near]
+  const sides = ways.reduce<ReadonlyMap<Arrived, RegisterRow>>((found, fits) => arrived.reduce((now, a) => {
+    const taken = new Set(now.values()), side = now.has(a) ? undefined : sent.find((s) => !taken.has(s) && fits(a, s))
+    return side ? new Map([...now, [a, side]]) : now
+  }, found), new Map())
+  return arrived.map((a) => ({ ...a, sent: sides.get(a) }))
+}
+
 /** What was paid lately. A payment is on its own account's statement, on the mortgage's, or on both; it's here once. */
 export const paidLately = (h: Household, m: Mortgage, today: Day): ReadonlyArray<PaymentRow> => {
-  const rows = register(h.ledger), from = Days.addMonths(today, -monthsBack), plans = new Set(m.extras.map((x) => x.id))
+  const rows = register(h.ledger), calendar = businessCalendar(h.daysOff), from = Days.addMonths(today, -monthsBack), plans = new Set(m.extras.map((x) => x.id))
   const roleOf = new Map(h.ledger.categories.map((c) => [c.id, c.role])), part = (r: RegisterRow | undefined, role: CategoryRole): Cents | undefined => {
     const mine = r?.parts.filter((p) => p.line?.workedOut && p.category !== undefined && roleOf.get(p.category) === role) ?? []
     return mine.length === 0 ? undefined : Money.negate(Money.sum(mine.map((p) => p.amount)))
   }
-  const sent = rows.filter((r) => r.account === m.payFromAccountID && r.amount < 0 && r.posting.settles !== undefined && (r.posting.settles.item === m.paymentRuleID || plans.has(r.posting.settles.item)))
-  const arrived = paidIn(m, rows, businessCalendar(h.daysOff)).filter(({ row }) => row.amount > 0)
-  const sideOf = (r: RegisterRow) => sent.find((s) => s.entry === r.entry) ?? sent.find((s) => s.amount === -r.amount && Math.abs(s.day - r.day) <= daysOffAtMost)
-  const both = arrived.map((a) => ({ ...a, sent: sideOf(a.row) })), seen = new Set(both.map((b) => b.sent)), byTerms = splitter(m, rows, businessCalendar(h.daysOff), today, "terms")
+  // One whose schedule was deleted since still went to the mortgage: it's filed as an extra payment.
+  const isFiledAsExtra = (r: RegisterRow): boolean => r.parts.some((p) => p.category !== undefined && roleOf.get(p.category) === "extraMortgage")
+  const forRegular = (r: RegisterRow): boolean => r.posting.settles?.item === m.paymentRuleID
+  const sent = rows.filter((r) => r.account === m.payFromAccountID && r.amount < 0 && (forRegular(r) || (r.posting.settles && plans.has(r.posting.settles.item)) || isFiledAsExtra(r))).toSorted((a, b) => a.day - b.day)
+  const arrived = paidIn(m, rows, calendar).filter(({ row }) => row.amount > 0)
+  const both = sidesTogether(arrived, sent, forRegular), seen = new Set(both.map((b) => b.sent)), byTerms = interestByTerms(m, rows, calendar, today)
+  const regular = sent.filter(forRegular)
   // What's recorded goes by what the bank charged, where that's known.
-  const estimated = (r: RegisterRow | undefined): Cents | undefined => {
-    const nominal = r?.posting.settles?.nominal, turn = sent.filter((s) => s.posting.settles?.item === m.paymentRuleID && s.posting.settles.nominal === nominal).findIndex((s) => s === r) + 1
-    return r && nominal !== undefined && turn > 0 ? byTerms({ nominal, turn, amount: Money.negate(r.amount), day: r.day })?.interest : undefined
+  const estimated = (row: RegisterRow, sent: RegisterRow | undefined): Cents | undefined => {
+    const nominal = sent?.posting.settles?.nominal ?? regularDateNear(m, row.day, daysOffAtMost, calendar)
+    const turn = sent ? regular.filter((s) => s.posting.settles?.nominal === nominal).indexOf(sent) + 1 : 1
+    return nominal === undefined ? undefined : byTerms({ nominal, turn: Math.max(turn, 1), amount: row.amount, day: sent?.day ?? row.day })
   }
   return [
     ...both.map(({ charged, isExtra, row, sent }): PaymentRow => ({
-      key: row.row, day: row.day, isExtra, payment: row.amount, charged, interest: charged === undefined ? part(sent, "mortgageInterest") : estimated(sent), principal: part(sent, "mortgagePrincipal"),
+      key: row.row, day: row.day, isExtra, payment: row.amount, charged, interest: (charged === undefined ? part(sent, "mortgageInterest") : undefined) ?? (isExtra ? undefined : estimated(row, sent)), principal: part(sent, "mortgagePrincipal"),
       balance: row.posting.bank?.balance === undefined ? undefined : Money.cents(Math.abs(row.posting.bank.balance))
     })),
     ...sent.filter((s) => !seen.has(s)).map((s): PaymentRow => ({
-      key: s.row, day: s.day, isExtra: s.posting.settles?.item !== m.paymentRuleID, payment: Money.negate(s.amount), interest: part(s, "mortgageInterest"), principal: part(s, "mortgagePrincipal")
+      key: s.row, day: s.day, isExtra: !forRegular(s), payment: Money.negate(s.amount), interest: part(s, "mortgageInterest"), principal: part(s, "mortgagePrincipal")
     }))
   ].filter((r) => r.day >= from && r.day <= today).toSorted((a, b) => a.day - b.day || Number(a.isExtra) - Number(b.isExtra))
 }
