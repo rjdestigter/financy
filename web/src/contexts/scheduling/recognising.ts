@@ -1,6 +1,7 @@
 import { type Cents, type Day, Days, Money, type ScheduledItemId } from "../../shared-kernel/index.ts"
 import type { BusinessCalendar } from "../calendar/index.ts"
 import { itemOccurrences, type ItemOccurrence } from "./payments.ts"
+import type { PaymentOn } from "./schedule.ts"
 import type { ScheduledItem } from "./scheduled-item.ts"
 
 /*
@@ -75,7 +76,7 @@ export const recognise = (
 }
 
 /** An item's payments that rows between two days could be, by the day they're due or the one they were planned for. */
-export const paymentsNear = (item: ScheduledItem, first: Day, last: Day, calendar: BusinessCalendar, amountOf: (nominal: Day) => Cents): ReadonlyArray<Expected> => {
+export const paymentsNear = (item: ScheduledItem, first: Day, last: Day, calendar: BusinessCalendar, amountOf: (payment: PaymentOn) => Cents): ReadonlyArray<Expected> => {
   const from = Days.addDays(first, -recognisedFrom), through = Days.addDays(last, recognisedThrough)
   // One moved out of the range was planned in it.
   const to = (item.moved ?? []).map((m) => m.to)
@@ -84,7 +85,7 @@ export const paymentsNear = (item: ScheduledItem, first: Day, last: Day, calenda
   return itemOccurrences(item, to.reduce(Days.earliest, from), to.reduce(Days.latest, through), calendar)
     .map((o: ItemOccurrence) => ({ o, days: o.planned === undefined ? [o.actual] : [o.actual, o.planned] }))
     .filter(({ days }) => days.some(isNear))
-    .map(({ days, o }) => ({ nominal: o.nominal, turn: o.turn, days, amount: Money.cents(sign * amountOf(o.nominal)) }))
+    .map(({ days, o }) => ({ nominal: o.nominal, turn: o.turn, days, amount: Money.cents(sign * amountOf(o)) }))
 }
 
 /** Its amount is only about right on a statement: an estimate, one that varies, or one that changes over the year. */

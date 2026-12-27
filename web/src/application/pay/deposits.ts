@@ -1,9 +1,9 @@
 import type { Charge } from "../../contexts/forecast/index.ts"
 import { type Household, jobsOf } from "../../contexts/household/index.ts"
 import type { RegisterRow, Settles } from "../../contexts/ledger/index.ts"
-import { isNear, isOnlyOneTime, type Job, nearDays, paydayStatement, type PayStatement } from "../../contexts/payroll/index.ts"
-import { isIn, isNearAmount, type ScheduledItem } from "../../contexts/scheduling/index.ts"
-import { type Cents, type Day, Days, Money } from "../../shared-kernel/index.ts"
+import { isNear, isOnlyOneTime, type Job, type JobPay, nearDays, type PayStatement } from "../../contexts/payroll/index.ts"
+import { isIn, isNearAmount, type PaymentOn, type ScheduledItem } from "../../contexts/scheduling/index.ts"
+import { type Cents, type Day, Days, Money, type ScheduledItemId } from "../../shared-kernel/index.ts"
 import { depositOf, payCharges, paysThrough } from "./job-pays.ts"
 
 /* Which pay statement a deposit is of. */
@@ -27,33 +27,42 @@ export const bonusOf = (job: Job, { amount, day }: Deposit, taken: ReadonlySet<P
   return bonus && regular && away(regular) < away(bonus) ? undefined : bonus
 }
 
-/** Whether a deposit that was taken for a payday's is its regular pay after all: nearer to it than to a bonus of as much, at about what was expected. */
-export const isRegularPay = (h: Household, job: Job, deposit: Deposit, nominal: Day, bonus: PayStatement): boolean => {
-  const due = paysThrough(h, job, Days.addDays(deposit.day, 2 * nearDays)).find((p) => p.payday === nominal)?.pay
-  return due !== undefined && Math.abs(due.payDate - deposit.day) < Math.abs(bonus.payDate - deposit.day) && isNearAmount(deposit.amount, due.net, false)
-}
+/** A job's pays, far enough to have the ones near a day, each with the statement that's its own. */
+export const paysNear = (h: Household, job: Job, day: Day): ReadonlyArray<JobPay> => paysThrough(h, job, Days.addDays(day, 2 * nearDays))
+
+/** The regular pay that a deposit is sooner than a bonus of as much: nearer to it, at about what's expected, and still `isOpen`. */
+export const regularPayFor = (h: Household, job: Job, deposit: Deposit, bonus: PayStatement, isOpen: (payday: PaymentOn) => boolean): JobPay | undefined =>
+  paysNear(h, job, deposit.day).find(({ pay, payday, turn }) => payday !== undefined && Math.abs(pay.payDate - deposit.day) < Math.abs(bonus.payDate - deposit.day)
+    && isNearAmount(deposit.amount, pay.net, false) && isOpen({ nominal: payday, turn }))
 
 /**
  * A bonus or back pay that was paid on its own is from the job, but for no payday: the regular pay beside it is still to
- * come. A statement is of one deposit, so the ones that `others` are of are taken.
+ * come. A statement is of one deposit, so the ones that `others` of the job are of are taken. `isPaid` says which paydays
+ * have their deposit.
  */
-export const betweenPaydays = (h: Household, deposit: Deposit & { readonly words: string }, others: ReadonlyArray<Deposit>): Settles | undefined => {
+export const betweenPaydays = (
+  h: Household, deposit: Deposit & { readonly words: string }, others: ReadonlyArray<Deposit & { readonly item: ScheduledItemId }>,
+  isPaid: (item: ScheduledItemId, payday: PaymentOn) => boolean
+): Settles | undefined => {
   if (deposit.amount <= 0) return undefined
   const job = jobsOf(h).find((job) => {
     const item = depositOf(h, job)
     if (!item?.isActive || item.flow.kind !== "income" || item.flow.account !== deposit.account) return false
     if (item.matchText.length > 0 && !isIn(deposit.words, item.matchText)) return false
-    const taken = others.filter((o) => o.account === deposit.account).reduce<ReadonlySet<PayStatement>>((so, o) => {
+    const taken = others.filter((o) => o.item === item.id).reduce<ReadonlySet<PayStatement>>((so, o) => {
       const s = bonusOf(job, o, so)
       return s ? new Set([...so, s]) : so
     }, new Set())
-    return bonusOf(job, deposit, taken) !== undefined
+    const bonus = bonusOf(job, deposit, taken)
+    return bonus !== undefined && !regularPayFor(h, job, deposit, bonus, (payday) => !isPaid(item.id, payday))
   })
   return job && { item: job.ruleID! }
 }
 
 /** The statement that says what a deposit of a job is made of: it left just this much. */
 export const statedOn = (h: Household, { item, nominal }: Settles, deposit: Deposit): { readonly amount: Cents; readonly charges: ReadonlyArray<Charge> } | undefined => {
-  const job = jobsOf(h).find((j) => j.ruleID === item), s = job && (nominal === undefined ? bonusOf(job, deposit) : paydayStatement(job, deposit.day))
-  return s && s.net === deposit.amount ? { amount: Money.negate(s.net), charges: payCharges(h.ledger.categories, s) } : undefined
+  const job = jobsOf(h).find((j) => j.ruleID === item)
+  const s = job && (nominal === undefined ? bonusOf(job, deposit)
+    : paysNear(h, job, Days.latest(nominal, deposit.day)).find((p) => p.payday === nominal && !p.working && p.pay.net === deposit.amount)?.pay)
+  return s ? { amount: Money.negate(s.net), charges: payCharges(h.ledger.categories, s) } : undefined
 }
