@@ -3,7 +3,7 @@ import { businessCalendar } from "../../contexts/calendar/index.ts"
 import type { Household } from "../../contexts/household/index.ts"
 import { type CategoryRole, register, type RegisterRow } from "../../contexts/ledger/index.ts"
 import {
-  dailyRate, effectiveRate, interestPerPayment, type Mortgage, mostYears, owedOn, paidIn, paymentOn, type PayoffSchedule, payoffSchedule, uncoveredPayment, usualPrepaymentLimit
+  dailyRate, effectiveRate, type Mortgage, mostYears, owedOn, paidIn, paymentOn, type PayoffSchedule, payoffSchedule, splitter, uncoveredPayment, usualPrepaymentLimit
 } from "../../contexts/mortgage/index.ts"
 import { type Cents, type Day, Days, Money, remembered } from "../../shared-kernel/index.ts"
 
@@ -38,7 +38,7 @@ export const subtitleOf = ({ renewalDate, termName }: Mortgage): string =>
 /** A payment that doesn't cover its interest never ends the mortgage: a figure isn't right, or it's what a renewal brought. */
 const uncoveredWords = (h: Household, m: Mortgage): string | undefined => {
   const short = uncoveredPayment(m, businessCalendar(h.daysOff))
-  return short && `The payment of ${money(short.amount)} doesn't cover its interest, about ${money(interestPerPayment(m) ?? Money.zero)} each time, so nothing gets paid off. Check the rate, the balance and the payment.`
+  return short && `The payment of ${money(short.payment.amount)} doesn't cover its interest, about ${money(short.interest)} each time, so nothing gets paid off. Check the rate, the balance and the payment.`
 }
 
 export interface Headline {
@@ -137,6 +137,7 @@ export interface PaymentRow {
   /** "Payment" or "Extra". */
   readonly isExtra: boolean
   readonly payment: Cents
+  /** As the loan's terms have it, to hold the bank's figure against. */
   readonly interest?: Cents | undefined
   /** What the bank's own balances say it charged. */
   readonly charged?: Cents | undefined
@@ -158,10 +159,15 @@ export const paidLately = (h: Household, m: Mortgage, today: Day): ReadonlyArray
   const sent = rows.filter((r) => r.account === m.payFromAccountID && r.amount < 0 && r.posting.settles !== undefined && (r.posting.settles.item === m.paymentRuleID || plans.has(r.posting.settles.item)))
   const arrived = paidIn(m, rows, businessCalendar(h.daysOff)).filter(({ row }) => row.amount > 0)
   const sideOf = (r: RegisterRow) => sent.find((s) => s.entry === r.entry) ?? sent.find((s) => s.amount === -r.amount && Math.abs(s.day - r.day) <= daysOffAtMost)
-  const both = arrived.map((a) => ({ ...a, sent: sideOf(a.row) })), seen = new Set(both.map((b) => b.sent))
+  const both = arrived.map((a) => ({ ...a, sent: sideOf(a.row) })), seen = new Set(both.map((b) => b.sent)), byTerms = splitter(m, rows, businessCalendar(h.daysOff), today, "terms")
+  // What's recorded goes by what the bank charged, where that's known.
+  const estimated = (r: RegisterRow | undefined): Cents | undefined => {
+    const nominal = r?.posting.settles?.nominal, turn = sent.filter((s) => s.posting.settles?.item === m.paymentRuleID && s.posting.settles.nominal === nominal).findIndex((s) => s === r) + 1
+    return r && nominal !== undefined && turn > 0 ? byTerms({ nominal, turn, amount: Money.negate(r.amount), day: r.day })?.interest : undefined
+  }
   return [
     ...both.map(({ charged, isExtra, row, sent }): PaymentRow => ({
-      key: row.row, day: row.day, isExtra, payment: row.amount, charged, interest: part(sent, "mortgageInterest"), principal: part(sent, "mortgagePrincipal"),
+      key: row.row, day: row.day, isExtra, payment: row.amount, charged, interest: charged === undefined ? part(sent, "mortgageInterest") : estimated(sent), principal: part(sent, "mortgagePrincipal"),
       balance: row.posting.bank?.balance === undefined ? undefined : Money.cents(Math.abs(row.posting.bank.balance))
     })),
     ...sent.filter((s) => !seen.has(s)).map((s): PaymentRow => ({
@@ -173,8 +179,8 @@ export const paidLately = (h: Household, m: Mortgage, today: Day): ReadonlyArray
 /** The most payments ahead that are listed. */
 export const mostListed = 400
 
-/** The payments still to come. */
-export const paidAhead = ({ planned }: Payoff): ReadonlyArray<PaymentRow> => planned.rows.slice(0, mostListed).map((r, i): PaymentRow => ({
+/** The payments still to come: what's owed today has the ones by then in it. */
+export const paidAhead = ({ planned }: Payoff, today: Day): ReadonlyArray<PaymentRow> => planned.rows.filter((r) => r.day > today).slice(0, mostListed).map((r, i): PaymentRow => ({
   key: `${i}|${r.day}`, day: r.day, isExtra: r.kind === "extra", payment: r.payment, principal: r.principal, balance: r.balance,
   ...(r.kind === "extra" && r.interest === 0 ? {} : { interest: r.interest })
 }))
