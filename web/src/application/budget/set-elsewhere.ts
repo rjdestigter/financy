@@ -1,15 +1,16 @@
 import { lastDayOf, monthOf, type SetBy } from "../../contexts/budgeting/index.ts"
 import { businessCalendar } from "../../contexts/calendar/index.ts"
 import { madeOf } from "../../contexts/forecast/index.ts"
-import { type Household, schedulingFacts } from "../../contexts/household/index.ts"
+import { type Household, jobsOf, schedulingFacts } from "../../contexts/household/index.ts"
 import { type CategoryRole, register, settledCount } from "../../contexts/ledger/index.ts"
 import { extraPaid, extrasPaid, payoffSchedule, regularPaid, splitter } from "../../contexts/mortgage/index.ts"
 import { itemOccurrences, occurrences, settlements } from "../../contexts/scheduling/index.ts"
 import { type CategoryId, type Cents, type Day, Days, Money, remembered } from "../../shared-kernel/index.ts"
 import { sizeOfBill } from "../expected-bills.ts"
 import { inflationOf, lastDayAhead } from "../looking-ahead.ts"
+import { payCharges, paysThrough } from "../pay/job-pays.ts"
 
-/* What the household's bills and its mortgage come to in a month, under each category: the plans that nobody has to set. */
+/* What the household's pay, its bills and its mortgage come to in a month, under each category: the plans that nobody has to set. */
 
 type Amounts = ReadonlyMap<CategoryId, Cents>
 type Part = readonly [category: CategoryId | undefined, amount: Cents]
@@ -30,7 +31,7 @@ const ofBills = remembered((h: Household) => {
   return (month: Day): Amounts => summed(items.flatMap((item) => itemOccurrences(item, Days.addDays(month, -furthestMove), Days.addDays(lastDayOf(month), furthestMove), calendar)
     .filter((o) => o.actual >= month && o.actual <= lastDayOf(month) && !settled.isSkipped(item.id, o))
     .flatMap((o): ReadonlyArray<Part> => {
-      const of = size(item, o.nominal)
+      const of = size(item, o)
       if (!of) return []
       const charges = of.charges ?? []
       return [...charges.map((c): Part => [c.category ?? item.category, c.amount]), [item.category, Money.subtract(of.amount, Money.sum(charges.map((c) => c.amount)))]]
@@ -62,11 +63,18 @@ const ofMortgage = (h: Household, today: Day): ((month: Day) => Amounts) => {
   }
 }
 
-/** What the pay, the mortgage or the bills come to in a month under each category. What comes off a pay isn't worked out yet. */
+/** What comes off the pays of a month, those between paydays too. */
+const ofPays = (h: Household) => (month: Day): Amounts => {
+  const last = lastDayOf(month)
+  return summed(jobsOf(h).flatMap((job) => paysThrough(h, job, Days.addDays(last, furthestMove))).filter(({ pay }) => pay.payDate >= month && pay.payDate <= last)
+    .flatMap(({ pay }) => payCharges(h.ledger.categories, pay)).filter((c) => c.amount > 0).map((c): Part => [c.category, c.amount]))
+}
+
+/** What the pay, the mortgage or the bills come to in a month under each category. */
 export const setIn = (h: Household, today: Day): ((by: SetBy, month: Day) => Amounts) => {
   let mortgage: ((month: Day) => Amounts) | undefined
   return (by, day) => {
     const month = monthOf(day)
-    return by === "bills" ? ofBills(h)(month) : by === "mortgage" ? (mortgage ??= ofMortgage(h, today))(month) : new Map()
+    return by === "bills" ? ofBills(h)(month) : by === "mortgage" ? (mortgage ??= ofMortgage(h, today))(month) : ofPays(h)(month)
   }
 }

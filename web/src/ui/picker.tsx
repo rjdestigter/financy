@@ -1,4 +1,4 @@
-import { Button, Header, ListBox, ListBoxItem, ListBoxSection, Popover, Select, SelectValue, Label, FieldError } from "react-aria-components"
+import { Button, Header, ListBox, ListBoxItem, ListBoxSection, Popover, Select, SelectValue, Label, FieldError, Text } from "react-aria-components"
 import { Chevron } from "./icons.tsx"
 
 export interface Option<T extends string> {
@@ -11,12 +11,13 @@ export interface Option<T extends string> {
 const Choice = ({ id, name }: Option<string>) => <ListBoxItem id={id} textValue={name}>{name}</ListBoxItem>
 
 /** One of a list, picked from a menu. Typing jumps to it. Without a visible label it still says what it's for. */
-export const Picker = <T extends string>({ hidesLabel = false, isDisabled = false, label, onPick, options, problem, value }: {
+export const Picker = <T extends string>({ hidesLabel = false, hint, isDisabled = false, label, onPick, options, problem, value }: {
   readonly label: string
   readonly options: ReadonlyArray<Option<T>>
   readonly value: T | undefined
   readonly onPick: (id: T) => void
   readonly hidesLabel?: boolean
+  readonly hint?: string | undefined
   readonly isDisabled?: boolean
   readonly problem?: string | undefined
 }) => (
@@ -30,6 +31,7 @@ export const Picker = <T extends string>({ hidesLabel = false, isDisabled = fals
   >
     {!hidesLabel && <Label>{label}</Label>}
     <Button className="input"><SelectValue className="picked" /><Chevron /></Button>
+    {hint && <Text slot="description" className="hint">{hint}</Text>}
     <FieldError className="field-error">{problem}</FieldError>
     <Popover className="popover list">
       <ListBox>

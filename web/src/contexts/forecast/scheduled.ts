@@ -3,7 +3,7 @@ import type { BusinessCalendar } from "../calendar/index.ts"
 import type { Account, RegisterRow } from "../ledger/index.ts"
 import { extraPaid, extraRow, type Mortgage, type MortgageSplit, paymentOn, type PayoffSchedule, regularPaid, type RegularPaymentMade } from "../mortgage/index.ts"
 import {
-  type ItemOccurrence, itemOccurrences, occurrenceKey, occurrences, type ScheduledItem, scheduledAmount, type Settlements
+  type ItemOccurrence, itemOccurrences, occurrenceKey, occurrences, type PaymentOn, type ScheduledItem, scheduledAmount, type Settlements
 } from "../scheduling/index.ts"
 import type { Charge, ForecastItem, Source } from "./item.ts"
 import { net, take } from "./money-out.ts"
@@ -182,9 +182,11 @@ export interface WorkedOut {
   readonly detail?: string
   /** What makes it up. */
   readonly charges?: ReadonlyArray<Charge>
+  /** What goes into another account with it. */
+  readonly alongside?: { readonly name: string; readonly detail: string; readonly account: AccountId; readonly amount: Cents }
 }
 /** A place for pay worked out from a job, and for bills that came. Undefined leaves the item's own amount. */
-export type SizeOf = (item: ScheduledItem, nominal: Day) => WorkedOut | undefined
+export type SizeOf = (item: ScheduledItem, payment: PaymentOn) => WorkedOut | undefined
 
 const flowOf = ({ flow }: ScheduledItem, size: Cents): Pick<Expected, "account" | "amount" | "to" | "isTransfer"> =>
   flow.kind === "income"
@@ -193,16 +195,24 @@ const flowOf = ({ flow }: ScheduledItem, size: Cents): Pick<Expected, "account" 
     ? { account: flow.account, amount: Money.negate(size) }
     : { account: flow.from, amount: Money.negate(size), to: flow.to, isTransfer: true }
 
+/** What goes into another account with a payment: only while that one is still to come, and unless the account's balance has it. */
+const alongside = (c: ScheduledContext, o: ItemOccurrence, item: ScheduledItemId, of: WorkedOut["alongside"]): Outcome | undefined => {
+  const into = of && c.accounts.get(of.account)
+  if (!of || !into || of.amount <= 0 || o.actual < c.today || balanceCounts(into, o.actual) || c.settled.isMatched(item, o) || c.settled.isSkipped(item, o)) return undefined
+  return { to: "items", item: { ...itemFor(o, { ...of, source: { kind: "alongside", item }, key: item }, { day: o.actual, isLate: false }), id: `alongside|${item}|${occurrenceKey(o)}` } }
+}
+
 /** Every active item's payments. A transfer worked out on its day isn't here: the day itself says what it moves. */
 const ofItems = (
   c: ScheduledContext, items: ReadonlyArray<ScheduledItem>, inflation: number, sizeOf: SizeOf
 ): ReadonlyArray<Outcome | undefined> =>
   items.filter((i) => i.isActive && i.sizing === undefined).flatMap((item) =>
     itemOccurrences(item, firstArrival(c, item), c.through, c.calendar).flatMap((o) => {
-      const own = sizeOf(item, o.nominal)
+      const own = sizeOf(item, o)
       const size = own?.amount ?? scheduledAmount(item, o.nominal, inflation)
       // A row that stands for it says what really left.
-      if (size === 0 && !c.settled.isMatched(item.id, o)) return []
+      const beside = alongside(c, o, item.id, own?.alongside)
+      if (size === 0 && !c.settled.isMatched(item.id, o)) return [beside]
       const expected: Expected = {
         source: { kind: "scheduled", item: item.id },
         key: item.id,
@@ -214,7 +224,7 @@ const ofItems = (
         isEstimate: item.isEstimate && own === undefined,
         ...flowOf(item, size)
       }
-      return [outcome(c, o, expected), arrival(c, o, expected)]
+      return [outcome(c, o, expected), arrival(c, o, expected), beside]
     }))
 
 export interface MortgageInForecast {

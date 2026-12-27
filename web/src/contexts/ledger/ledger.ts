@@ -3,7 +3,7 @@ import {
   type AccountId, type CatalogueItemId, type CategoryId, type Cents, Day, Days, type EntryId, type Moment, Money, remembered, type RowId, type ScheduledItemId
 } from "../../shared-kernel/index.ts"
 import { Account, type CardPaymentKey, type CardPaymentMove, groupOf, type KnownBalance, type CardHabit, isCash } from "./account.ts"
-import { Category, type NewCategory, problemWithNewCategory, withCategory } from "./category.ts"
+import { Category, type CategoryRole, type NewCategory, problemWithNewCategory, withCategory } from "./category.ts"
 import {
   accountPostings, areLinesChanged, type AccountPosting, type AdjustmentEntry, Entry, isBalanced, movements, type OpeningEntry,
   partsAddUp, type Posting, postingFor, type RecordedEntry, type RowPart, type Settles
@@ -131,6 +131,8 @@ export const countsSinceKnown = (
 export type LedgerCommand =
   | { readonly kind: "openAccount"; readonly account: Account; readonly entry: EntryId }
   | { readonly kind: "addCategory"; readonly category: NewCategory }
+  /** Files what the app works out under one that's here. No other has that job by then. */
+  | { readonly kind: "giveRole"; readonly category: CategoryId; readonly role: CategoryRole }
   | { readonly kind: "recordEntry"; readonly entry: RecordedEntry; readonly adjustments: ReadonlyArray<EntryId> }
   /**
    * Records what a statement has, all of it or nothing: entries that weren't here, ones that are something else now that the
@@ -196,6 +198,7 @@ export type LedgerCommand =
 export type LedgerEvent =
   | { readonly kind: "accountOpened"; readonly account: Account; readonly opening: OpeningEntry }
   | { readonly kind: "categoryAdded"; readonly category: NewCategory }
+  | { readonly kind: "roleGiven"; readonly category: CategoryId; readonly role: CategoryRole }
   | { readonly kind: "entryRecorded"; readonly entry: RecordedEntry }
   | { readonly kind: "entryRemoved"; readonly entry: EntryId }
   /** The entry is this now, in the same place. */
@@ -580,12 +583,18 @@ const decideAddCategory = (ledger: Ledger, { category }: Extract<LedgerCommand, 
   return problem === undefined ? Result.succeed([{ kind: "categoryAdded", category }]) : refuse("badName", problem)
 }
 
+const decideGiveRole = (ledger: Ledger, { category, role }: Extract<LedgerCommand, { kind: "giveRole" }>): Decision =>
+  !ledger.categories.some((c) => c.id === category) ? refuse("unknownCategory", "That category isn't there any more.")
+    : ledger.categories.some((c) => c.role === role) ? refuse("alreadyThere", "Another category does that already.")
+    : Result.succeed([{ kind: "roleGiven", category, role }])
+
 /** What a command comes to: the events that carry it out, or why it's refused. Changes nothing itself. */
 export const decide = (ledger: Ledger, command: LedgerCommand): Decision =>
   Match.value(command).pipe(
     Match.discriminatorsExhaustive("kind")({
       openAccount: (c) => decideOpenAccount(ledger, c),
       addCategory: (c) => decideAddCategory(ledger, c),
+      giveRole: (c) => decideGiveRole(ledger, c),
       recordEntry: (c) => decideRecordEntry(ledger, c),
       recordStatement: (c) => decideRecordStatement(ledger, c),
       removeRow: (c) => decideRemoveRow(ledger, c),
@@ -618,6 +627,7 @@ const evolve = (ledger: Ledger, event: LedgerEvent): Ledger =>
         entries: [...ledger.entries, e.opening]
       }),
       categoryAdded: (e) => ({ ...ledger, categories: withCategory(ledger.categories, e.category) }),
+      roleGiven: ({ category, role }) => ({ ...ledger, categories: ledger.categories.map((c) => (c.id === category ? { ...c, role } : c)) }),
       entryRecorded: (e) => ({ ...ledger, entries: [...ledger.entries, e.entry] }),
       entryRemoved: (e) => ({ ...ledger, entries: ledger.entries.filter((x) => x.id !== e.entry) }),
       entryRestated: (e) => ({ ...ledger, entries: ledger.entries.map((x) => (x.id === e.entry.id ? e.entry : x)) }),

@@ -3,8 +3,9 @@ import { groupsToday } from "../src/application/account-view.ts"
 import { type AheadRow, cashFlow, noFilter, type PastRow } from "../src/application/cash-flow.ts"
 import { householdForecast } from "../src/application/household-forecast.ts"
 import { balanceAt } from "../src/contexts/forecast/index.ts"
+import { paysThrough } from "../src/application/pay/job-pays.ts"
 import type { Household } from "../src/contexts/household/index.ts"
-import { accountPostings, balancesOn } from "../src/contexts/ledger/index.ts"
+import { balancesOn } from "../src/contexts/ledger/index.ts"
 import type { ScheduledItem } from "../src/contexts/scheduling/index.ts"
 import { type AccountId, type Day, Days, Money } from "../src/shared-kernel/index.ts"
 import { demo } from "./support/fixtures.ts"
@@ -65,36 +66,24 @@ describe("what the window shows of an account", () => {
     expect(days).toEqual(days.toSorted((a, b) => a - b))
     expect(days.every((d) => d >= today && d <= today + daysAhead)).toBe(true)
   })
-  it("a pay from a job is taken to be the last one that came in, and says so", () => {
-    const pays = view().comingUp.filter((c) => c.item.name === "Prairie Ridge Engineering")
-    const last = view().past.find((l) => l.name.toLowerCase().includes("prairie ridge"))!
-    expect(pays.length).toBeGreaterThan(2)
-    for (const p of pays) expect([p.amount, p.item.detail]).toEqual([last.amount, "Taken to be the same as your last pay"])
-  })
-  it("a bonus isn't taken for the last pay", () => {
-    const { entries } = household.ledger
-    const job = household.payroll.main!.ruleID!
-    const paid = entries.findLast((e) => e.kind === "recorded" && e.postings.some((p) => p.to === "account" && p.settles?.item === job))!
-    if (paid.kind !== "recorded") return
-    const bonus = {
-      ...paid, id: "B0" as typeof paid.id, day: today,
-      postings: paid.postings.map((p) => ({
-        ...p, amount: Money.cents(p.amount * 3), ...(p.to === "account" ? { row: "B1" as typeof p.row, settles: { item: job } } : {})
-      }))
-    }
-    const pays = view({ ...household, ledger: { ...household.ledger, entries: [...entries, bonus] } })
-      .comingUp.filter((c) => c.item.name === "Prairie Ridge Engineering").map((c) => c.amount)
-    expect(pays).toEqual(view().comingUp.filter((c) => c.item.name === "Prairie Ridge Engineering").map((c) => c.amount))
+  it("a pay from a job is worked out, and what it puts in the RRSP arrives there with it (PT-38)", () => {
+    const job = household.payroll.main!, name = "Prairie Ridge Engineering", rrsp = job.rrspAccountID!, through = Days.addDays(today, daysAhead)
+    const pays = view().comingUp.filter((c) => c.item.name === name)
+    expect(pays.map((p) => p.amount)).toEqual(paysThrough(household, job, through).filter((p) => p.working && p.pay.payDate <= through).map((p) => p.pay.net))
+    const into = (h: Household) => accountView(h, rrsp, today).comingUp.filter((c) => c.item.name === "Payroll RRSP contribution")
+    expect(into(household).map((c) => [c.item.day, c.amount, c.choices])).toEqual(pays.map((p, i) => [p.item.day, [31_666, 31_666, 32_458, 32_458][i], { canSkip: false }]))
+    const skipped = withItem((i) => ({ ...i, skipped: [pays[0]!.item.nominal] }), name)
+    expect(into(skipped).map((c) => c.item.day)).toEqual(pays.slice(1).map((p) => p.item.day))
+    // Nowhere for it to go, so it's said.
+    const { rrspAccountID: _, ...without } = job
+    expect(view({ ...household, payroll: { main: without } }).flow.notCounted).toContain("RRSP contributions taken from your pay")
   })
   it("each line ahead carries the balance at the end of its day, and says what isn't counted", () => {
     const { balance, comingUp, end, flow } = view()
     const moved = comingUp.reduce((n, c) => n + c.amount, 0)
     expect(end).toBe(balance + moved)
     expect(flow.stats.find((x) => x.label === "Lowest")!.value).toBeLessThanOrEqual(end)
-    expect(flow.notCounted).toEqual([
-      "transfers made as needed", "RRSP contributions taken from your pay",
-      "your retirement plan"
-    ])
+    expect(flow.notCounted).toEqual(["transfers made as needed", "your retirement plan"])
   })
   it("FC-06: what an account has today is one figure everywhere, with what's due today in it", () => {
     const day = Days.fromIso("2026-12-11")!!
@@ -106,11 +95,9 @@ describe("what the window shows of an account", () => {
     expect([inSidebar, ...dueToday.map((c) => c.balance)]).toEqual(Array(dueToday.length + 1).fill(balance))
     expect(balance).not.toBe(balancesOn(household.ledger, day).get(chequing.id))
   })
-  it("a job with no pay recorded yet is said, not left out without a word", () => {
-    const job = household.payroll.main!.ruleID!
-    const entries = household.ledger.entries.filter((e) => !(e.kind === "recorded" && accountPostings(e).some((p) => p.settles?.item === job)))
-    const h = { ...household, ledger: { ...household.ledger, entries } }
-    expect(accountView(h, household.ledger.accounts[0]!.id, today).flow.notCounted).toContain("pay from a job that has none recorded yet")
+  it("a job with no gross pay yet is said, not left out without a word", () => {
+    const h = { ...household, payroll: { main: { ...household.payroll.main!, salary: [], statements: [] } } }
+    expect(accountView(h, household.ledger.accounts[0]!.id, today).flow.notCounted).toContain("pay from a job that has no gross pay yet")
   })
   it("an item that stands for the mortgage's payment isn't a payment of its own beside it", () => {
     const item = household.scheduling.items.find((i) => i.name === "Enmax")!

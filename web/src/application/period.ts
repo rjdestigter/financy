@@ -237,7 +237,8 @@ const awaited = (h: Household, f: Forecast, start: Day, end: Day): ReadonlyArray
   const valued = new Set(h.ledger.accounts.filter(isValuedByHand).map((a) => a.id))
   const movement = (kind: "expected" | "skipped") => (item: ForecastItem): Movement => {
     const { account, amount, category, source, to } = item
-    const isGrowth = source.kind === "growth" && valued.has(source.account)
+    // What a pay puts in an RRSP came off that pay, or is the employer's: neither is money in.
+    const isGrowth = (source.kind === "growth" && valued.has(source.account)) || source.kind === "alongside"
     const made = madeOf(item, h.ledger.categories), parts = made.length > 0 ? made.map((p) => ({ ...p, category: p.category ?? category })) : [{ amount, category }]
     // Of a transfer only what's filed counts, the same as once it's recorded.
     const filed = item.isTransfer ? parts.filter((p) => p.category !== undefined) : parts, isTransfer = item.isTransfer && filed.length === 0
@@ -323,7 +324,7 @@ export const period = (h: Household, start: Day, end: Day, today: Day): Period =
       return low.length === 0 ? [] : [low.reduce((so, l) => (l.balance < so.balance ? l : so))]
     }),
     ...inAndOut(movements), spending: spendingOf(h, movements), cash: over(cash), netWorth: over(accounts),
-    shortDays: f.shortDays.filter((d) => d >= start && d <= end), notCounted: end < today ? [] : notCounted(h, today),
+    shortDays: f.shortDays.filter((d) => d >= start && d <= end), notCounted: end < today ? [] : notCounted(h),
     forecastEnds: end > f.through ? f.through : undefined
   }
 }

@@ -57,11 +57,11 @@ const Quick = ({ className = "input", hidesLabel = false, hint, isLong = false, 
 
 export const TextInPlace = ({ value, ...rest }: Omit<Parameters<typeof Quick>[0], "read" | "shown"> & { readonly value: string }) => <Quick shown={value} {...rest} />
 
-export const AmountInPlace = ({ hidesLabel = false, label, onSave, value }: {
-  readonly label: string; readonly value: Cents; readonly onSave: Save<Cents>; readonly hidesLabel?: boolean
+export const AmountInPlace = ({ hidesLabel = false, hint, label, onSave, value }: {
+  readonly label: string; readonly value: Cents; readonly onSave: Save<Cents>; readonly hidesLabel?: boolean; readonly hint?: string
 }) => (
   <Quick
-    label={label} hidesLabel={hidesLabel} className="input amount" read="decimal" shown={showCents(value)}
+    label={label} hidesLabel={hidesLabel} hint={hint} className="input amount" read="decimal" shown={showCents(value)}
     onSave={(typed) => {
       const read = readAmount(typed)
       return "problem" in read ? read.problem : read.amount < 0 ? "The amount can't be less than zero." : read.amount === value ? undefined : onSave(read.amount)
@@ -85,12 +85,12 @@ export const AmountOrNone = ({ label, onSave, placeholder, value }: {
 )
 
 /** A rate kept as a fraction, typed as a percentage. */
-export const PercentInPlace = ({ label, onSave, value }: { readonly label: string; readonly value: number; readonly onSave: Save<number> }) => (
+export const PercentInPlace = ({ hint, label, most = 50, onSave, value }: { readonly label: string; readonly value: number; readonly onSave: Save<number>; readonly hint?: string; readonly most?: number }) => (
   <Quick
-    label={label} className="input amount" read="decimal" shown={showNumber(value * 100, [2, 3])}
+    label={label} hint={hint} className="input amount" read="decimal" shown={showNumber(value * 100, [2, 3])}
     onSave={(typed) => {
       const rate = readNumber(typed, { thousands: false })
-      return rate === undefined || Math.abs(rate) > 50 ? "Type a percentage, such as 2.5." : rate / 100 === value || showNumber(rate, [2, 3]) === showNumber(value * 100, [2, 3]) ? undefined : onSave(rate / 100)
+      return rate === undefined ? "Type a percentage, such as 2.5." : Math.abs(rate) > most ? `Type a percentage of ${most} or less.` : rate / 100 === value || showNumber(rate, [2, 3]) === showNumber(value * 100, [2, 3]) ? undefined : onSave(rate / 100)
     }}
   />
 )

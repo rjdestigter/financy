@@ -1,15 +1,15 @@
 import { Match, Result } from "effect"
 import { type ForecastItem, wayOut } from "../contexts/forecast/index.ts"
-import { change, type Household, type HouseholdCommand, jobsOf, schedulingFacts } from "../contexts/household/index.ts"
+import { type Household, type HouseholdCommand, jobsOf, schedulingFacts } from "../contexts/household/index.ts"
 import { findAccount, register, type RegisterRow } from "../contexts/ledger/index.ts"
 import {
-  type Carried, changeDates, type Edit, type Flow, isOneTime, isRunning, itemOccurrences, type Occurrence, onceOn, perMonth, placedOn,
+  type Carried, changeDates, type Edit, type Flow, isOneTime, isRunning, itemOccurrences, type Occurrence, occurrenceKey, onceOn, perMonth, placedOn,
   riseFactor, scheduledAmount, scheduleLabel, type Schedule, type ScheduledItem, typicalAmount
 } from "../contexts/scheduling/index.ts"
 import { type AccountId, type Cents, type Day, Days, Money, type ScheduledItemId } from "../shared-kernel/index.ts"
 import { type CountedOnTop, countedOnTop } from "./budget/counted-on-top.ts"
 import { colourKey } from "./colour.ts"
-import { type Dealt, type Fresh, NotDealt } from "./dealing.ts"
+import { type Dealing, type Dealt, doing, type Fresh, NotDealt, refuse } from "./dealing.ts"
 import { comesFromBills, riseOf, sizeOfBill, typicalOf } from "./expected-bills.ts"
 import { outlook } from "./household-forecast.ts"
 import { inflationOf } from "./looking-ahead.ts"
@@ -173,7 +173,7 @@ const matchedRows = (h: Household, { flow, id }: ScheduledItem): ReadonlyArray<R
 export const scheduledDetails = (h: Household, item: ScheduledItem, today: Day): ScheduledDetails => {
   const { calendar } = schedulingFacts(h), { items } = outlook(h, today), { flow } = item
   const mine = items.filter((i) => itemOf(h, i) === item.id)
-  const inForecast = new Map(mine.map((i) => [i.nominal, Money.cents(Math.abs(i.amount))]))
+  const inForecast = new Map(mine.map((i) => [i.id, Money.cents(Math.abs(i.amount))]))
   /** What it comes to is worked out as the forecast goes, not what the item says. */
   const billed = sizeOfBill(h, inflationOf(h)), isWorkedOut = item.sizing !== undefined || jobOf(h, item) !== undefined
   const from = findAccount(h.ledger, firstAccount(flow))
@@ -181,7 +181,7 @@ export const scheduledDetails = (h: Household, item: ScheduledItem, today: Day):
   return {
     next: mine[0],
     dates: itemOccurrences(item, today, Days.addMonths(today, 24), calendar).toSorted((a, b) => a.actual - b.actual).slice(0, datesShown).map((o) => ({
-      ...o, amount: (isWorkedOut ? inForecast.get(o.nominal) : billed(item, o.nominal)?.amount) ?? scheduledAmount(item, o.nominal, inflationOf(h))
+      ...o, amount: (isWorkedOut ? inForecast.get(`${item.id}|${occurrenceKey(o)}`) : billed(item, o)?.amount) ?? scheduledAmount(item, o.nominal, inflationOf(h))
     })),
     matched: matchedRows(h, item),
     lockedIn: isLocked
@@ -207,14 +207,8 @@ export const riseWords = (h: Household, item: Pick<ScheduledItem, "amount" | "id
 
 // ── Changing ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-type Doing = Result.Result<Dealt, NotDealt>
-const refuse = (message: string): Doing => Result.fail(new NotDealt({ message }))
 const goneSince = () => refuse("That scheduled item isn't there any more.")
 const scheduling = (command: Extract<HouseholdCommand, { domain: "scheduling" }>["command"]): HouseholdCommand => ({ domain: "scheduling", command })
-
-/** Said once it's certain that it can be done. */
-const doing = (h: Household, command: HouseholdCommand, says: string): Doing =>
-  Result.match(change(h, command), { onFailure: ({ message }) => refuse(message), onSuccess: () => Result.succeed({ command, says }) })
 
 export interface NewItem {
   readonly isOnce: boolean
@@ -245,7 +239,7 @@ const editWords = (name: string, edit: Edit): string =>
     : edit.amount || "sizing" in edit ? `Changed the amount of “${name}”.`
     : `Changed “${name}”.`
 
-export const editScheduled = (h: Household, item: ScheduledItemId, edit: Edit, today: Day): Doing => {
+export const editScheduled = (h: Household, item: ScheduledItemId, edit: Edit, today: Day): Dealing => {
   const now = h.scheduling.items.find((i) => i.id === item)
   return now ? doing(h, scheduling({ kind: "editItem", item, edit, today }), editWords(now.name, edit)) : goneSince()
 }
@@ -266,7 +260,7 @@ const carriedWords = ({ flow }: ScheduledItem) => ({ from, kind, to }: Carried):
 }
 
 /** Gives an item other dates, and says what went along. */
-export const rescheduled = (h: Household, item: ScheduledItemId, schedule: Schedule, today: Day): Doing => {
+export const rescheduled = (h: Household, item: ScheduledItemId, schedule: Schedule, today: Day): Dealing => {
   const now = h.scheduling.items.find((i) => i.id === item)
   if (!now) return goneSince()
   const command = { kind: "changeDates", item, schedule, today } as const
@@ -276,7 +270,7 @@ export const rescheduled = (h: Household, item: ScheduledItemId, schedule: Sched
   })
 }
 
-export const deleteScheduled = (h: Household, items: ReadonlyArray<ScheduledItemId>): Doing => {
+export const deleteScheduled = (h: Household, items: ReadonlyArray<ScheduledItemId>): Dealing => {
   const there = h.scheduling.items.filter((i) => items.includes(i.id)), [only] = there
   // The forecast has the mortgage's payments with or without it, and what was paid of them would be forgotten.
   const kept = there.find((i) => isOfMortgage(h, i))

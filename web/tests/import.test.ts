@@ -177,6 +177,17 @@ describe("the household's file", () => {
     expect(Result.getOrThrow(read(changed((f) => delete f.settings.province))).household.daysOff.province).toBe("AB")
     expect(Result.getOrThrow(read(changed((f) => { f.settings.province = "ON" }))).household.daysOff.province).toBe("ON")
   })
+  it("a bonus the Mac app took for salary isn't salary any more", () => {
+    const payrollOf = (change = (_: any) => {}) => Result.getOrThrow(read(changed((f) => change(f.payroll)))).household.payroll.main!, gross = 395_833
+    const now = payrollOf((p) => {
+      const last = p.statements.at(-1), regular = last.items.find((i: any) => i.kind === "earning")
+      last.items.push({ ...regular, id: crypto.randomUUID().toUpperCase(), name: "Bonus", amount: 500_000 })
+      last.net += 500_000
+      p.salary.push({ from: last.payDate, gross: gross + 500_000 })
+    })
+    expect(now.salary.at(-1)!.gross).toBe(gross)
+    expect(now.salary).toEqual(payrollOf().salary)
+  })
   it.each<[string, (l: { accounts: Array<any>; entries: Array<any>; categories: Array<any> }) => void]>([
     ["an account with no opening", (l) => { l.entries = l.entries.filter((e) => e.kind !== "opening" || e.account !== l.accounts[0].id) }],
     ["an account with two", (l) => { l.entries.push({ ...l.entries.find((e) => e.kind === "opening"), id: crypto.randomUUID().toUpperCase() }) }],

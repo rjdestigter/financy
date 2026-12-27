@@ -375,7 +375,7 @@ export const cashFlow = (h: Household, choices: CashFlowChoices, today: Day): Ca
     months: monthsOf(past, aheadOf(h, f, account, choices, today), today, isFiltered, (last) =>
       last < today ? lines.findLast((l) => l.day <= last)?.balance : balanceAt(f, account.id, Days.earliest(last, choices.through))),
     balance: balanceAt(f, account.id, today),
-    notCounted: notCounted(h, today),
+    notCounted: notCounted(h),
     shortDays: f.shortDays.filter((d) => d <= choices.through)
   }
 }

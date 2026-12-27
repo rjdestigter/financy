@@ -190,7 +190,7 @@ export const overview = (h: Household, today: Day): Overview | undefined => {
     nextDue: f.items.find((i) => i.day > today && isToConfirm(i)),
     comingUp: comingUp(h, f, expected),
     glance: glance(h, f),
-    notCounted: notCounted(h, today)
+    notCounted: notCounted(h)
   }
 }
 

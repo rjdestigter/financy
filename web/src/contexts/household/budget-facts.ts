@@ -2,6 +2,7 @@ import { type CategoryId, type Cents, type Day, Days, Money, remembered, type Sc
 import { hasTemplate } from "../billing/index.ts"
 import { type BudgetFacts, monthOf, type SetBy } from "../budgeting/index.ts"
 import type { CategoryRole } from "../ledger/index.ts"
+import { jobsIn } from "../payroll/index.ts"
 import { amountOn, type ScheduledItem, timesAYear } from "../scheduling/index.ts"
 import type { Household } from "./household.ts"
 
@@ -33,11 +34,10 @@ const setByOf = (h: Household): ReadonlyMap<CategoryId, SetBy> => {
     return !item?.isActive || item.flow.kind !== "expense" || !hasTemplate(b) ? []
       : (b.template?.lines ?? []).flatMap((l) => l.categoryID ?? item.category ?? [])
   })
-  const hasJob = h.payroll.main !== undefined || (h.payroll.others ?? []).length > 0
   return new Map([
     ...ofBills.map((c) => [c, "bills"] as const),
     ...(h.mortgage ? inRoles(ofTheMortgage).map((c) => [c, "mortgage"] as const) : []),
-    ...(hasJob ? inRoles(offThePay).map((c) => [c, "pay"] as const) : [])
+    ...(jobsIn(h.payroll).length > 0 ? inRoles(offThePay).map((c) => [c, "pay"] as const) : [])
   ])
 }
 
