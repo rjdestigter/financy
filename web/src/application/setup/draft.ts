@@ -126,6 +126,8 @@ interface So {
   readonly h: Household
   readonly made: ReadonlyArray<Started>
   readonly files: ReadonlyArray<ReadFile>
+  /** Kinds that a later file gave, by the key of an account whose own file didn't say. */
+  readonly kinds: ReadonlyMap<string, AccountKind>
 }
 
 /** Every one of these is worked out here, so one that's refused is a mistake in the app. */
@@ -148,6 +150,15 @@ const byItsNumber = ({ made }: So) => (unknown: UnknownAccount): UnknownAccount 
   return importKey !== undefined && made.some(({ text }) => text?.includes(importKey) && !couldBeSameNumber(text, accountText)) ? { ...unknown, importKey: accountText.trim() } : unknown
 }
 
+/** The kinds this file names, of accounts made before from one that didn't. */
+const kindsIn = ({ h, made }: So, rows: ReadonlyArray<FileRow>, today: Day): ReadonlyArray<readonly [string, AccountKind]> => {
+  const owners = ownersAmong(accountsHere(h))(rows)
+  return unknownAccounts(rows.map(({ account: _, ...r }) => r), [], today).flatMap(({ accountText, kind }) => {
+    const one = made.find((m) => m.id === owners.get(accountText))
+    return one && !one.isKindKnown && kind !== undefined ? [[one.key, kind] as const] : []
+  })
+}
+
 /** These rows' account is known not to be a debt: one made here from a guess at its kind doesn't say, nor does a file of two. */
 const isSaver = ({ h, made }: So, drop: DroppedStatement, { said }: SetupDraft, today: Day) => (rows: ReadonlyArray<FileRow>): boolean => {
   const accounts = accountsHere(h), owners = ownersAmong(accounts)(rows), ids = new Set(rows.map((r) => r.account ?? owners.get(r.accountText))), [id] = ids
@@ -166,13 +177,13 @@ const withFile = (before: So, drop: DroppedStatement, draft: SetupDraft, { fresh
 
   const { format, layout, rows } = read.success, so = toldApart(before, rows)
   const started = unknownAccounts(rows, accountsHere(so.h), today).map(byItsNumber(so)).map((unknown) => {
-    const key = keyOf(unknown, drop), said = draft.said.get(key), kind = said?.kind ?? unknown.kind ?? "chequing", { balance, importKey } = unknown
+    const key = keyOf(unknown, drop), said = draft.said.get(key), known = said?.kind ?? unknown.kind ?? so.kinds.get(key), kind = known ?? "chequing", { balance, importKey } = unknown
     const account: Account = {
       id: idOf(key), name: said?.name?.trim() || unknown.name, kind, includeInCash: isSpendingMoney(kind),
       ...(balance ? { known: { amount: balance.amount, day: balance.day } } : { known: { amount: Money.zero, day: Days.earliest(unknown.to, today) }, waitingForBalance: true })
     }
     const link = { account: account.id, ...(importKey === undefined ? {} : { importKey }), ...(layout ? { csv: layout } : {}) }
-    return { account, text: unknown.accountText, link, key, isKindKnown: said?.kind !== undefined || unknown.kind !== undefined }
+    return { account, text: unknown.accountText, link, key, isKindKnown: known !== undefined }
   })
   const h = doing(so.h, ...started.flatMap(({ account, link }): ReadonlyArray<HouseholdCommand> => [
     { domain: "ledger", command: { kind: "openAccount", account, entry: fresh().id() as EntryId } }, { domain: "importing", command: { kind: "link", link } }
@@ -182,15 +193,17 @@ const withFile = (before: So, drop: DroppedStatement, draft: SetupDraft, { fresh
   const { command, record } = withRows(h, { format, rows }, { name: drop.name, whose }, [], today, fresh())
   const reached = new Set(rows.map((r) => r.account ?? owners.get(r.accountText)))
   return {
-    h: doing(h, command), made: [...so.made, ...started.map(({ account, isKindKnown, key, text }) => ({ id: account.id, isKindKnown, key, text }))],
+    h: doing(h, command), kinds: new Map([...so.kinds, ...kindsIn(so, rows, today)]), made: [...so.made, ...started.map(({ account, isKindKnown, key, text }) => ({ id: account.id, isKindKnown, key, text }))],
     files: [...so.files, { ...file, alike, added: record.added, duplicates: record.duplicates, accounts: h.ledger.accounts.map((a) => a.id).filter((id) => reached.has(id)), problem: reached.size === 1 && reached.has(undefined) ? noAccount : undefined }]
   }
 }
 
 /** The household these statements and answers make. */
 export const build = (draft: SetupDraft, doneWith: BuildWith): Built => {
-  const { fresh, today } = doneWith, start: So = { h: newHousehold(draft.province, () => fresh().id()), made: [], files: [] }
-  const read = draft.drops.reduce((so, drop) => withFile(so, drop, draft, doneWith), start), waited = new Set(read.h.ledger.accounts.filter((a) => a.waitingForBalance).map((a) => a.id))
+  const { fresh, today } = doneWith, start: So = { h: newHousehold(draft.province, () => fresh().id()), made: [], files: [], kinds: new Map() }
+  const readWith = (kinds: So["kinds"]): So => draft.drops.reduce((so, drop) => withFile(so, drop, draft, doneWith), { ...start, kinds })
+  // Which way a file's amounts go hangs on the kind, so with one that a later file gave they're read again from the first.
+  const once = readWith(new Map()), read = once.kinds.size > 0 ? readWith(once.kinds) : once, waited = new Set(read.h.ledger.accounts.filter((a) => a.waitingForBalance).map((a) => a.id))
   // What's typed stands in only where no file has a balance: it's what's there today.
   const typed = read.made.flatMap(({ id, key }): ReadonlyArray<HouseholdCommand> => {
     const balance = draft.said.get(key)?.balance, account = findAccount(read.h.ledger, id)!, known: KnownBalance | undefined = balance === undefined || !waited.has(id) ? undefined : { amount: signed(account.kind, balance), day: today }

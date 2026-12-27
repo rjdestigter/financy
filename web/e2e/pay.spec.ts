@@ -21,7 +21,7 @@ test("each coming pay, the year's tax and the statements so far", async ({ page 
   await coming.getByRole("button", { name: "Show fewer" }).click()
   await expect(rows).toHaveCount(10)
   const tax = section(page, "Tax for the year")
-  await expect(tax).toContainText("Taxable income$89,277.40")
+  await expect(tax).toContainText("Taxable income$89,351.13")
   await expect(tax).toContainText("This is an estimate, not tax or financial advice.")
   await tax.getByText("2027", { exact: true }).click()
   await expect(tax.getByLabel(/RRSP deduction limit/)).toHaveCount(0)

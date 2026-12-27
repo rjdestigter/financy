@@ -173,7 +173,7 @@ export const Setup = ({ isOpening, problem, session, startsAt }: {
     <div className="setup">
       <SetupRail steps={steps} step={step} isOff={isOpening} onStep={go}>Nothing leaves this computer. No sign-up.</SetupRail>
       <main ref={page}>
-        <div className="setup-page" inert={isOpening && step !== "welcome"}>
+        <div className="setup-page" inert={isOpening}>
           {step !== "welcome" && problem && <Problem text={problem} />}
           {step === "welcome" ? <Welcome stillWanted={stillWanted} session={session} problem={problem} onFiles={(some) => void add(some)} onStart={() => go("accounts")} onAssistant={assistants && withAssistant} />
             : step === "accounts" ? <SetupAccounts draft={draft} built={{ accounts, files, household }} onChange={setDraft} onFiles={(some) => void add(some)} />
