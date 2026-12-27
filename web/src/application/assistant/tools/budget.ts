@@ -50,7 +50,7 @@ const termBills = (h: Household, from: Day) => {
     if (item.flow.kind !== "expense" || months === undefined || !isPaidForATerm(item.schedule) || !isRunning(item, from, calendar)) return []
     const next = itemOccurrences(item, from, Days.addMonths(from, months + 1), calendar)[0]
     if (!next) return []
-    const known = size(item, next.nominal), amount = known?.amount ?? scheduledAmount(item, next.nominal, inflationOf(h))
+    const known = size(item, next), amount = known?.amount ?? scheduledAmount(item, next.nominal, inflationOf(h))
     return [{ day: next.actual, name: item.name, due: iso(next.actual), amount: dollars(amount), monthsInTerm: months, monthlySetAside: dollars(Money.rounded(amount / months)), frequency: howOften(item.schedule) }]
   }).toSorted((a, b) => a.day - b.day || (a.name < b.name ? -1 : 1)).map(({ day: _, ...bill }) => bill)
 }
