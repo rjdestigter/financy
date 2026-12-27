@@ -149,6 +149,10 @@ export const wealthsimpleClient = (kept: Session | undefined, { clock, cookie, f
     const { body } = await ask(addresses.token, { body: { grant_type: "client_credentials", scope: "read", client_id: asker.client }, headers: idsOf(asker), stop })
     return textAt(body, "access_token") ?? (() => { throw unexpected("no token for the app") })()
   }
+  const stopSigningIn = (): void => {
+    current?.stop.abort()
+    current = undefined
+  }
   const begin = () => {
     current?.stop.abort()
     const begun = { stop: new AbortController() }
@@ -296,11 +300,9 @@ export const wealthsimpleClient = (kept: Session | undefined, { clock, cookie, f
   return {
     signedIn: () => session && signedInAs(session),
     signIn, startPasskey, finishPasskey,
-    stopSigningIn: () => {
-      current?.stop.abort()
-      current = undefined
-    },
+    stopSigningIn,
     signOut: async () => {
+      stopSigningIn()
       session = undefined
       await save()
       await forget()
