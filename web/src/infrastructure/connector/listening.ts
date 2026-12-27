@@ -54,7 +54,8 @@ export const listenAt = async (path: string, platform: NodeJS.Platform, answer: 
     const line = sent === undefined || key === undefined ? sent : askedWith(key, sent)
     const said = line === undefined ? undefined : await answer(line)
     if (said === undefined) one.destroy()
-    else one.end(`${said}\n`)
+    // Who doesn't hang up after the answer is hung up on.
+    else one.end(`${said}\n`).setTimeout(toAskIn, () => one.destroy())
   }
   // The asking side may close its half as soon as it has asked.
   const server = createServer({ allowHalfOpen: true }, (one) => void serve(one).catch(() => one.destroy()))
