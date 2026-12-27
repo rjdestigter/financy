@@ -1,7 +1,7 @@
 import type { Household } from "../../contexts/household/index.ts"
 import { type Account, categoryPath, findAccount, type RegisterRow } from "../../contexts/ledger/index.ts"
 import type { Receipt } from "../../contexts/purchases/index.ts"
-import { type AccountId, type CategoryId, type Cents, type Day, Days, Money } from "../../shared-kernel/index.ts"
+import { type AccountId, type CategoryId, type Cents, type Day, Days, Money, nameKey } from "../../shared-kernel/index.ts"
 
 /* Things of a household in the words an assistant is given. */
 
@@ -26,6 +26,8 @@ export const rowWords = (h: Household, { account, amount, day, payee }: Register
 
 /** Without a long number in it, together or in groups: an account number typed into a name isn't passed on. */
 export const withoutNumbers = (name: string): string => name.replace(/\d(?:[\s.\p{Pd}/()_]*\d){5,}/gu, "…")
+/** What a name is known by here: as it is, and as it's told without its long number. */
+export const keysOf = (name: string): ReadonlyArray<string> => [name, withoutNumbers(name)].map(nameKey).filter((k) => k !== "")
 
 export const startUpper = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`
 /** "a, b and c" */
