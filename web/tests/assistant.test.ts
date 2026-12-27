@@ -1,6 +1,6 @@
 import { Result } from "effect"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { createActor } from "xstate"
+import { createActor, waitFor } from "xstate"
 import {
   clearable, dayOfMonth, day as aDay, type Given, group, inputSchema, listOf, money, needed, oneOf, phrases, readArguments, type Takes, text, whole
 } from "../src/application/assistant/arguments.ts"
@@ -161,6 +161,18 @@ describe("the desk", () => {
     at.desk.look()
     expect(at.desk.now().questions.switches).toEqual([])
     expect((await ask(at, "get_balances")).ok).toBe(true)
+  })
+  it("asks about the household that's open, and never turns a switch on in another", async () => {
+    const at = atDesk()
+    await ask(at, "get_budget")
+    const [asked] = at.desk.now().questions.switches
+    at.session.send({ type: "adopt", household: { ...h } })
+    await waitFor(at.session, (s) => s.context.opened === 2)
+    at.desk.turnOn(asked!)
+    expect([assistanceIn(at).mayRead, at.desk.now().questions.switches]).toEqual([undefined, []])
+    await ask(at, "get_budget")
+    at.desk.turnOn(at.desk.now().questions.switches[0]!)
+    expect(assistanceIn(at).mayRead).toBe(true)
   })
   it("asks nothing more for an hour after Not now", async () => {
     const at = atDesk()
