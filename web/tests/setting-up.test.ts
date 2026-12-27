@@ -228,6 +228,13 @@ describe("two accounts whose files are laid out alike", () => {
     // More of one that's here goes by what's known of it.
     expect(made(dropped(first, [{ id: "1", name: "c.csv", text: rows("Everyday 1111", 1).replaceAll("2026-12", "2026-11") }])).files[1]).toMatchObject({ asksWhichWayIn: false, added: 3 })
   })
+  it("what a card owes isn't read as money in it, also with a column each for money out and in", () => {
+    const file = (account: string, lines: ReadonlyArray<string>) => ["Account,Date,Description,Debit,Credit,Balance", ...lines.map((l) => `${account},${l}`)].join("\n") + "\n"
+    const bank = file("Everyday 1111", ["2026-12-01,PAYROLL NORTHWIND,,2480.00,3000.00", "2026-12-02,CORNER GROCER,54.20,,2945.80", "2026-12-03,FUEL STOP,61.75,,2884.05"])
+    const card = file("Visa 2222", ["2026-12-01,PAYMENT - THANK YOU,,480.00,300.00", "2026-12-02,CORNER GROCER,54.20,,354.20", "2026-12-03,FUEL STOP,61.75,,415.95"])
+    expect(balances(made(draftWith(["bank.csv", bank], ["card.csv", card])))).toEqual([288_405, -41_595])
+    expect(balances(made(draftWith(["card.csv", card], ["bank.csv", bank])))).toEqual([-41_595, 288_405])
+  })
 })
 
 describe("what's in an account", () => {
