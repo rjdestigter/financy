@@ -6,7 +6,7 @@ import {
   canRemove, editJob, forgetRaise, grossHint, lastDayHint, lastDayOf, newRaise, periodsHint, raiseHint, raiseRows, recordRaise, removalWords, removeJob, removeRaise, replacedWords, rrspHint,
   setGross, setLastDay, setYearEnd, usualLastDay
 } from "../src/application/pay/job-changes.ts"
-import { depositOf, paysThrough } from "../src/application/pay/job-pays.ts"
+import { depositOf, paysThrough, sizeOfPay } from "../src/application/pay/job-pays.ts"
 import { boxOf, mathGroups, mathNotes, taxMath } from "../src/application/pay/math-words.ts"
 import { payStory } from "../src/application/pay/story.ts"
 import { heldFigures, yearsTax } from "../src/application/pay/year-tax.ts"
@@ -15,7 +15,7 @@ import { change, type Household, jobsOf } from "../src/contexts/household/index.
 import { deductionsOf, grossOf, grossOn, type Job } from "../src/contexts/payroll/index.ts"
 import { Days, Money } from "../src/shared-kernel/index.ts"
 import { marksOf, pinched, zoomedTo } from "../src/ui/tax-steps-zoom.ts"
-import { $, account, d, income, ledger, twiceMonthly } from "./support/build.ts"
+import { $, account, d, income, ledger, row, settling, twiceMonthly } from "./support/build.ts"
 import { demo } from "./support/fixtures.ts"
 import { filed, jobOf, statement } from "./support/pay.ts"
 
@@ -37,6 +37,41 @@ const homeWith = (more: Partial<Job> = {}, { province = "AB", start = "2026-01-0
     payroll: { main: jobOf({ employer: "Prairie Tools", ruleID: item.id, salary: [{ from: d("2026-01-01"), gross: $(3000) }], ...more }) }
   }
 }
+
+describe("a pay that isn't coming", () => {
+  const h = homeWith(), job = mainOf(h), item = depositOf(h, job)!, skipped = d("2026-11-15")
+  const given = (more: Partial<typeof item>): Household => ({ ...h, scheduling: { items: [{ ...item, ...more }] } })
+  const days = (of: Household) => paysThrough(of, mainOf(of), d("2027-01-31")).filter((p) => p.pay.payDate >= d("2026-10-31")).map((p) => Days.toIso(p.pay.payDate))
+  it("is in no year's tax and in no list, and the ones after it don't count its CPP", () => {
+    const without = given({ skipped: [skipped] })
+    expect(yearsTax(h, 2026)?.employment).toBe($(72_000))
+    expect(yearsTax(without, 2026)?.employment).toBe($(69_000))
+    expect(days(h).filter((day) => !days(without).includes(day))).toEqual(["2026-11-13"])
+    expect(comingPays(without, job, d("2026-11-01"))[0]?.payday).toBe(d("2026-11-30"))
+    expect(payStory(without, job, skipped)).toBeUndefined()
+  })
+  it("still says what it would have been, so it can be put back", () => {
+    const of = (it: Household) => sizeOfPay(it, d("2026-12-31"))(item, skipped)
+    expect(of(given({ skipped: [skipped] }))).toEqual(of(h))
+  })
+  it("counts when its deposit is recorded after all, or its statement is there", () => {
+    const without = given({ skipped: [skipped] }), paid = statement("2026-11-13", ["Regular", "earning", 3000])
+    expect(yearsTax({ ...without, payroll: { main: filed(job, paid) } }, 2026)?.employment).toBe($(72_000))
+    const settled = ledger([chequing], [row(chequing, 2400, "2026-11-13", settling(item, "2026-11-15"))])
+    expect(yearsTax({ ...without, ledger: settled }, 2026)?.employment).toBe($(72_000))
+  })
+  it("is in the year it was moved to", () => {
+    const moved = given({ moved: [{ from: d("2026-12-31"), to: d("2027-01-04") }] })
+    expect([yearsTax(h, 2026)?.workedOut, yearsTax(moved, 2026)?.workedOut]).toEqual([24, 23])
+    expect(days(moved)).toContain("2027-01-04")
+  })
+  it("is none after the last statement while the deposit is paused", () => {
+    const paid = filed(job, statement("2026-10-30", ["Regular", "earning", 3000])), paused = given({ isActive: false })
+    expect(yearsTax({ ...paused, payroll: { main: paid } }, 2026)).toMatchObject({ fromStatements: 1, workedOut: 19 })
+    expect(comingPays({ ...paused, payroll: { main: paid } }, paid, today)).toEqual([])
+    expect(yearsTax(paused, 2026)).toBeUndefined()
+  })
+})
 
 describe("coming pays", () => {
   const coming = comingPays(theDemo, theJob, today)
