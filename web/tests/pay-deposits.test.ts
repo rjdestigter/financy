@@ -66,6 +66,10 @@ describe("filing a pay statement", () => {
     expect(now.ledger.entries).toEqual(h.ledger.entries)
     expect(file(home(), statement("2026-10-30", ...usual)).says).toContain("Its deposit isn't here yet (Maple Widgets, $2,350.00).")
   })
+  it("doesn't take one that the bank calls something else", () => {
+    const refund = download(home(), ["2026-10-30", "CORNER STORE REFUND", 2350]), its = download(home(), ["2026-10-30", "MAPLE WIDGETS", 2350])
+    expect([refund, its].map((h) => partsOn(file(h, statement("2026-10-30", ...usual)).h, "2026-10-30"))).toEqual([[[[undefined, 2350, undefined]]], [split]])
+  })
   it("puts right what the app recorded by itself (PT-05)", () => {
     const self = { ...pay, recordsItselfFrom: d("2026-12-01") }
     const h = filed(home([], [self]), statement("2026-11-13", ...usual), statement("2026-11-30", ...usual)), day = d("2026-12-15")
@@ -74,6 +78,9 @@ describe("filing a pay statement", () => {
     expect(own(recorded).amount).toBe(due.amount)
     const { h: now } = file(recorded, statement("2026-12-15", ["Regular", "earning", 3100], ["Income tax", "incomeTax", 640]))
     expect([own(now).amount, own(now).posting.settles]).toEqual([$(2460), settling(pay, "2026-12-15")])
+    // Also when a copy had it at nothing.
+    const none = file(recorded, statement("2026-12-15", ["Regular", "earning", 3100], ["RRSP", "rrsp", 3100])).h
+    expect([own(none).amount, own(file(none, statement("2026-12-15", ["Regular", "earning", 3100], ["Income tax", "incomeTax", 640])).h).amount]).toEqual([$(0), $(2460)])
   })
   it("goes to the job it's from, and a new employer's to a new job (PT-03)", () => {
     const bakery = income("Corner Bakery", 0, monthly("last"), chequing), tutoring = income("Lakeside Tutoring", 500, monthly(15), chequing)
