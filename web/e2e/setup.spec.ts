@@ -262,18 +262,27 @@ test("what's turned off while another download is read stays off", async ({ page
   await expect(first.getByRole("checkbox")).not.toBeChecked()
 })
 
+/** In the page: a save isn't done while something is still asked of its store. */
+const neverSaved = () => {
+  const keepBusy = (store: IDBObjectStore) => store.count().addEventListener("success", () => keepBusy(store))
+  IDBObjectStore.prototype.put = function(this: IDBObjectStore) {
+    keepBusy(this)
+    return { addEventListener: () => {} } as unknown as IDBRequest<IDBValidKey>
+  }
+}
+test("a sample that's being put in place can't be walked away from", async ({ page }) => {
+  await page.goto("/?today=2026-12-07")
+  await page.evaluate(neverSaved)
+  await press(page, "Try a sample household")
+  await expect(page.locator(".setup-page")).toHaveAttribute("inert", "")
+  await expect(heading(page)).toHaveText("See your next six weeks.")
+})
+
 test("nothing can be changed while it's being saved", async ({ page }) => {
   await start(page, file("chequing.qfx", halfAYear))
   await press(page, "Continue")
   await press(page, "Show my forecast")
-  await page.evaluate(() => {
-    // A save isn't done while something is still asked of its store.
-    const keepBusy = (store: IDBObjectStore) => store.count().addEventListener("success", () => keepBusy(store))
-    IDBObjectStore.prototype.put = function(this: IDBObjectStore) {
-      keepBusy(this)
-      return { addEventListener: () => {} } as unknown as IDBRequest<IDBValidKey>
-    }
-  })
+  await page.evaluate(neverSaved)
   await press(page, "Open Financy")
   await expect(page.getByRole("button", { name: "Back" })).toBeDisabled()
   await expect(page.getByRole("button", { name: /^Step 1/ })).toBeDisabled()
