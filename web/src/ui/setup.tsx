@@ -38,10 +38,13 @@ const Private = ({ onClose }: { readonly onClose: () => void }) => {
   )
 }
 
-const Welcome = ({ isWanted, onFiles, onStart, problem, session }: {
+const Welcome = ({ onFiles, onStart, problem, session, stillWanted }: {
   readonly session: Session; readonly problem: string | undefined; readonly onFiles: (files: ReadonlyArray<File>) => void; readonly onStart: () => void
-  /** Someone who has gone on to set up their own doesn't want what they left loading. */
-  readonly isWanted: () => boolean
+  /**
+   * Asked when something starts to load, and gives whether it's still wanted once it has. Someone who has gone on to set up their own doesn't want
+   * what they left loading, also not when they come back here.
+   */
+  readonly stillWanted: () => () => boolean
 }) => {
   const { sample } = useServices(), openFile = useOpenFile(session)
   /** One at a time: what's picked first is what's opened. */
@@ -52,6 +55,7 @@ const Welcome = ({ isWanted, onFiles, onStart, problem, session }: {
     await work().finally(() => setLoading(undefined))
   }
   const openSample = async () => {
+    const isWanted = stillWanted()
     try {
       const household = await sample()
       if (isWanted()) session.send({ type: "adopt", household })
@@ -77,7 +81,7 @@ const Welcome = ({ isWanted, onFiles, onStart, problem, session }: {
         <h2 id="had">Used Financy before?</h2>
         <p className="hint">The file you pick is only read, never changed. On a Mac, it's finances.json in Library › Application Support › Finances, inside your home folder.</p>
         <div className="links">
-          <FileTrigger acceptedFileTypes={[".json", "application/json"]} onSelect={(files) => void load("file", () => openFile(files?.[0], isWanted))}>
+          <FileTrigger acceptedFileTypes={[".json", "application/json"]} onSelect={(files) => void load("file", () => openFile(files?.[0], stillWanted()))}>
             <Button className="link" isDisabled={loading === "sample"} isPending={loading === "file"}>Open a Financy file…</Button>
           </FileTrigger>
           <Button className="link" onPress={() => setShows("copies")}>Kept copies…</Button>
@@ -139,17 +143,21 @@ export const Setup = ({ isOpening, problem, session }: {
     setStep(to)
   }
   /** Files take a while to read, and what was on screen can have changed by then: they go on from what's there now. */
-  const goNow = useRef(go), isStillWelcome = useRef(true)
+  const goNow = useRef(go), hasGoneOn = useRef(0)
   useEffect(() => {
     goNow.current = go
-    isStillWelcome.current = step === "welcome" && reading === 0
   })
+  // Whenever they leave it, by whichever way.
   useEffect(() => () => {
-    isStillWelcome.current = false
-  }, [])
+    hasGoneOn.current++
+  }, [step])
+  const stillWanted = () => {
+    const before = hasGoneOn.current
+    return () => hasGoneOn.current === before
+  }
   const add = async (picked: ReadonlyArray<File>) => {
     if (picked.length === 0 || isOpening) return
-    isStillWelcome.current = false
+    hasGoneOn.current++
     setReading((n) => n + 1)
     try {
       const read = await Promise.all(picked.map(async (f) => ({ id: fresh().id(), name: f.name, text: await readText(f) })))
@@ -180,7 +188,7 @@ export const Setup = ({ isOpening, problem, session }: {
       <main ref={page}>
         <div className="setup-page" inert={isOpening && step !== "welcome"}>
           {step !== "welcome" && problem && <Problem text={problem} />}
-          {step === "welcome" ? <Welcome isWanted={() => isStillWelcome.current} session={session} problem={problem} onFiles={(some) => void add(some)} onStart={() => go("accounts")} />
+          {step === "welcome" ? <Welcome stillWanted={stillWanted} session={session} problem={problem} onFiles={(some) => void add(some)} onStart={() => go("accounts")} />
             : step === "accounts" ? <SetupAccounts draft={draft} built={{ accounts, files, household }} onChange={setDraft} onFiles={(some) => void add(some)} />
             : step === "regular"
             ? <SetupRegular found={found} household={household} hasFiles={accounts.some((a) => a.transactions > 0)} onTurn={(one, isOn) => setLooked(lookedAt(looked, turned(found, one, isOn)))} />

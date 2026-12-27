@@ -132,6 +132,27 @@ test("with no balance to start from it asks for it, and makes no forecast of not
   await expect(heading(page)).toHaveText("You're set. Here are your next six weeks.")
 })
 
+test("a card whose files don't say what's owed leaves something missing, until it's typed in", async ({ page }) => {
+  await start(page, file("chequing.qfx", halfAYear), file("visa.csv", purchasesPositive))
+  await press(page, "No, money out")
+  await page.getByRole("list", { name: "Accounts" }).getByRole("listitem").last().getByRole("button", { name: "Kind of account" }).click()
+  await page.getByRole("option", { name: /^Credit card/ }).click()
+  await press(page, "Continue")
+  await press(page, "Show my forecast")
+  await page.getByRole("radiogroup", { name: /How do you pay/ }).getByText("In full each month").click()
+  await expect(heading(page)).toHaveText("Your next six weeks, but one thing is missing.")
+  await expect(page.getByText(/don't say what you owe on it, so paying that isn't in this yet/)).toBeVisible()
+  await expect(page.getByRole("img", { name: /over the next six weeks/ })).toBeVisible()
+  await page.getByRole("radiogroup", { name: /How do you pay/ }).getByText("Another way, or not sure yet").click()
+  await expect(heading(page)).toHaveText("You're set. Here are your next six weeks.")
+  await page.getByRole("radiogroup", { name: /How do you pay/ }).getByText("In full each month").click()
+  await press(page, "Type in the balance")
+  await page.getByPlaceholder("Type it in").fill("250")
+  await press(page, "Continue")
+  await press(page, "Show my forecast")
+  await expect(heading(page)).toHaveText("You're set. Here are your next six weeks.")
+})
+
 test("a sample that's still loading doesn't take the place of what's being set up", async ({ page }) => {
   let letGo = () => {}
   const held = new Promise<void>((done) => (letGo = done))
@@ -182,6 +203,26 @@ const holdFile = (page: Page, name: string) => page.evaluate((name) => {
 }, name)
 const letFileGo = (page: Page) => page.evaluate(() => (window as unknown as { letGo: () => void }).letGo())
 
+test("nor when they come back to where they asked for it", async ({ page }) => {
+  let letGo = () => {}
+  const held = new Promise<void>((done) => (letGo = done))
+  await page.route(/household-/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto("/?today=2026-12-07")
+  const asked = page.waitForRequest(/household-/)
+  await press(page, "Try a sample household")
+  const got = (await asked).response()
+  await press(page, "No downloads? Start without")
+  await press(page, "Back")
+  letGo()
+  await got
+  await expect(page.getByRole("button", { name: "Try a sample household" })).toBeEnabled()
+  await expect(heading(page)).toHaveText("See your next six weeks.")
+  await press(page, "Try a sample household")
+  await expect(page.getByRole("navigation", { name: "Setting up" })).toBeHidden()
+})
 test("a sample that's still loading doesn't win from files that are being read", async ({ page }) => {
   let letGo = () => {}
   const held = new Promise<void>((done) => (letGo = done))
