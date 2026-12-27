@@ -29,6 +29,7 @@ class ComingUpTest {
         waitFor(hasText("Made-up household"))
         compose.onNodeWithText("Coming up").performClick()
         waitFor(hasText("The next two weeks, across all accounts"))
+        waitFor(tagged("mark:"))
     }
 
     @Test
@@ -41,7 +42,7 @@ class ComingUpTest {
         // Recorded, so it's no longer expected.
         waitGone(tag)
         compose.onNodeWithText("Undo").performClick()
-        scrollTo("mark:$id")
+        waitFor(hasTestTag("mark:$id"))
     }
 
     @Test
@@ -69,11 +70,8 @@ class ComingUpTest {
         it.config.getOrElseNullable(SemanticsProperties.TestTag) { null }?.startsWith(prefix) == true
     }
 
-    /** The first row with that button, scrolled to: at the end of a month up to eight rows without one can come first. */
-    private fun firstTag(prefix: String): String {
-        scrollTo(tagged(prefix))
-        return compose.onAllNodes(tagged(prefix)).fetchSemanticsNodes().first().config[SemanticsProperties.TestTag]
-    }
+    private fun firstTag(prefix: String): String =
+        compose.onAllNodes(tagged(prefix)).fetchSemanticsNodes().first().config[SemanticsProperties.TestTag]
 
     private fun description(tag: String): String =
         compose.onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsProperties.ContentDescription].first()
@@ -84,10 +82,8 @@ class ComingUpTest {
     private fun waitGone(tag: String) =
         compose.waitUntil(timeoutMillis = 30_000) { compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isEmpty() }
 
-    private fun scrollTo(tag: String) = scrollTo(hasTestTag(tag))
-
-    /** The list composes only the rows on screen: scrolls until the one that matches is there. */
-    private fun scrollTo(matcher: SemanticsMatcher) = compose.waitUntil(timeoutMillis = 30_000) {
-        runCatching { compose.onNodeWithTag("comingUp").performScrollToNode(matcher) }.isSuccess
+    /** The list composes only the rows on screen: scrolls until the one tagged `tag` is there. */
+    private fun scrollTo(tag: String) = compose.waitUntil(timeoutMillis = 30_000) {
+        runCatching { compose.onNodeWithTag("comingUp").performScrollToNode(hasTestTag(tag)) }.isSuccess
     }
 }
