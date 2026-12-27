@@ -28,6 +28,8 @@ export const handleConnecting = (isForChecks: boolean, today: () => string, from
 
 /** How long a page is given to load, in ms. */
 const loadsWithin = 20_000
+/** The longest it's waited for once it's there. The two together are a little less than the connector waits, so it's told why. */
+const answersWithin = 90_000
 
 interface AssistantsOver {
   readonly household: string
@@ -59,8 +61,9 @@ export const letAssistantsIn = ({ household, isOwnPage, isQuitting, window }: As
     if (isQuitting()) return JSON.stringify(no("The Financy app is closing."))
     if (!page || page.isDestroyed()) return JSON.stringify(no("Financy's window isn't answering. Tell the user to look at it, or to quit Financy and open it again."))
     const id = randomUUID(), said = new Promise<string | undefined>((resolve) => waiting.set(id, resolve))
+    const late = setTimeout(() => settle(id, JSON.stringify(no("The Financy app isn't answering. Look in the app whether anything changed before you try again."))), answersWithin)
     page.send("assistant:asked", id, line)
-    return said
+    return said.finally(() => clearTimeout(late))
   }
   const gone = (one: WebContents) => (): void => {
     if (page !== one) return

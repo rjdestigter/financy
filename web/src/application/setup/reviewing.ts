@@ -5,7 +5,7 @@ import { isSure, type RegularItem } from "../../contexts/regularity/index.ts"
 import { type AccountId, type Day, type EntryId, Money, type RowId } from "../../shared-kernel/index.ts"
 import { mainAccount } from "../account-view.ts"
 import { type Fresh, together } from "../dealing.ts"
-import { regularItems, scheduleRegular } from "../regular-items.ts"
+import { regularItems, scheduleRegular, stillFound } from "../regular-items.ts"
 import { type CardPayment, habitOf } from "./card-payment.ts"
 import { everydayAccount } from "./first-forecast.ts"
 
@@ -71,7 +71,9 @@ export const finishing = (h: Household, found: ReadonlyArray<FoundItem>, { fresh
   ])
   // Each is scheduled in what the ones before it left.
   return together(found.filter((f) => f.isOn).reduce<{ readonly so: Household; readonly commands: ReadonlyArray<HouseholdCommand> }>(({ commands, so }, { item }) => {
-    const { command } = scheduleRegular(so, item, fresh())
+    const now = stillFound(so, item)
+    if (!now) return { commands, so }
+    const { command } = scheduleRegular(so, now, fresh())
     return { so: Result.getOrThrow(change(so, command)), commands: [...commands, command] }
   }, { so: Result.getOrThrow(change(h, first)), commands: [first] }).commands)
 }

@@ -9,7 +9,7 @@ import { allMoney, planView } from "../src/application/retirement/plan-view.ts"
 import { outByPayee, whereItWent } from "../src/application/where-it-went.ts"
 import { monthWith } from "../src/contexts/budgeting/index.ts"
 import { change, type Household, jobsOf } from "../src/contexts/household/index.ts"
-import { type Category, type Entry, type RecordedEntry, register } from "../src/contexts/ledger/index.ts"
+import { type Account, type Category, type Entry, type RecordedEntry, register } from "../src/contexts/ledger/index.ts"
 import type { CategoryId, Cents, ScheduledItemId } from "../src/shared-kernel/index.ts"
 import { allowing, call, shown } from "./support/assistant.ts"
 import { d, row } from "./support/build.ts"
@@ -143,6 +143,15 @@ describe("scheduling what repeats", () => {
     const { did, h: after, ok } = call(nothingYet, "schedule_regular_items", { everySureOne: true }), names = after.scheduling.items.map((i) => i.name)
     expect([ok, names.length > 1, did?.startsWith(`scheduled ${names.length} regular items`)]).toEqual([true, true, true])
     expect(call(after, "schedule_regular_items", { everySureOne: true }).ok).toBe(false)
+  })
+  it("doesn't schedule the same money twice, as income and as a transfer", () => {
+    // Deposits from somewhere else first, and later moved from an account here.
+    const from = h.ledger.accounts.find((a) => a.kind === "chequing")!, to = h.ledger.accounts.find((a) => a.kind === "savings")!, months = ["04", "05", "06", "07", "08", "09", "10", "11"]
+    const on = (a: Account, dollars: number, payee: string) => (m: string): Entry => ({ ...row(a, dollars, `2026-${m}-11`) as RecordedEntry, payee })
+    const entries = [...h.ledger.entries, ...months.map(on(to, 511, "Allowance")), ...months.slice(4).map(on(from, -511, "To savings"))]
+    const { h: after, text } = call({ ...h, scheduling: { ...h.scheduling, items: [] }, ledger: { ...h.ledger, entries } }, "schedule_regular_items", { items: ["Allowance", "To savings"] })
+    expect(after.scheduling.items.map((i) => i.name)).toEqual(["Allowance"])
+    expect(text).toContain("Not scheduled, because one of those has its transactions already: To savings.")
   })
   it("schedules none when one of them is refused, and says which", () => {
     // Every other id that's handed out is taken already.
