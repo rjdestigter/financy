@@ -35,7 +35,11 @@ const meant = ({ due, id, name }: { readonly id: string | undefined; readonly na
   const fits = same.length > 0 ? same : could.filter((i) => i.name.toLowerCase().includes(want)), names = [...new Set(fits.map((i) => i.name))].toSorted()
   if (names.length === 0) return refuse(`Nothing ${what} is called “${name}”. Use the name as it is in the app's Scheduled list.`)
   if (names.length > 1) return refuse(`More than one item matches: ${names.slice(0, 8).join(", ")}. Use the full name.`)
+  const isOne = (some: ReadonlyArray<ForecastItem>): boolean => new Set(some.map((i) => (i.source.kind === "scheduled" ? i.source.item : i.source.kind === "cardPayment" ? i.source.card : i.source.kind))).size <= 1
   const inTurn = fits.toSorted((a, b) => a.day - b.day), it = due === undefined ? inTurn[0] : inTurn.find((i) => i.nominal === due || i.day === due)
+  if (!isOne(due === undefined ? fits : fits.filter((i) => i.nominal === due || i.day === due))) {
+    return refuse(`More than one item is called “${names[0]}”. Say which occurrence with its \`id\` from get_calendar, or with \`due\` when only one of them is ${what} that day. The person can also give one another name.`)
+  }
   return it ? Result.succeed(it) : refuse(`${names[0]} isn't ${what} on ${mediumDate(due!)}. Next: ${inTurn.slice(0, 3).map((i) => mediumDate(i.day)).join("; ")}.`)
 }
 

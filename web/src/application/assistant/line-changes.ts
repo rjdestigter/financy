@@ -1,7 +1,7 @@
 import type { TypedLine } from "../../contexts/ledger/index.ts"
 import { formatMoney, listed } from "./words.ts"
 
-const howMany = ({ line: { quantity, unit } }: TypedLine): string => (quantity === undefined ? "none" : [quantity, unit].filter(Boolean).join(" "))
+const howMany = ({ line: { quantity, unit } }: TypedLine): string => [quantity, unit].filter((w) => w !== undefined && w !== "").join(" ") || "none"
 /** How a transaction's lines changed, line by line. Empty when they didn't. */
 export const lineChanges = (was: ReadonlyArray<TypedLine>, now: ReadonlyArray<TypedLine>): ReadonlyArray<string> => {
   const names = (all: ReadonlyArray<TypedLine>): string => listed(all.map((l) => `“${l.line.name}”`))
