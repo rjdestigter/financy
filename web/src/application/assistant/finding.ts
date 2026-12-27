@@ -14,8 +14,8 @@ type Found<T> = Result.Result<T, NotDealt>
 
 /** By its name, or by a part of it that only one has. */
 export const accountNamed = ({ ledger: { accounts } }: Household, name: string): Found<Account> => {
-  const want = name.trim().toLowerCase(), same = accounts.find((a) => a.name.toLowerCase() === want), [close, ...more] = accounts.filter((a) => a.name.toLowerCase().includes(want))
-  const one = same ?? (more.length === 0 ? close : undefined)
+  const want = name.trim().toLowerCase(), same = accounts.filter((a) => a.name.toLowerCase() === want)
+  const [close, ...more] = same.length > 0 ? same : accounts.filter((a) => a.name.toLowerCase().includes(want)), one = more.length === 0 ? close : undefined
   return one ? Result.succeed(one) : refuse(`${close ? "More than one account is" : "No account is"} called “${name}”. The accounts: ${accounts.map((a) => a.name).join(", ")}.`)
 }
 

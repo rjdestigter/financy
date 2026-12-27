@@ -8,14 +8,22 @@ const connected = (path: string): Promise<Socket | undefined> =>
     app.once("connect", () => resolve(app)).once("error", () => resolve(undefined))
   })
 
+/** The longest the app is waited for, in milliseconds. The largest answers take it a few seconds. */
+const longestWait = 120_000
+
 /** Asks the running app one line. Undefined when it isn't running. Fails, with words for the person, when it can't be asked or doesn't answer. */
-export const askApp = async (path: string, platform: NodeJS.Platform, line: string): Promise<string | undefined> => {
+export const askApp = async (path: string, platform: NodeJS.Platform, line: string, within = longestWait): Promise<string | undefined> => {
   const why = tooLong(path, platform)
   if (why !== undefined) throw new Error(why)
   const app = await connected(path)
   if (!app) return undefined
+  let trouble: string | undefined, isLate = false
+  // One that hangs would otherwise keep everything asked after this waiting too.
+  const late = setTimeout(() => {
+    isLate = true
+    app.destroy()
+  }, within)
   try {
-    let trouble: string | undefined
     app.on("error", (e) => {
       trouble = e.message
     })
@@ -23,8 +31,11 @@ export const askApp = async (path: string, platform: NodeJS.Platform, line: stri
     app.write(`${line}\n`)
     const said = await answered
     if (said !== undefined) return said
+    // It may have done what it was asked, so it isn't asked again by itself.
+    if (isLate) throw new Error("The Financy app isn't answering. Look in the app whether anything changed before you try again.")
     throw new Error(trouble === undefined ? "The Financy app closed the connection without answering." : `Couldn't write to the Financy app (${trouble}).`)
   } finally {
+    clearTimeout(late)
     app.destroy()
   }
 }
