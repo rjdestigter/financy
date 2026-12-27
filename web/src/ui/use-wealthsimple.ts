@@ -108,10 +108,15 @@ export const useWealthsimple = (session: Session, household: Household): AtWealt
       keep(connect(as), "This household syncs with Wealthsimple now.")
       void sync(as, true)
     },
-    onSignOut: () => void door?.signOut().then(() => {
-      setSignedIn(undefined)
-      setProblem(undefined)
-      if (session.getSnapshot().context.household?.investments.wealthsimple) keep(disconnect, "Signed out of Wealthsimple.")
-    }, (e: unknown) => setProblem(e instanceof Error ? e.message : "Financy couldn't sign out. Try again."))
+    onSignOut: () => {
+      const { opened } = session.getSnapshot().context
+      void door?.signOut().then(() => {
+        setSignedIn(undefined)
+        setProblem(undefined)
+        const { household: h, opened: now } = session.getSnapshot().context
+        // Another one that was opened meanwhile isn't signed out.
+        if (now === opened && h?.investments.wealthsimple) keep(disconnect, "Signed out of Wealthsimple.")
+      }, (e: unknown) => setProblem(e instanceof Error ? e.message : "Financy couldn't sign out. Try again."))
+    }
   }
 }

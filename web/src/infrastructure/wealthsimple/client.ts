@@ -40,7 +40,7 @@ export const isSession = (v: unknown): v is Session =>
 /** Why something didn't come of it, in words for the person. */
 export class Problem extends Error {
   readonly why: Extract<Answer<never>, { isDone: false }>["why"]
-  /** What went wrong underneath, for the log. */
+  /** What went wrong underneath, for the log. Never in Wealthsimple's words. */
   readonly detail: string | undefined
   constructor(why: Problem["why"], message: string, detail?: string) {
     super(message)
@@ -83,15 +83,14 @@ const onlyReads = ({ scope }: Json): boolean => {
 }
 const bearer = (token: string) => ({ authorization: `Bearer ${token}` })
 
-const errorIn = (body: Json): string | undefined => listAt(body, "errors").map((e) => textAt(e, "message")).find((m) => m !== undefined) ?? textAt(body, "message")
 const isRefused = ({ body, status }: Reply): boolean => {
   const errors = listAt(body, "errors"), said = [...errors.map((e) => textAt(e, "message")), textAt(body, "message")]
   return status === 401 || errors.some((e) => at(e, "extensions", "code") === "UNAUTHENTICATED") || said.some((m) => m?.replace(/\.$/, "") === "Not Authorized")
 }
 
-/** For the log: the error, and which names came back, but nothing they hold. */
+/** For the log: the error's code, and which names came back, but nothing they hold. What an error says in words can repeat what was sent. */
 const outline = (body: Json): string => {
-  const errors = [...["error", "error_description", "status"].flatMap((k) => textAt(body, k) ?? []), ...listAt(body, "errors").flatMap((e) => textAt(e, "message") ?? [])]
+  const errors = [textAt(body, "error"), textAt(body, "status"), ...listAt(body, "errors").map((e) => textAt(e, "extensions", "code") ?? "no code")].filter((c) => c !== undefined && /^[a-z_ ]{1,40}$/i.test(c))
   return [...(errors.length > 0 ? [errors.join("/")] : []), `keys=${Object.keys(body).toSorted().join(",")}`].join(" ")
 }
 
@@ -160,7 +159,7 @@ export const wealthsimpleClient = (kept: Session | undefined, { clock, cookie, f
   /** Keeps what a sign-in gave, once it's known who it's for and that it can only read. */
   const keepNew = async ({ body, status }: Reply, asker: Asker, email: string | undefined, stop: AbortSignal): Promise<SignedIn> => {
     const accessToken = textAt(body, "access_token"), refreshToken = textAt(body, "refresh_token")
-    if (status >= 300 || accessToken === undefined || refreshToken === undefined) throw unexpected(errorIn(body) ?? "no session")
+    if (status >= 300 || accessToken === undefined || refreshToken === undefined) throw unexpected("no session")
     if (!onlyReads(body)) throw didntSignIn("it gave more than read-only access, so the session wasn't kept.")
     const who = await ask(addresses.whoIs, { method: "GET", headers: { ...idsOf(asker), ...web, ...bearer(accessToken) }, stop }), identity = textAt(who.body, "identity_canonical_id")
     if (identity === undefined) throw unexpected("no identity")
@@ -223,7 +222,7 @@ export const wealthsimpleClient = (kept: Session | undefined, { clock, cookie, f
     const attempt = begin(), stop = attempt.stop.signal, asker = await newAsker(stop), token = await appToken(asker, stop)
     const { body, status } = await ask(addresses.passkey, { headers: { ...idsOf(asker), ...web, ...bearer(token) }, stop })
     const options = at(body, "options"), challenge = textAt(body, "challenge_key")
-    if (status >= 300 || !isJson(options) || textAt(options, "challenge") === undefined || challenge === undefined) throw unexpected(errorIn(body) ?? "no passkey challenge")
+    if (status >= 300 || !isJson(options) || textAt(options, "challenge") === undefined || challenge === undefined) throw unexpected("no passkey challenge")
     if (current === attempt) current = { ...attempt, asker, challenge }
     return snippetFor(options)
   }
@@ -282,10 +281,11 @@ export const wealthsimpleClient = (kept: Session | undefined, { clock, cookie, f
       if (isRefused(reply)) throw failed("Wealthsimple didn't allow reading this. Try again in a little while.")
       const found = at(reply.body, "data", ...path)
       // With an error beside it, what came isn't all there is, and would take the place of what's known.
-      if (listAt(reply.body, "errors").length > 0 || !isJson(found) || !Array.isArray(found.edges)) throw unexpected(errorIn(reply.body) ?? `${name} without its data`)
-      const edges = listAt(found, "edges"), next = textAt(found, "pageInfo", "endCursor")
+      if (listAt(reply.body, "errors").length > 0 || !isJson(found) || !Array.isArray(found.edges)) throw unexpected(`${name} without its data`)
+      const edges = listAt(found, "edges"), next = textAt(found, "pageInfo", "endCursor"), hasMore = at(found, "pageInfo", "hasNextPage")
+      if (typeof hasMore !== "boolean") throw unexpected(`${name} without saying whether there's more`)
       out.push(...edges.map((e) => at(e, "node")))
-      if (at(found, "pageInfo", "hasNextPage") !== true || edges.length === 0) return out
+      if (!hasMore) return out
       if (next === undefined || next === cursor) throw unexpected(`${name} without its next page`)
       cursor = next
     }

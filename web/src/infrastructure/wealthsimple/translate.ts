@@ -52,12 +52,12 @@ export const readAccount = (a: unknown): HeldAccount | undefined => {
 }
 
 const others = ["spendMerchant", "billPayCompanyName", "eTransferName", "counterPartyName", "p2pHandle", "aftOriginatorName", "institutionName"]
-/** One that never happened too, as it can have looked otherwise before. */
+/** Undefined for one without its amount: that isn't nothing, so it says nothing of what's here. One that never happened is read too, as it can have looked otherwise before. */
 export const readFeedItem = (accounts: ReadonlyArray<HeldAccount>, localDay: LocalDay) => (a: unknown): FeedItem | undefined => {
   const id = textAt(a, "canonicalId") ?? textAt(a, "externalCanonicalId"), accountID = textAt(a, "accountId"), type = textAt(a, "type"), day = dayOf(at(a, "occurredAt"), localDay)
-  const status = (textAt(a, "status") ?? "").toLowerCase(), subType = textAt(a, "subType") ?? ""
-  if (id === undefined || accountID === undefined || type === undefined || day === undefined) return undefined
-  const size = Money.cents(Math.abs(money(at(a, "amount")) ?? 0)), sign = textAt(a, "amountSign")?.toLowerCase()
+  const status = (textAt(a, "status") ?? "").toLowerCase(), subType = textAt(a, "subType") ?? "", dollars = money(at(a, "amount"))
+  if (id === undefined || accountID === undefined || type === undefined || day === undefined || dollars === undefined) return undefined
+  const size = Money.cents(Math.abs(dollars)), sign = textAt(a, "amountSign")?.toLowerCase()
   const otherAccountID = textAt(a, "opposingAccountId"), sender = textAt(a, "aftOriginatorName")
   return {
     id, accountID, type, subType, status, day, currency: textAt(a, "currency") ?? "CAD",
