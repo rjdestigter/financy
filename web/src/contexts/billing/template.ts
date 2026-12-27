@@ -1,6 +1,6 @@
 import { Match, Result, Schema } from "effect"
 import type { CategoryId, PartId } from "../../shared-kernel/index.ts"
-import type { BillTemplate, BillTemplateLine, Meter } from "./bill.ts"
+import { type BillTemplate, type BillTemplateLine, type Meter, mostUsed } from "./bill.ts"
 import { isMetered } from "./estimate.ts"
 
 /* Changing how a bill is worked out, by hand. */
@@ -78,6 +78,7 @@ export const changedTemplate = (t: BillTemplate, change: TemplateChange, hasCate
     },
     setUse: ({ meter, month, used }): Decided =>
       !meters.some((m) => m.id === meter) ? noMeter() : !Number.isFinite(used) ? refuse("Type a number.")
+        : used > mostUsed ? refuse(`That's past ${mostUsed.toLocaleString("en-CA")}. Check it.`)
         : Result.succeed({
           ...t, followsBills: false,
           meters: meters.map((m) => (m.id === meter ? { ...m, usage: Array.from({ length: 12 }, (_, i) => (i === month - 1 ? Math.max(0, used) : m.usage[i] ?? 0)) } : m))

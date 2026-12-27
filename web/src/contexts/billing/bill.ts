@@ -5,6 +5,9 @@ import { CategoryId, Cents, Day, Days, LineId, Money, PartId, ScheduledItemId } 
 
 const opt = Schema.optionalKey
 
+/** More than any home uses of anything, in any unit. */
+export const mostUsed = 1_000_000_000
+
 export const Meter = Schema.Struct({
   id: PartId,
   name: Schema.String,
