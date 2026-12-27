@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises"
 import { expect, type Page, test } from "./support/test.ts"
 
 const open = async (page: Page, day: string) => {
@@ -25,6 +26,12 @@ test("BU-82, BU-85: on payday Overview asks once where the extra goes, and Undo 
   await page.goto("/?today=2026-12-12")
   await expect(page.getByRole("heading", { level: 2, name: "Coming up" })).toBeVisible()
   await expect(card).toHaveCount(0)
+  // Another household is asked for itself.
+  const text = await readFile("src/sample/household.json", "utf8"), account = (JSON.parse(text) as { accounts: ReadonlyArray<{ id: string; name: string }> }).accounts.find((a) => a.name === "Everyday Chequing")!.id
+  await page.getByRole("button", { name: "Household" }).click()
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("menuitem", { name: "Open another file…" }).click()])
+  await chooser.setFiles({ name: "theirs.json", mimeType: "application/json", buffer: Buffer.from(text.replaceAll(account, "00000000-0000-4000-9000-000000000001")) })
+  await expect(card).toBeVisible()
 })
 
 test("Where it went: a period against another, by category or by payee", async ({ page }) => {
