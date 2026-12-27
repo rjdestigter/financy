@@ -1,6 +1,7 @@
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { comingPays, columnsOf, jobFigures, jobWords, listedOf, startOf } from "../src/application/pay/coming.ts"
+import { householdForecast } from "../src/application/household-forecast.ts"
 import type { Dealing } from "../src/application/dealing.ts"
 import {
   canRemove, editJob, forgetRaise, grossHint, lastDayHint, lastDayOf, newRaise, periodsHint, raiseHint, raiseRows, recordRaise, removalWords, removeJob, removeRaise, replacedWords, rrspHint,
@@ -87,6 +88,16 @@ describe("coming pays", () => {
     expect([first.shown.length, first.more, first.year]).toEqual([10, 16, 2027])
     expect([all.shown.length, Days.toIso(all.shown.at(-1)!.pay.payDate)]).toEqual([26, "2027-12-31"])
     expect(listedOf([], false)).toEqual({ shown: [], more: 0, year: undefined })
+  })
+  it("say nothing's maxed out when it's only less pay", () => {
+    const h = homeWith({ salary: [{ from: d("2026-01-01"), gross: $(4000) }, { from: d("2027-03-01"), gross: $(100) }, { from: d("2027-04-01"), gross: $(4000) }] })
+    const notes = comingPays(h, mainOf(h), today).filter(({ payday }) => payday >= d("2027-03-01") && payday <= d("2027-04-15")).map((p) => p.note)
+    expect(notes).toEqual(["Pay changes", undefined, "Pay changes"])
+  })
+  it("that leave nothing to deposit still go into the RRSP", () => {
+    const rrsp = account("Group RRSP", 0, "2026-10-01"), none = statement("2026-12-15", ["Regular", "earning", 3000], ["RRSP", "rrsp", 3000])
+    const h = homeWith({ rrspAccountID: rrsp.id }), both: Household = { ...h, ledger: ledger([chequing, rrsp]), payroll: { main: filed(mainOf(h), none) } }
+    expect(householdForecast(both, today).items.filter((i) => i.nominal === d("2026-12-15")).map((i) => [i.name, i.amount])).toEqual([["Payroll RRSP contribution", $(3000)]])
   })
   it("have columns that come to the net", () => {
     for (const { pay } of coming) {
