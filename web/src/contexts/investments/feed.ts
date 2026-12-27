@@ -1,5 +1,5 @@
 import type { Cents, Day } from "../../shared-kernel/index.ts"
-import { wordsOf } from "./activity.ts"
+import { transferFee, wordsOf } from "./activity.ts"
 import type { HeldAccount } from "./link.ts"
 
 /* What happened in an account at Wealthsimple, as its feed has it, and what that is here. */
@@ -87,7 +87,7 @@ export const describe = ({ name, other, subType, symbol, type }: Described): str
     case "INTEREST": return wordsOf({ kind: subType === "FPL_INTEREST" ? "stockLending" : "interest" })
     case "DIVIDEND": return wordsOf({ kind: "dividend", ...(symbol === undefined ? {} : { fund: symbol }) })
     case "FEE": return wordsOf({ kind: subType === "MANAGEMENT_FEE" ? "managementFee" : "otherFee" })
-    case "REFUND": return wordsOf({ kind: "reimbursement", ...(subType === "TRANSFER_FEE_REFUND" ? { of: "account transfer fee" } : {}) })
+    case "REFUND": return wordsOf({ kind: "reimbursement", ...(subType === "TRANSFER_FEE_REFUND" ? { of: transferFee } : {}) })
     case "REIMBURSEMENT": return subType === "CASHBACK" ? "Cash back" : wordsOf({ kind: "reimbursement" })
     case "NON_RESIDENT_TAX": return wordsOf({ kind: "nonResidentTax" })
     case "INTEREST_CHARGE": return "Interest charge"
