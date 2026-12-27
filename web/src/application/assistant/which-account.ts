@@ -23,8 +23,9 @@ export const accountWords = ({ kind, name }: Pick<Account, "kind" | "name">): st
 /** `at` is what the tool calls its name and digits. Undefined when there's none. */
 export const accountSent = (h: Household, { digits, kind, name }: AccountSent, at: { readonly name: string; readonly digits: string }): Result.Result<Account | undefined, NotDealt> => {
   const { accounts } = h.ledger, keys = new Map(h.importing.links.map((l) => [l.account, l.importKey ?? ""]))
+  /** What its number ends in: as its bank's files have it, else as its name does. */
   const own = (a: Account): string | undefined => endingOf(keys.get(a.id) ?? "") ?? endingOf(a.name)
-  const ends = (a: Account): boolean => digits !== undefined && [keys.get(a.id) ?? "", a.name].some((t) => endingOf(t) === digits)
+  const ends = (a: Account): boolean => digits !== undefined && own(a) === digits
   const named = accounts.filter((a) => nameKey(a.name) === nameKey(name)), ofKind = accounts.filter((a) => a.kind === kind)
   // Of several with that name, the only one of its kind is meant as if it had the name to itself.
   const alike = named.filter((a) => a.kind === kind), one = alike.length === 1 ? alike[0] : named[0]
