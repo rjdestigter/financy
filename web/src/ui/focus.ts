@@ -7,3 +7,6 @@ export const whenFocusIsLost = (find: () => HTMLElement | null | undefined): voi
     if (document.activeElement === document.body || document.activeElement === null) find()?.focus()
   }))
 }
+
+/** Back to the screen itself, when the row it came from is gone. */
+export const toTheScreen = (): void => whenFocusIsLost(() => document.querySelector("main"))

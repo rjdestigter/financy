@@ -5,11 +5,11 @@ import { Check } from "./icons.tsx"
 import type { Session } from "./services.ts"
 
 /** What's left to do after setting up. A step is here once there's a screen to do it on. */
-export const NextSteps = ({ household, onImport, onScheduled, session }: {
-  readonly household: Household; readonly session: Session; readonly onImport: () => void; readonly onScheduled: () => void
+export const NextSteps = ({ household, onBudget, onImport, onScheduled, session }: {
+  readonly household: Household; readonly session: Session; readonly onImport: () => void; readonly onScheduled: () => void; readonly onBudget: () => void
 }) => {
   const ways: { readonly [K in NextStep["kind"]]?: { readonly name: string; readonly go: () => void } } = {
-    statements: { name: "Import", go: onImport }, olderDownload: { name: "Import", go: onImport }, regular: { name: "Open Scheduled", go: onScheduled }
+    statements: { name: "Import", go: onImport }, olderDownload: { name: "Import", go: onImport }, regular: { name: "Open Scheduled", go: onScheduled }, budget: { name: "Open Budget", go: onBudget }
   }
   const steps = nextSteps(household, false).filter((s) => ways[s.kind]), done = steps.filter((s) => s.isDone).length
   if (household.preferences.nextSteps !== true || done === steps.length) return null

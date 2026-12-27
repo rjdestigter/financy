@@ -68,6 +68,11 @@ export const moneyInOrOut = (r: RegisterRow, account: Account | undefined, isArr
   // A mortgage's own side only says what's still owed.
   account?.kind === "mortgage" || (r.isMove && isArrival) ? [] : r.isMove ? r.parts.filter((p) => p.category !== undefined) : r.parts
 
+/** The row the money left from, of each transfer with both sides known. */
+export const departuresOf = remembered((ledger: Ledger): ReadonlyMap<EntryId, RowId> =>
+  new Map([...Map.groupBy(register(ledger).filter((r) => r.isMove), (r) => r.entry)].flatMap(([entry, rows]) =>
+    (rows.length < 2 ? [] : [[entry, rows.reduce((so, r) => (r.amount < so.amount ? r : so)).row] as const]))))
+
 /** One thing that changed an account's balance, and the balance after it. */
 export type StatementLine =
   & { readonly day: Day; readonly amount: Cents; readonly balance: Cents }

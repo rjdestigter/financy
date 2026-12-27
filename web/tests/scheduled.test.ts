@@ -12,7 +12,7 @@ import { demo } from "./support/fixtures.ts"
 const today = d("2026-12-07"), fresh = { now: 0 as Moment, id: () => "DDDDDDDD-0000-4000-8000-000000000001" }
 const home = (accounts: ReadonlyArray<Account>, items: ReadonlyArray<ScheduledItem>): Household => {
   const { mortgage: _, retirement: __, ...h } = demo()
-  return { ...h, ledger: { ...ledger(accounts), categories: h.ledger.categories }, scheduling: { items }, payroll: { others: [] } as unknown as Household["payroll"] }
+  return { ...h, budget: { plans: [] }, ledger: { ...ledger(accounts), categories: h.ledger.categories }, scheduling: { items }, payroll: { others: [] } as unknown as Household["payroll"] }
 }
 const chequing = () => account("Chequing", 3000, "2026-12-06"), savings = () => account("Savings", 100, "2026-12-06", { kind: "savings" })
 const between = (i: ScheduledItem, start: string, end?: string): ScheduledItem =>
@@ -40,6 +40,8 @@ describe("the list", () => {
       ["Transfers between your accounts", ["Save", $(-200)]], ["Spending estimates", ["Food", $(-500)]],
       ["One-time", ["Fridge", $(-1200)], ["Close it", "Everything in it"], ["Trip", $(-800)]]
     ])
+    const food = h.ledger.categories.find((c) => c.name === "Food")!, inTheBudget = (monthly: number) => scheduledList({ ...h, budget: { plans: [{ category: food.id, monthly: $(monthly) }] } }, today)
+    expect([700, 300].map((m) => inTheBudget(m).groups[1]!.rows[0]!.amount)).toEqual(["Your budget plans this", "Your budget plans part of this"])
     expect(scheduledList(h, today).groups[0]!.rows[0]!.summary).toMatch(/to Savings/)
   })
   it("a seasonal bill is its average over the year, however few months a season has", () => {

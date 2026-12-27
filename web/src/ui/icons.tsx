@@ -22,4 +22,5 @@ export const Tray = icon(<path d="M8 2v7M5 6.5 8 9.5l3-3M2 10v2.5A1.5 1.5 0 0 0 
 export const Cart = icon(<><path d="M1.5 2.5h2l1.7 7.5h7.3l1.5-5.5H4" /><circle cx="6" cy="13" r="1" /><circle cx="11.5" cy="13" r="1" /></>)
 export const Lock = icon(<><rect x="3" y="7" width="10" height="7" rx="1.5" /><path d="M5 7V5a3 3 0 0 1 6 0v2" /></>)
 export const Plus = icon(<path d="M8 3v10M3 8h10" />)
+export const Pie = icon(<><circle cx="8" cy="8" r="6" /><path d="M8 2v6l4.2 4.2" /></>)
 export const Repeat = icon(<><path d="M2.5 8a5.5 5.5 0 0 1 9.4-3.9L13.5 6M13.5 2.5V6H10M13.5 8a5.5 5.5 0 0 1-9.4 3.9L2.5 10M2.5 13.5V10H6" /></>)

@@ -28,7 +28,7 @@ export interface Dealt {
 export class NotDealt extends Schema.TaggedError<NotDealt>()("NotDealt", { message: Schema.String }) {}
 type Dealing = Result.Result<Dealt, NotDealt>
 
-const refuse = (message: string) => Result.fail(new NotDealt({ message }))
+export const refuse = (message: string) => Result.fail(new NotDealt({ message }))
 
 // ── What applies ────────────────────────────────────────────────────────────────────────────────────────────────────
 

@@ -2,7 +2,8 @@ import * as fc from "fast-check"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { markAsDone } from "../src/application/dealing.ts"
-import { lastDayAhead, outlook } from "../src/application/household-forecast.ts"
+import { outlook } from "../src/application/household-forecast.ts"
+import { lastDayAhead } from "../src/application/looking-ahead.ts"
 import { overview } from "../src/application/overview.ts"
 import { canStepOn, type Period, period, spanAround, stepped, titleOf, whereItIs } from "../src/application/period.ts"
 import { recordTransaction } from "../src/application/transactions.ts"
@@ -18,7 +19,7 @@ const fresh = { now: 900_000_000 as Moment, id: () => `ABABABAB-0000-4000-8000-$
 const today = d("2026-12-07"), sunday = 7
 const home = (accounts: ReadonlyArray<Account>, items: ReadonlyArray<ScheduledItem> = [], entries: Parameters<typeof ledger>[1] = []): Household => {
   const { mortgage: _, retirement: __, ...h } = demo()
-  return { ...h, ledger: { ...ledger(accounts, entries), categories: h.ledger.categories }, scheduling: { items }, payroll: { ...h.payroll, others: [] } }
+  return { ...h, ledger: { ...ledger(accounts, entries), categories: h.ledger.categories }, scheduling: { items }, payroll: { ...h.payroll, others: [] }, budget: { plans: [] } }
 }
 const of = (p: Period, id: AccountId) => p.accounts.find((a) => a.account.id === id)!
 /** Accounts whose opening balance and movements don't come to their closing one. */

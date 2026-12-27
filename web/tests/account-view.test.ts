@@ -92,7 +92,7 @@ describe("what the window shows of an account", () => {
     expect(end).toBe(balance + moved)
     expect(flow.stats.find((x) => x.label === "Lowest")!.value).toBeLessThanOrEqual(end)
     expect(flow.notCounted).toEqual([
-      "transfers made as needed", "your budget's plan for day-to-day spending", "RRSP contributions taken from your pay",
+      "transfers made as needed", "RRSP contributions taken from your pay",
       "your retirement plan"
     ])
   })

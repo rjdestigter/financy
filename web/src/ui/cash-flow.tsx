@@ -3,7 +3,10 @@ import { Button, Checkbox, Input, Menu, MenuItem, MenuTrigger, Popover, Separato
 import {
   type AheadRow, type CashFlow, cashFlow, type CashFlowMonth, isFilterOn, noFilter, type PastFilter, type PastRow, type Totals
 } from "../application/cash-flow.ts"
+import { spendingLines } from "../application/budget/forecast-lines.ts"
+import type { Screen } from "../application/arrangement.ts"
 import { markAsDone } from "../application/dealing.ts"
+import { outlook } from "../application/household-forecast.ts"
 import { fileUnder } from "../application/review.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { takesTypedIn } from "../contexts/ledger/index.ts"
@@ -211,12 +214,13 @@ const Month = ({ balance, dealing, isOpen, month, onToggle, showsAhead, ...askin
 
 // ── The screen ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export const CashFlowScreen = ({ account, onOpenDay, onPickAccount, onUpdateBalance, ...dealing }: Dealing & {
+export const CashFlowScreen = ({ account, onOpen, onOpenDay, onPickAccount, onUpdateBalance, ...dealing }: Dealing & {
   /** Every account without. */
   readonly account: AccountId | undefined
   readonly onPickAccount: (id: AccountId | undefined) => void
   readonly onUpdateBalance: () => void
   readonly onOpenDay: (day: Day) => void
+  readonly onOpen: (screen: Screen) => void
 }) => {
   const { household, today } = dealing
   const [range, setRange] = useState<Ahead>("60")
@@ -243,7 +247,9 @@ export const CashFlowScreen = ({ account, onOpenDay, onPickAccount, onUpdateBala
     if (row && page) page.scrollTop = Math.max(0, row.getBoundingClientRect().top - page.getBoundingClientRect().top + page.scrollTop - page.clientHeight / 5)
   }, [account])
 
-  const name = view.account?.name
+  const name = view.account?.name, budgetAccount = outlook(household, today).dayToDay?.account
+  const isSpentFrom = view.account !== undefined && (view.account.kind === "chequing" || view.account.kind === "creditCard" || view.account.id === budgetAccount)
+  const spending = useMemo(() => (isSpentFrom ? spendingLines(household, today) : []), [household, today, isSpentFrom])
   const nothingPast = view.months.every((m) => m.past.length === 0), nothingAhead = view.months.every((m) => m.ahead.length === 0)
 
   return (
@@ -292,6 +298,13 @@ export const CashFlowScreen = ({ account, onOpenDay, onPickAccount, onUpdateBala
             </div>
           ))}
         </dl>
+      )}
+      {spending.length > 0 && (
+        <div className="where-from">
+          {spending.map(({ isWarning, opens, text }) => (
+            <p key={text} className={isWarning ? "hero-line warn" : "hero-line"}>{text}{opens && <>{" "}<Button className="link" onPress={() => onOpen(opens.screen)}>{opens.name}</Button></>}</p>
+          ))}
+        </div>
       )}
       {!view.account && <p className="note">What's already happened in every account, together. Pick one account to see its balance and what's coming.</p>}
       {view.notCounted.length > 0 && <p className="hint note">Not counted yet: {new Intl.ListFormat("en").format(view.notCounted)}.</p>}

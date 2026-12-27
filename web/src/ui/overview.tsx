@@ -1,4 +1,7 @@
+import { useMemo } from "react"
 import { Button } from "react-aria-components"
+import type { Screen } from "../application/arrangement.ts"
+import { type BudgetGlance, budgetGlance } from "../application/budget/glance.ts"
 import { markAllAsDone, markAsDone } from "../application/dealing.ts"
 import type { Expected, Overview } from "../application/overview.ts"
 import { type AccountFreshness, lateBehind, mayBeOff } from "../application/freshness.ts"
@@ -11,11 +14,12 @@ import { dotColour } from "./category-colour.ts"
 import { dealNow, MarkWithChanges, RowMenu } from "./dealing.tsx"
 import { Check, Clock, Tray, Warning } from "./icons.tsx"
 import { MoneyText } from "./money.tsx"
+import { ProgressBar } from "./progress-bar.tsx"
 import { NextSteps } from "./next-steps.tsx"
 import { type Session, useServices } from "./services.ts"
 import { Statements } from "./statements.tsx"
 import { useSheet } from "./use-sheet.ts"
-import { relativeDay, relativeDayInline } from "./words.ts"
+import { relativeDay, relativeDayInline } from "../application/relative-day.ts"
 
 interface Dealing {
   readonly household: Household
@@ -29,7 +33,9 @@ interface ScreenProps extends Dealing {
   readonly onReview: () => void
   readonly freshness: ReadonlyArray<AccountFreshness>
   readonly onImport: () => void
-  readonly onScheduled: () => void
+  readonly onOpen: (screen: Screen) => void
+  /** Opens the budget with building one. */
+  readonly onBuild: () => void
   /** Says where an account's statements are downloaded. */
   readonly onPage: (account: AccountId) => void
 }
@@ -159,6 +165,33 @@ const ToReviewCard = ({ household, onReview }: { readonly household: Household; 
   )
 }
 
+/** The month's budget in short. */
+const BudgetCard = ({ household, onBuild, onOpen, today }: ScreenProps) => {
+  const now: BudgetGlance = useMemo(() => budgetGlance(household, today), [household, today])
+  return (
+    <section aria-labelledby="budget-now" className="budget-glance">
+      <div className="section-title"><h2 id="budget-now">{Days.monthName(today)} budget</h2><Button className="link" aria-label="Open the Budget" onPress={() => onOpen("budget")}>Open</Button></div>
+      {now.rows.length === 0 ? (
+        <p className="detail">Nothing's planned for day to day yet. <Button className="link" onPress={onBuild}>Build my budget</Button></p>
+      ) : (
+        <>
+          <p className={now.left < 0 ? "left warn" : "left"}>{whole(Money.cents(Math.abs(now.left)))} <span>{now.left < 0 ? "over" : "left to spend"}</span></p>
+          <p className={now.line.isWarning ? "detail warn" : "detail"}>{now.line.text}</p>
+          <ul>
+            {now.rows.map((r) => (
+              <li key={r.id}>
+                <span>{r.name}</span><span className="detail">{whole(r.spent)} of {whole(r.planned)}</span>
+                <ProgressBar spent={r.spent} scheduled={r.scheduled} planned={r.planned} colour={dotColour(r.colour)} tick={now.gone} />
+              </li>
+            ))}
+          </ul>
+          <p className="hint">Day to day. The tick is where you'd be on pace today.</p>
+        </>
+      )}
+    </section>
+  )
+}
+
 export const OverviewScreen = (props: ScreenProps) => {
   const { freshness, household, onImport, today, view } = props
   return (
@@ -166,7 +199,7 @@ export const OverviewScreen = (props: ScreenProps) => {
       <h1>Overview</h1>
       <p className="subtitle">{Days.longDate(today)}</p>
       <Headline {...props} />
-      <NextSteps household={household} session={props.session} onImport={onImport} onScheduled={props.onScheduled} />
+      <NextSteps household={household} session={props.session} onImport={onImport} onScheduled={() => props.onOpen("scheduled")} onBudget={() => props.onOpen("budget")} />
       <Today {...props} />
       <ToReviewCard household={household} onReview={props.onReview} />
       <BalanceChart household={household} account={view.account} today={today} onOpenDay={props.onOpenDay} />
@@ -179,6 +212,7 @@ export const OverviewScreen = (props: ScreenProps) => {
               <div key={label}><dt>{label}</dt><dd>{value}</dd>{note && <dd className="hint">{note}</dd>}</div>
             ))}
           </dl>
+          <BudgetCard {...props} />
           <Statements id="statements" title="Statements" all={freshness} onImport={onImport} onPage={props.onPage} />
         </section>
       </div>

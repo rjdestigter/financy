@@ -1,4 +1,5 @@
 import { type AccountId, type Cents, type Day, Days, Money } from "../../shared-kernel/index.ts"
+import type { DayToDay } from "../budgeting/index.ts"
 import type { BusinessCalendar } from "../calendar/index.ts"
 import {
   balancesOn, type CategoryRole, type Ledger, type RateScenario, register, settledCount
@@ -9,6 +10,7 @@ import { alreadyPaidOn, movesOnto, type PaidCard, paidCard, paymentsOf, statemen
 import { type Balances, growingAmong, isSetAside, type Known, type Plan, runDay, standInAmong, type WholeTransfer } from "./day.ts"
 import { growthSoFar } from "./growth.ts"
 import { type ForecastItem, inForecastOrder } from "./item.ts"
+import { spentByPlan } from "./spent-by-plan.ts"
 import { balanceCounts, type Scheduled, scheduled, type ScheduledContext, type SizeOf, unrecorded } from "./scheduled.ts"
 
 export interface ForecastInput {
@@ -22,6 +24,8 @@ export interface ForecastInput {
   readonly inflation: number
   readonly scenario: RateScenario
   readonly sizeOf?: SizeOf | undefined
+  /** How everyday spending goes, given what's scheduled. Undefined when no budget says: the spending estimates are what's spent. */
+  readonly dayToDay?: ((expected: ReadonlyArray<ForecastItem>) => DayToDay | undefined) | undefined
 }
 
 /** What's expected of the household's money, day by day. Worked out each time and never saved. */
@@ -37,6 +41,8 @@ export interface Forecast {
   /** Days something had to be paid and no account could. */
   readonly shortDays: ReadonlyArray<Day>
   readonly payoff: PayoffSchedule | undefined
+  /** The budget it follows for everyday spending. */
+  readonly dayToDay: DayToDay | undefined
 }
 
 /** A card before the card it's paid from, whose own payments then cover that too. Two that pay each other stay as they are. */
@@ -166,17 +172,16 @@ const besideMortgage = ({ items, mortgage }: ForecastInput): ReadonlyArray<Sched
 }
 
 /** The household's money from today through a day. The same input always gives the same forecast. */
-export const forecast = (all: ForecastInput): Forecast => {
-  const input = { ...all, items: besideMortgage(all) }
+export const forecast = (given: ForecastInput): Forecast => {
+  const input = { ...given, items: besideMortgage(given) }
   const { calendar, items, ledger, mortgage, scenario, through, today } = input
   const accounts = new Map(ledger.accounts.map((a) => [a.id, a]))
   // A skip of the mortgage's payment is kept with the item that stands for it.
-  const settled = settledIn(all)
+  const settled = settledIn(given)
   const context: ScheduledContext = { today, through, calendar, accounts, settled, rows: register(ledger) }
   const category = (role: CategoryRole) => ledger.categories.find((c) => c.role === role)?.id
 
-  // What's scheduled, the mortgage's payments with it. A budget's day-to-day plan will take the place of the spending
-  // estimates here.
+  // What's scheduled, the mortgage's payments with it.
   const payoff = mortgage && payoffSchedule(mortgage, calendar)
   const expected = scheduled(context, {
     items, inflation: input.inflation, sizeOf: input.sizeOf,
@@ -186,8 +191,11 @@ export const forecast = (all: ForecastInput): Forecast => {
     }
   })
 
+  // A budget's day-to-day plans take the place of the spending estimates they stand in for.
+  const dayToDay = input.dayToDay?.(expected.items), all = dayToDay ? { ...expected, items: spentByPlan(expected.items, dayToDay) } : expected
+
   // Cards are paid by habit, from what's on them.
-  const { inBalance, items: known, start } = withCardPayments(input, context, expected, balancesOn(ledger, today))
+  const { inBalance, items: known, start } = withCardPayments(input, context, all, balancesOn(ledger, today))
   const ordered = known.toSorted(inForecastOrder)
 
   // Then a day at a time. The mortgage follows its own schedule.
@@ -226,7 +234,8 @@ export const forecast = (all: ForecastInput): Forecast => {
     skipped: [...expected.skipped, ...run.flatMap((k) => k.skipped)].toSorted(byDayThenName),
     inBalance,
     shortDays: days.filter((_, i) => run[i]?.isShort),
-    payoff
+    payoff,
+    dayToDay
   }
 }
 

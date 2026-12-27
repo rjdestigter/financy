@@ -12,22 +12,23 @@ undone as one, and each part of it belongs to one domain.
 | **Forecast** | What each account will have, day by day | forecast item, late, went through, short day, low point, set aside |
 | **Billing** | What a bill says, which payment it's for, and what the next one is likely to be | biller, meter, reading, template, template line, bill, bill file, charge, estimate, term, renewal |
 | **Regularity** | What repeats in what's recorded and isn't scheduled yet | regular item, steady words, sure, spoken for, everyday spending |
-| **Budgeting** | What a category is meant to take | plan, placement, pot, budget book |
+| **Budgeting** | What a category is meant to take | plan, placement, section, pot, budget book, pace, cover, close, carried over, cushion, day-to-day spending |
 | **Importing** | How a bank's file becomes entries | statement, file row, bank link, import key, layout, doubt, placement, fingerprint, payee rule, learned rule, suggested name, bank's words, import record, cycle, late, quiet, download page |
 | **Purchases** | What was on a receipt, and which payment it is of | catalogue item, receipt |
 | **Payroll**, **Retirement**, **Investments** | Their own figures | |
 | **Assistance** | What an AI assistant may do, and has done | may read, may change, activity |
 
-Ledger, Scheduling, Calendar, Mortgage, Forecast, Importing, Purchases, Billing and Regularity have rules so far. The others have their place in the file, and get their rules in
+Ledger, Scheduling, Calendar, Mortgage, Forecast, Importing, Purchases, Billing, Regularity and Budgeting have rules so far. The others have their place in the file, and get their rules in
 their own phase.
 
 ```mermaid
 flowchart TD
-  Household --> Ledger & Scheduling & Mortgage & Importing & Purchases & Billing & Others["Budgeting, Payroll, Retirement, Investments, Assistance"]
+  Household --> Ledger & Scheduling & Mortgage & Importing & Purchases & Billing & Budgeting & Others["Payroll, Retirement, Investments, Assistance"]
   Importing --> Ledger
   Purchases --> Ledger
   Mortgage --> Scheduling & Ledger & Calendar
-  Forecast --> Mortgage & Scheduling & Ledger & Calendar
+  Budgeting --> Ledger
+  Forecast --> Budgeting & Mortgage & Scheduling & Ledger & Calendar
   Scheduling --> Calendar
   Billing --> Scheduling & Calendar
   Regularity["Regularity (keeps nothing)"] --> Ledger & Scheduling & Calendar
@@ -61,6 +62,12 @@ Every domain may use the shared kernel. A domain uses another only through its `
 - **Set up / draft / looked at.** Setting up makes a household from its statements. Until it's opened there's only a draft: the files and what was
   answered. The household is worked out from it anew after each change. A regular item is looked at once the person has had it in front of them.
 - **Everyday account.** The chequing account with the most transactions. It's the one the first forecast is about, and that cards are taken to be paid from.
+- **Section / placement.** A category's section (day to day, set aside, bills and fixed) follows from its plan and payments. A placement is
+  the person's own choice of one, and wins.
+- **Plan / estimate.** A plan is what a category is meant to take in a month. A scheduled item can be a spending estimate, a guess at everyday
+  spending: the forecast spends the plans in its place, and only what the plans don't cover of it as well.
+- **Cover / close.** Covering moves room between categories, or from next month, while a month goes on. Closing decides once where a finished
+  month's leftover goes.
 - **Move / transfer.** A move is money that changed accounts. A transfer is a scheduled item that will make one.
 
 ## How a change is made

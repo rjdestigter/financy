@@ -12,6 +12,8 @@ export type Source =
   | { readonly kind: "growth"; readonly account: AccountId }
   /** Tax the bank keeps from a withdrawal: which one, by its id. */
   | { readonly kind: "taxHeldBack"; readonly from: string }
+  /** What the budget plans to spend day to day. */
+  | { readonly kind: "budget" }
 
 /** The days a card payment can go on, and what sets them. */
 export interface CardPaymentSlot {

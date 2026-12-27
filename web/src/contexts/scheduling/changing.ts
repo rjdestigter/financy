@@ -19,7 +19,7 @@ export interface AddItem { readonly kind: "addItem"; readonly item: ScheduledIte
 export type Edit = {
   readonly [K in "name" | "detail" | "note" | "flow" | "amount" | "matchText" | "isEstimate" | "isActive"]?: ScheduledItem[K]
 } & {
-  readonly [K in "category" | "amountVaries" | "sizing" | "rises" | "owner" | "recordsItselfFrom"]?: ScheduledItem[K] | undefined
+  readonly [K in "category" | "amountVaries" | "sizing" | "rises" | "owner" | "recordsItselfFrom" | "keptWithBudget"]?: ScheduledItem[K] | undefined
 }
 export interface EditItem { readonly kind: "editItem"; readonly item: ScheduledItemId; readonly edit: Edit; readonly today: Day }
 

@@ -15,7 +15,7 @@ let made = 0
 const fresh = { now: 900_000_000 as Moment, id: () => `EEEEEEEE-0000-4000-8000-${String(++made).padStart(12, "0")}` }
 const home = (accounts: ReadonlyArray<Account>, items: ReadonlyArray<ScheduledItem>, entries: Parameters<typeof ledger>[1] = []): Household => {
   const { mortgage: _, retirement: __, ...h } = demo()
-  return { ...h, ledger: { ...ledger(accounts, entries), categories: h.ledger.categories }, scheduling: { items }, payroll: { others: [] } as unknown as Household["payroll"] }
+  return { ...h, ledger: { ...ledger(accounts, entries), categories: h.ledger.categories }, scheduling: { items }, budget: { plans: [] }, payroll: { others: [] } as unknown as Household["payroll"] }
 }
 const done = (h: Household, command: HouseholdCommand): Household => Result.getOrThrow(change(h, command))
 const ahead = (h: Household, today: string) => householdForecast(h, d(today), { through: Days.addMonths(d(today), 3) })

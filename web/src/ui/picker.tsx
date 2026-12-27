@@ -1,10 +1,14 @@
-import { Button, ListBox, ListBoxItem, Popover, Select, SelectValue, Label, FieldError } from "react-aria-components"
+import { Button, Header, ListBox, ListBoxItem, ListBoxSection, Popover, Select, SelectValue, Label, FieldError } from "react-aria-components"
 import { Chevron } from "./icons.tsx"
 
 export interface Option<T extends string> {
   readonly id: T
   readonly name: string
+  /** The heading it's under. Those with the same one come together. */
+  readonly under?: string
 }
+
+const Choice = ({ id, name }: Option<string>) => <ListBoxItem id={id} textValue={name}>{name}</ListBoxItem>
 
 /** One of a list, picked from a menu. Typing jumps to it. Without a visible label it still says what it's for. */
 export const Picker = <T extends string>({ hidesLabel = false, isDisabled = false, label, onPick, options, problem, value }: {
@@ -28,7 +32,11 @@ export const Picker = <T extends string>({ hidesLabel = false, isDisabled = fals
     <Button className="input"><SelectValue className="picked" /><Chevron /></Button>
     <FieldError className="field-error">{problem}</FieldError>
     <Popover className="popover list">
-      <ListBox items={options}>{(o) => <ListBoxItem id={o.id} textValue={o.name}>{o.name}</ListBoxItem>}</ListBox>
+      <ListBox>
+        {[...Map.groupBy(options, (o) => o.under)].map(([under, some]) => (under === undefined
+          ? some.map((o) => <Choice key={o.id} {...o} />)
+          : <ListBoxSection key={`under ${under}`} id={`under ${under}`}><Header>{under}</Header>{some.map((o) => <Choice key={o.id} {...o} />)}</ListBoxSection>))}
+      </ListBox>
     </Popover>
   </Select>
 )

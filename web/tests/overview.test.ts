@@ -16,7 +16,7 @@ const fresh = { now: 900_000_000 as Moment, id: () => `EEEEEEEE-0000-4000-8000-$
 const today = "2026-12-07"
 const home = (accounts: ReadonlyArray<Account>, items: ReadonlyArray<ScheduledItem>): Household => {
   const { mortgage: _, retirement: __, ...h } = demo()
-  return { ...h, ledger: ledger(accounts), scheduling: { items }, payroll: { ...h.payroll, others: [] } }
+  return { ...h, ledger: ledger(accounts), scheduling: { items }, payroll: { ...h.payroll, others: [] }, budget: { plans: [] } }
 }
 const see = (h: Household, day = today) => overview(h, d(day))!
 

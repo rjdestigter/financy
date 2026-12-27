@@ -66,3 +66,49 @@ export const categoryCalled = (categories: ReadonlyArray<Category>) => {
     return others.length === 0 ? one?.id : undefined
   }
 }
+
+// ── A new one ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Utilities › Electricity › Usage. */
+const mostLevels = 3
+
+export interface NewCategory {
+  readonly id: CategoryId
+  readonly name: string
+  /** What it goes in. Undefined for a group of its own. */
+  readonly parent: CategoryId | undefined
+}
+
+const insideOf = (categories: ReadonlyArray<Category>, parent: CategoryId): ReadonlyArray<Category> => {
+  const up = lineage(categories)
+  return categories.filter((c) => c.id !== parent && up(c.id).some((above) => above.id === parent))
+}
+
+/** Why a category can't be added by that name there. Undefined when it can. */
+export const problemWithNewCategory = (categories: ReadonlyArray<Category>, { name, parent }: Pick<NewCategory, "name" | "parent">): string | undefined => {
+  const plain = (text: string): string => text.trim().toLowerCase(), typed = plain(name), isSame = (c: Category): boolean => plain(c.name) === typed
+  const bringBack = (c: Category): string => (c.archived ? " It's archived: bring it back in Settings › Categories." : "")
+  if (typed === "") return "Give it a name."
+  if (parent === undefined) {
+    const there = categories.find((c) => c.kind === "top" && isSame(c))
+    return there && `There's already a group called ${there.name}.${bringBack(there)}`
+  }
+  const group = categories.find((c) => c.id === parent)
+  if (!group) return "That group isn't there any more."
+  if (lineage(categories)(parent).length >= mostLevels) return `${group.name} can't hold any more levels.`
+  if (isSame(group)) return "That's the name of the group itself."
+  const there = insideOf(categories, parent).find(isSame)
+  return there && `${group.name} already has ${there.name}.${bringBack(there)}`
+}
+
+const colours = ["Income", "Mortgage", "Loans", "Home", "Irregular", "Utilities", "Food", "Gifts & donations", "Health", "Subscriptions", "Fees"]
+
+/** The categories with one more: after the last of its group, or at the end, in a colour no other group has yet. */
+export const withCategory = (categories: ReadonlyArray<Category>, { id, name, parent }: NewCategory): ReadonlyArray<Category> => {
+  if (parent !== undefined) {
+    const group = new Set([parent, ...insideOf(categories, parent).map((c) => c.id)])
+    return categories.toSpliced(categories.findLastIndex((c) => group.has(c.id)) + 1, 0, { kind: "inside", id, name: name.trim(), parent })
+  }
+  const used = new Set(categories.flatMap((c) => (c.kind === "top" ? [c.colorKey] : [])))
+  return [...categories, { kind: "top", id, name: name.trim(), isIncome: false, isIrregular: false, colorKey: colours.find((c) => !used.has(c)) ?? colours.at(-1)! }]
+}

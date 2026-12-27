@@ -2,7 +2,7 @@ import { Match, Result, Schema } from "effect"
 import { AccountId, Money, type ScheduledItemId } from "../../shared-kernel/index.ts"
 import { Assistance } from "../assistance/index.ts"
 import { Biller, type BillingCommand, type BillingRefusal, handleBilling, renewedBy, withoutBillers } from "../billing/index.ts"
-import { Budget } from "../budgeting/index.ts"
+import { Budget, type BudgetingCommand, type BudgetingRefusal, handleBudgeting } from "../budgeting/index.ts"
 import { businessCalendar, DaysOff } from "../calendar/index.ts"
 import { handleImporting, Importing, type ImportingCommand } from "../importing/index.ts"
 import { Investments } from "../investments/index.ts"
@@ -14,6 +14,7 @@ import { RetirementPlan } from "../retirement/index.ts"
 import {
   changeDates, handleScheduling, Scheduling, type SchedulingCommand, type SchedulingFacts, type SchedulingRefusal
 } from "../scheduling/index.ts"
+import { budgetFacts } from "./budget-facts.ts"
 
 const opt = Schema.optionalKey
 
@@ -60,8 +61,12 @@ export type PreferencesCommand =
   | { readonly kind: "setImportFromDownloads"; readonly isOn: boolean }
   /** What's left to do after setting up, on Overview or put away. */
   | { readonly kind: "showNextSteps"; readonly isOn: boolean }
+  /** The account day-to-day spending leaves from. */
+  | { readonly kind: "setBudgetAccount"; readonly account: AccountId }
 
-const changePreferences = ({ importFromDownloads, nextSteps, ...others }: Preferences, { isOn, kind }: PreferencesCommand): Preferences => {
+const changePreferences = (preferences: Preferences, command: PreferencesCommand): Preferences => {
+  if (command.kind === "setBudgetAccount") return { ...preferences, budgetAccount: command.account }
+  const { importFromDownloads, nextSteps, ...others } = preferences, { isOn, kind } = command
   const takes = kind === "setImportFromDownloads" ? isOn : importFromDownloads === true, shows = kind === "showNextSteps" ? isOn : nextSteps === true
   return { ...others, ...(takes ? { importFromDownloads: true } : {}), ...(shows ? { nextSteps: true } : {}) }
 }
@@ -71,13 +76,14 @@ export type HouseholdCommand =
   | { readonly domain: "ledger"; readonly command: LedgerCommand }
   | { readonly domain: "scheduling"; readonly command: SchedulingCommand }
   | { readonly domain: "billing"; readonly command: BillingCommand }
+  | { readonly domain: "budgeting"; readonly command: BudgetingCommand }
   | { readonly domain: "importing"; readonly command: ImportingCommand }
   | { readonly domain: "purchases"; readonly command: PurchasesCommand }
   | { readonly domain: "preferences"; readonly command: PreferencesCommand }
   /** All of them in order, or none. */
   | { readonly domain: "together"; readonly commands: ReadonlyArray<HouseholdCommand> }
 
-export type HouseholdRefusal = LedgerRefusal | SchedulingRefusal | CatalogueRefusal | BillingRefusal
+export type HouseholdRefusal = LedgerRefusal | SchedulingRefusal | CatalogueRefusal | BillingRefusal | BudgetingRefusal
 
 /** The mortgage keeps what's owed as of a day to work its payments out from, so a new balance for its account is its too. */
 const mortgageAfter = (mortgage: Mortgage, c: LedgerCommand): Mortgage =>
@@ -157,6 +163,7 @@ export const change = (h: Household, c: HouseholdCommand): Result.Result<Househo
       ledger: ({ command }): Result.Result<Household, HouseholdRefusal> => changeLedger(h, command),
       scheduling: ({ command }) => changeScheduling(h, command),
       billing: ({ command }) => changeBilling(h, command),
+      budgeting: ({ command }) => Result.map(handleBudgeting(h.budget, command, budgetFacts(h)), (budget) => ({ ...h, budget })),
       importing: ({ command }) => Result.succeed({ ...h, importing: handleImporting(h.importing, command) }),
       purchases: ({ command }) => changePurchases(h, command),
       preferences: ({ command }) => Result.succeed({ ...h, preferences: changePreferences(h.preferences, command) }),
