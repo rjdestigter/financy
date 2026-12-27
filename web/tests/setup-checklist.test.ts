@@ -27,7 +27,7 @@ describe("the setup's checklist", () => {
     expect(row(empty(), "regularItems").detail).toBe("Nothing yet. Financy finds them in your statements.")
   })
   it("a receipt is something added too, also without an account", () => {
-    const given = call(empty(), "add_receipt", { store: "Corner Grocer", date: "2026-12-05", total: 12.5, lines: [{ name: "Apples", amount: 12.5 }] })
+    const given = call(empty(), "add_receipt", { store: "Corner Grocer", date: "2026-12-05", total: 12.5, lines: [{ text: "Apples", amount: 12.5 }] })
     expect(given.ok, given.text).toBe(true)
     expect(list(given.h).isWaiting).toBe(false)
   })

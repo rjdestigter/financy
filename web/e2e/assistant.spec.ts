@@ -52,6 +52,8 @@ test("an assistant reaches the desktop app through the connector, and is asked a
   expect(await readFile(join(folder, "household", "Documents", "telus", "2026-11-26.pdf"), "utf8")).toBe("%PDF-1.7 made up")
 
   // Turning it on is the person's own click, once the question has been there for a moment.
+  // Asked for again, the question is about that, and waits again.
+  await claude.call("get_balances")
   await expect(balances).toContainText("lets any assistant you connect see them")
   await expect(balances.getByRole("button", { name: "Turn On" })).toBeDisabled()
   await balances.getByRole("button", { name: "Turn On" }).click()
