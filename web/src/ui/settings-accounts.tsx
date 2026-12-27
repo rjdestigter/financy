@@ -31,7 +31,7 @@ const Balance = ({ household, row: { account, shown }, session, today }: OfAccou
   const { fresh } = useServices(), { hint, label } = balanceWords(account)
   const save = (typed: number) => send(session, setBalance(household, account.id, isDebt(account) ? Money.negate(Money.cents(typed)) : Money.cents(typed), today, today, fresh()))
   return account.waitingForBalance
-    ? <AmountOrNone label={label} showsLabel value={undefined} placeholder="Not known yet" hint={hint} onSave={(typed) => typed !== undefined && void save(typed)} />
+    ? <AmountOrNone label={label} showsLabel value={undefined} placeholder="Not known yet" hint={hint} onSave={(typed) => typed === undefined ? undefined : save(typed)} />
     : <AmountInPlace label={label} value={shown} canBeCredit hint={hint} onSave={save} />
 }
 
