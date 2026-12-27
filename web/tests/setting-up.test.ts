@@ -185,6 +185,23 @@ describe("files that name no account", () => {
   })
 })
 
+describe("a kind that a later file tells", () => {
+  const csv = "\"FullAccount\",Date,\"Description\",\"ChequeNumber\",\"DebitAmount\",\"CreditAmount\"\n\"12345678\",12/02/2026,\"FUEL STOP\",\"\",61.75,\n\"12345678\",12/03/2026,\"CORNER GROCER\",\"\",54.20,\n"
+  const card = cardOfx.replace(/<ACCTID>[^<\n]*/, "<ACCTID>12345678"), draft = draftWith(["all.csv", csv], ["card.ofx", card])
+  it("is the account's, with how a card is paid", () => {
+    expect(made(draftWith(["all.csv", csv])).accounts[0]).toMatchObject({ kind: "chequing", isKindKnown: false })
+    const b = made(draft), [a] = b.accounts
+    expect(b.accounts).toHaveLength(1)
+    expect(a).toMatchObject({ kind: "creditCard", isKindKnown: true, payment: { kind: "inFull" } })
+    expect(b.household.ledger.accounts[0]!.includeInCash).toBe(false)
+    expect(balances(b)).toEqual(balances(made(draftWith(["card.ofx", card]))))
+  })
+  it("doesn't win from what the person said", () => {
+    const [a] = made(draft).accounts
+    expect(made(saying(draft, a!.key, { kind: "loan" })).accounts[0]).toMatchObject({ kind: "loan", isKindKnown: true })
+  })
+})
+
 describe("what's in an account", () => {
   it("is what the person types, today, while no file says", () => {
     const draft = draftWith(["everyday.csv", "Date,Description,Withdrawals,Deposits\n2026-11-03,CORNER GROCER,54.20,\n2026-11-14,PAYROLL NORTHWIND,,2480.12\n2026-12-01,RENT MAPLE COURT,1650.00,"])
