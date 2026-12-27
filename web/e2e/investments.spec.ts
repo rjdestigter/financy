@@ -22,6 +22,11 @@ test("how the investments have done, by account and over time", async ({ page })
   await expect(day).toHaveAttribute("aria-valuetext", /^Dec \d+, 2025/)
   await page.getByRole("radio", { name: "2025" }).click()
   await expect(page.getByRole("img", { name: /2025, Dividends/ }).first()).toBeAttached()
+  const month = page.getByRole("slider", { name: "Dividends and interest, in a month" })
+  await month.focus()
+  await page.keyboard.press("End")
+  await expect(month).toHaveAttribute("aria-valuetext", /^Dec 2025: dividends \$[\d.,]+, interest \$[\d.,]+$/)
+  await expect(page.locator(".paid-and-charged .chart-tooltip")).toContainText("Dec 2025")
 })
 
 test("contribution room is what's typed less what's used, and can be undone", async ({ page }) => {
