@@ -21,7 +21,9 @@ const filing = { ...whichOne, category: needed(text("e.g. \"Groceries\" or \"Foo
 const file = ({ category: name, ...which }: Given<typeof filing>, asked: Asked) => Result.gen(function*() {
   const { fresh, household: h, learnsRules } = asked, { row } = yield* transactionMeant(h, which), category = yield* categoryNamed(h, "category", name)
   const reads = mayRead(asked), lines = row.parts.filter((p) => p.line).length, on = `${row.payee || "It"} on ${mediumDate(row.day)}`
-  const what = `${on} (${shownMove(h, row.amount, row.account, undefined, reads || which.amount !== undefined)})`, there = pathOf(h, category), called = `${row.payee || "it"} (${mediumDate(row.day)})`
+  // An id finds it whatever amount came along, so one that's wrong doesn't bring out the right one.
+  const isSent = which.amount !== undefined && Math.abs(which.amount) === Math.abs(row.amount)
+  const what = `${on} (${shownMove(h, row.amount, row.account, undefined, reads || isSent)})`, there = pathOf(h, category), called = `${row.payee || "it"} (${mediumDate(row.day)})`
   if (row.isMove) return yield* refuse(`${what} is a move between the user's own accounts, which isn't filed under a category. The user can change that in the app.`)
   if (lines > 0) return yield* refuse(`${what} is split into ${counted(lines, "line")}, each with its own category (a receipt, a bill or a pay statement). The user can change the lines in the app.`)
   if (row.category === category) {
