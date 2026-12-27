@@ -62,7 +62,7 @@ export const questionWords = ({ assistant, tool }: SwitchQuestion): string => `$
 /** What turning the switch on allows. The name an assistant gives can't be checked, and the switch is for all of them, so it says so. */
 export const questionMeans = ({ which }: SwitchQuestion): string => {
   const all = allowedBy(which), what = which === "reading"
-    ? "see them. What it sees becomes part of your conversation with it, so it goes to its provider."
+    ? "see them, and your pay, mortgage, investments and retirement plan. What it sees becomes part of your conversation with it, so it goes to its provider."
     : `${all.slice(0, -1).join(", ")} and ${all.at(-1)} when you ask. Each change shows here with Undo, and nothing is paid or moved at your bank.`
   return `Turning on “${switchNames[which]}” lets any assistant you connect ${what}`
 }
