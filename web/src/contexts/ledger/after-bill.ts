@@ -70,7 +70,7 @@ const hasLines = (paidFor: RegisterRow["parts"], lines: ReadonlyArray<TypedLine>
 export const afterBill = ({ amount, lines, tax }: Charged, { found, isEstimate, known }: PaymentOfBill, as: { readonly settles: Settles } & Pick<BillSplit, "category">): AfterBill | undefined => {
   if (known) {
     // A bill in the household's favour isn't what an estimate of money out was for, and the other way around. Credits can leave nothing to pay.
-    const isPutRight = isEstimate && (amount === 0 || amount > 0 !== known.amount > 0)
+    const isPutRight = isEstimate && (amount === 0 || known.amount === 0 || amount > 0 !== known.amount > 0)
     if (isPutRight && found && amount !== 0) {
       return { kind: "replaced", row: found, estimate: known, split: { row: found.row, ...as, ...(paysInFull(found.amount, amount) && !found.posting.hasOwnLines ? { lines } : {}), replaces: known.row } }
     }
