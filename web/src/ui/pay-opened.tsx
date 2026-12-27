@@ -102,12 +102,12 @@ const TakenOff = ({ deduction: { about, amount, id, name, paid, says, share }, s
   </Disclosure>
 )
 
-export const OpenedPay = ({ depositedTo, household, job, payday, today }: {
-  readonly household: Household; readonly job: Job; readonly payday: Day; readonly today: Day
+export const OpenedPay = ({ depositedTo, household, job, payday, today, turn }: {
+  readonly household: Household; readonly job: Job; readonly payday: Day; readonly turn: number; readonly today: Day
   /** The account's name. */
   readonly depositedTo: string | undefined
 }) => {
-  const story = useMemo(() => payStory(household, job, payday), [household, job, payday]), [showsMath, setShowsMath] = useState(false)
+  const story = useMemo(() => payStory(household, job, payday, turn), [household, job, payday, turn]), [showsMath, setShowsMath] = useState(false)
   if (!story) return null
   const thisYear = Days.civil(today).year, { year } = Days.civil(story.it.pay.payDate), events = yearsEvents(story), rates = ratesWords(story)
   return (
