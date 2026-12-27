@@ -111,7 +111,10 @@ export interface MortgageSetUp {
 export const setUpMortgage = (
   h: Household, read: MortgageRead, { account: there, name, payFrom }: { readonly account: Account | undefined; readonly name: string; readonly payFrom: Account }, today: Day, fresh: Fresh
 ): Result.Result<MortgageSetUp, NotDealt> => {
-  const keptNewerBalance = there !== undefined && there.known.day > read.known && there.known.amount < 0 && !there.waitingForBalance
+  const keptNewerBalance = there !== undefined && there.known.day > read.known && !there.waitingForBalance
+  if (keptNewerBalance && there.known.amount >= 0) {
+    return refuse(`${there.name} already shows a newer balance than the statement's, as of ${Days.mediumDate(there.known.day)}, and by that one there's no mortgage to set up. The person checks that account's balance in the app, or hands over a newer statement.`)
+  }
   const { balance, known } = keptNewerBalance ? { balance: Money.negate(there.known.amount), known: there.known.day } : read
   const said = mortgageFrom({ ...read, balance, known: read.known, originalAmount: read.originalAmount ?? balance }, { account: there?.id ?? fresh.id() as AccountId, payFrom: payFrom.id }, fresh)
   if (uncoveredInterest({ ...read, balance }) !== undefined) {

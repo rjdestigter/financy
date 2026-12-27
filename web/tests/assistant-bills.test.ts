@@ -243,6 +243,13 @@ describe("copies of bills", () => {
     for (let i = 0; i < 2; i++) expect(await documents.keep(pdf, "power/2026-11-20.pdf")).toEqual({ as: "power/2026-11-20-2.pdf" })
     expect(await documents.keep(at, "power/2026-11-20.pdf")).toEqual({ as: "power/2026-11-20.pdf" })
     expect(await Promise.all(["2026-11-20.pdf", "2026-11-20-2.pdf"].map((name) => readFile(join(path, "power", name), "utf8")))).toEqual(["%PDF-1.7 made up", "%PDF-1.7 corrected"])
+    // Nor of one that's copied at the same moment.
+    const others = await Promise.all([1, 2, 3].map(async (n) => {
+      const other = join(path, "..", `other ${n}.pdf`)
+      await writeFile(other, `%PDF-1.7 other ${n}`)
+      return other
+    }))
+    expect(await Promise.all(others.map((o) => documents.keep(o, "gas/a.pdf")))).toEqual([{ as: "gas/a.pdf" }, { as: "gas/a-2.pdf" }, { as: "gas/a-3.pdf" }])
     expect((await readdir(join(path, "power"))).toSorted()).toEqual(["2026-11-20-2.pdf", "2026-11-20.pdf"])
   })
 
