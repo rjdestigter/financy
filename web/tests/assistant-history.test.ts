@@ -38,6 +38,6 @@ describe("what assistants have done, read back", () => {
 
 it("a question says what the switch would allow, to any assistant", () => {
   const ask = (which: "reading" | "changing") => questionMeans({ which, tool: "get_balances", assistant: "Claude", at: at(today, 9) })
-  expect(ask("reading")).toMatch(/^Turning on “Let assistants see balances.*lets any assistant you connect see them\..*goes to its provider\.$/)
+  expect(ask("reading")).toMatch(/^Turning on “Let assistants see balances.*lets any assistant you connect see them, and your pay, mortgage, investments and retirement plan\..*goes to its provider\.$/)
   expect(ask("changing")).toMatch(/lets any assistant you connect .+, .+ and .+ when you ask\..*nothing is paid or moved at your bank\.$/)
 })
