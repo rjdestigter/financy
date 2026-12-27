@@ -1,6 +1,6 @@
 import { Match, Result, Schema } from "effect"
-import type { AccountId, Cents, Day, Moment } from "../../shared-kernel/index.ts"
-import { afterSync, newLink, type SyncRead } from "./syncing.ts"
+import type { AccountId, Cents, Day } from "../../shared-kernel/index.ts"
+import { afterSync, newLink, type SyncedBy, type SyncRead } from "./syncing.ts"
 import type { Investments, WealthsimpleLink } from "./link.ts"
 
 /* What changes in what's known of the investments: by hand, and by a sync. */
@@ -17,7 +17,7 @@ export type InvestmentsCommand =
   /** Whether an account's deposits come off pay. */
   | { readonly kind: "setThroughPayroll"; readonly wealthsimple: string; readonly isOn: boolean }
   | { readonly kind: "bringInFrom"; readonly day: Day }
-  | { readonly kind: "takeSync"; readonly read: SyncRead; readonly employers: ReadonlyArray<string>; readonly now: Moment; readonly today: Day }
+  | { readonly kind: "takeSync"; readonly read: SyncRead } & SyncedBy
   /** What the last sync came to, in words. */
   | { readonly kind: "noteSync"; readonly says: string; readonly clearedOtherIncome: boolean }
 
