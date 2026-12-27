@@ -38,8 +38,13 @@ const Private = ({ onClose }: { readonly onClose: () => void }) => {
   )
 }
 
-const Welcome = ({ onFiles, onStart, problem, session }: {
+const Welcome = ({ onFiles, onStart, problem, session, stillWanted }: {
   readonly session: Session; readonly problem: string | undefined; readonly onFiles: (files: ReadonlyArray<File>) => void; readonly onStart: () => void
+  /**
+   * Asked when something starts to load, and gives whether it's still wanted once it has. Someone who has gone on to set up their own doesn't want
+   * what they left loading, also not when they come back here.
+   */
+  readonly stillWanted: () => () => boolean
 }) => {
   const { sample } = useServices(), openFile = useOpenFile(session)
   /** One at a time: what's picked first is what's opened. */
@@ -50,10 +55,12 @@ const Welcome = ({ onFiles, onStart, problem, session }: {
     await work().finally(() => setLoading(undefined))
   }
   const openSample = async () => {
+    const isWanted = stillWanted()
     try {
-      session.send({ type: "adopt", household: await sample() })
+      const household = await sample()
+      if (isWanted()) session.send({ type: "adopt", household })
     } catch {
-      session.send({ type: "tell", notice: { kind: "problem", text: "The sample household couldn't be loaded. Check your connection and try again." } })
+      if (isWanted()) session.send({ type: "tell", notice: { kind: "problem", text: "The sample household couldn't be loaded. Check your connection and try again." } })
     }
   }
   return (
@@ -74,7 +81,7 @@ const Welcome = ({ onFiles, onStart, problem, session }: {
         <h2 id="had">Used Financy before?</h2>
         <p className="hint">The file you pick is only read, never changed. On a Mac, it's finances.json in Library › Application Support › Finances, inside your home folder.</p>
         <div className="links">
-          <FileTrigger acceptedFileTypes={[".json", "application/json"]} onSelect={(files) => void load("file", () => openFile(files?.[0]))}>
+          <FileTrigger acceptedFileTypes={[".json", "application/json"]} onSelect={(files) => void load("file", () => openFile(files?.[0], stillWanted()))}>
             <Button className="link" isDisabled={loading === "sample"} isPending={loading === "file"}>Open a Financy file…</Button>
           </FileTrigger>
           <Button className="link" onPress={() => setShows("copies")}>Kept copies…</Button>
@@ -86,7 +93,7 @@ const Welcome = ({ onFiles, onStart, problem, session }: {
   )
 }
 
-const Rail = ({ onStep, step }: { readonly step: Step; readonly onStep: (step: Step) => void }) => (
+const Rail = ({ isOpening, onStep, step }: { readonly step: Step; readonly isOpening: boolean; readonly onStep: (step: Step) => void }) => (
   <nav className="setup-rail" aria-label="Setting up">
     <p className="app-name">Financy</p>
     <ol>
@@ -94,7 +101,7 @@ const Rail = ({ onStep, step }: { readonly step: Step; readonly onStep: (step: S
         const isDone = at(step) > i
         return (
           <li key={id}>
-            <Button className={isDone ? "done" : ""} aria-label={`Step ${i + 1}: ${name}${isDone ? ", done" : ""}`} {...(step === id ? { "aria-current": "step" } : {})} onPress={() => onStep(id)}>
+            <Button className={isDone ? "done" : ""} isDisabled={isOpening} aria-label={`Step ${i + 1}: ${name}${isDone ? ", done" : ""}`} {...(step === id ? { "aria-current": "step" } : {})} onPress={() => onStep(id)}>
               <span className="number" aria-hidden="true">{isDone ? <Check /> : i + 1}</span>{name}
             </Button>
           </li>
@@ -105,10 +112,16 @@ const Rail = ({ onStep, step }: { readonly step: Step; readonly onStep: (step: S
   </nav>
 )
 
-export const Setup = ({ problem, session }: { readonly session: Session; readonly problem: string | undefined }) => {
+export const Setup = ({ isOpening, problem, session }: {
+  readonly session: Session; readonly problem: string | undefined
+  /** What was set up, or picked, is being put in place. */
+  readonly isOpening: boolean
+}) => {
   const { fresh, guessedProvince, readText, today: dayNow } = useServices(), today = dayNow()
   const [step, setStep] = useState<Step>("welcome")
   const [draft, setDraft] = useState<SetupDraft>(() => emptyDraft(guessedProvince()))
+  /** How many lots of files are still being read. */
+  const [reading, setReading] = useState(0)
   const [looked, setLooked] = useState<ReadonlyArray<Looked>>([])
   const [ids] = useState(() => new Map<string, AccountId>()), page = useRef<HTMLElement>(null)
   const { accounts, files, household } = useMemo(() => build(draft, {
@@ -129,11 +142,30 @@ export const Setup = ({ problem, session }: { readonly session: Session; readonl
     if (step === "regular") setLooked(lookedAt(looked, found))
     setStep(to)
   }
+  /** Files take a while to read, and what was on screen can have changed by then: they go on from what's there now. */
+  const goNow = useRef(go), hasGoneOn = useRef(0)
+  useEffect(() => {
+    goNow.current = go
+  })
+  // Whenever they leave it, by whichever way.
+  useEffect(() => () => {
+    hasGoneOn.current++
+  }, [step])
+  const stillWanted = () => {
+    const before = hasGoneOn.current
+    return () => hasGoneOn.current === before
+  }
   const add = async (picked: ReadonlyArray<File>) => {
-    if (picked.length === 0) return
-    const read = await Promise.all(picked.map(async (f) => ({ id: fresh().id(), name: f.name, text: await readText(f) })))
-    setDraft((now) => dropped(now, read))
-    go("accounts")
+    if (picked.length === 0 || isOpening) return
+    hasGoneOn.current++
+    setReading((n) => n + 1)
+    try {
+      const read = await Promise.all(picked.map(async (f) => ({ id: fresh().id(), name: f.name, text: await readText(f) })))
+      setDraft((now) => dropped(now, read))
+    } finally {
+      setReading((n) => n - 1)
+    }
+    goNow.current("accounts")
   }
   const isOver = useDrop((some) => void add(some))
   useEffect(() => {
@@ -152,22 +184,23 @@ export const Setup = ({ problem, session }: { readonly session: Session; readonl
 
   return (
     <div className="setup">
-      <Rail step={step} onStep={go} />
+      <Rail step={step} isOpening={isOpening} onStep={go} />
       <main ref={page}>
-        <div className="setup-page">
-          {step === "welcome" ? <Welcome session={session} problem={problem} onFiles={(some) => void add(some)} onStart={() => go("accounts")} />
+        <div className="setup-page" inert={isOpening && step !== "welcome"}>
+          {step !== "welcome" && problem && <Problem text={problem} />}
+          {step === "welcome" ? <Welcome stillWanted={stillWanted} session={session} problem={problem} onFiles={(some) => void add(some)} onStart={() => go("accounts")} />
             : step === "accounts" ? <SetupAccounts draft={draft} built={{ accounts, files, household }} onChange={setDraft} onFiles={(some) => void add(some)} />
             : step === "regular"
             ? <SetupRegular found={found} household={household} hasFiles={accounts.some((a) => a.transactions > 0)} onTurn={(one, isOn) => setLooked(lookedAt(looked, turned(found, one, isOn)))} />
-            : ready && <SetupForecast household={ready} accounts={accounts} draft={draft} unseen={unseen} onChange={setDraft} today={today} onProvince={(province: Province) => setDraft({ ...draft, province })} />}
+            : ready && <SetupForecast household={ready} accounts={accounts} draft={draft} unseen={unseen} onChange={setDraft} today={today} onAccounts={() => go("accounts")} onProvince={(province: Province) => setDraft({ ...draft, province })} />}
         </div>
         {step !== "welcome" && (
           <footer className="setup-footer">
-            <Button className="button" onPress={() => go(step === "accounts" ? "welcome" : step === "regular" ? "accounts" : "regular")}>Back</Button>
+            <Button className="button" isDisabled={isOpening} onPress={() => go(step === "accounts" ? "welcome" : step === "regular" ? "accounts" : "regular")}>Back</Button>
             {step === "accounts" ? <Button className={accounts.length === 0 ? "button" : "button prominent"} onPress={() => go("regular")}>{accounts.length === 0 ? "Skip for now" : "Continue"}</Button>
               : step === "regular" ? <Button className="button prominent" onPress={() => go("forecast")}>Show my forecast</Button>
               : unseen > 0 ? <Button className="button prominent" onPress={() => go("regular")}>Check what repeats</Button>
-              : <Button className="button prominent" onPress={() => ready && session.send({ type: "adopt", household: ready })}>Open Financy</Button>}
+              : <Button className="button prominent" isDisabled={reading > 0} isPending={isOpening} onPress={() => ready && session.send({ type: "adopt", household: ready })}>Open Financy</Button>}
           </footer>
         )}
       </main>
