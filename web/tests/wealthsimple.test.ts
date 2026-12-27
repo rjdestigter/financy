@@ -283,8 +283,9 @@ describe("reading what happened", () => {
     const held = { id: "nr", name: "NR", type: "SELF_DIRECTED_NON_REGISTERED", currency: "CAD", status: "open", value: $(10_000) }
     const at = { quantity: "3.5", percentageOfAccount: "27.0", totalValue: { amount: "2000.00", currency: "USD" }, bookValue: { amount: "1500.00", currency: "USD" }, security: { id: "sec-1", securityType: "EQUITY", stock: { symbol: "MPL", name: "Maple Inc." } } }
     expect(readHolding(held)(at)).toEqual({ accountID: "nr", securityID: "sec-1", symbol: "MPL", name: "Maple Inc.", securityType: "EQUITY", quantity: 3.5, value: $(2700), bookValue: $(2025), currency: "USD" })
-    expect(readHolding(held)({ ...at, bookValue: { amount: "2025.00", currency: "CAD" } })?.bookValue).toBe($(2025))
+    expect(readHolding(held)({ ...at, bookValue: { amount: "2025.00", currency: "CAD" } }).bookValue).toBe($(2025))
     expect(readHolding(held)({ ...at, bookValue: { amount: "2025.00", currency: "EUR" } })).not.toHaveProperty("bookValue")
+    expect(() => readHolding(held)({ ...at, security: null })).toThrow("without what it's of")
     // US dollars are never taken for Canadian ones. One that's worth nothing is that in any currency.
     expect(() => readHolding(held)({ ...at, percentageOfAccount: null })).toThrow("without what it's worth")
     expect(readHolding(held)({ ...at, percentageOfAccount: null, totalValue: { amount: "0", currency: "USD" } })).toMatchObject({ value: 0 })

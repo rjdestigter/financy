@@ -78,9 +78,9 @@ export const readHistoryPoint = (p: unknown): HistoryPoint | undefined => {
  * one without a price. Without that share there's no telling, and leaving it out would count it as cash: then none are read, and
  * the holdings known stay.
  */
-export const readHolding = (account: HeldAccount) => (p: unknown): Holding | undefined => {
+export const readHolding = (account: HeldAccount) => (p: unknown): Holding => {
   const security = at(p, "security"), securityID = textAt(security, "id")
-  if (securityID === undefined) return undefined
+  if (securityID === undefined) throw new Error("A holding came without what it's of.")
   const currency = textAt(p, "totalValue", "currency") ?? textAt(security, "currency") ?? "CAD", asPriced = money(at(p, "totalValue")), paid = money(at(p, "bookValue"))
   const percentage = number(at(p, "percentageOfAccount")), share = percentage === undefined || account.value === undefined ? undefined : Money.cents(Math.round((account.value * percentage) / 100))
   const value = asPriced === 0 || currency === "CAD" ? asPriced ?? share : share
