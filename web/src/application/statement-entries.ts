@@ -206,6 +206,22 @@ export const splitAgain = (h: Household, { id }: Fresh): HouseholdCommand | unde
 
 type Working = Map<EntryId, RecordedEntry | undefined>
 
+/** A row that's here, and is a move now. */
+export interface MovedRow {
+  readonly row: RowId
+  readonly day: Day
+  /** The account that it went to or came from, when that's known. */
+  readonly otherAccount: AccountId | undefined
+}
+/** What's changed so far, with the rows that became moves joined to their other sides. */
+export const withMovesJoined = (h: Household, changed: ReadonlyMap<EntryId, RecordedEntry | undefined>, moved: ReadonlyArray<MovedRow>): ReadonlyMap<EntryId, RecordedEntry | undefined> => {
+  if (moved.length === 0) return changed
+  const before = new Map(h.ledger.entries.flatMap((e) => (e.kind === "recorded" ? [[e.id, e] as const] : []))), now: Working = new Map(changed)
+  const said = new Map(moved.flatMap((m) => (m.otherAccount === undefined ? [] : [[m.row, m.otherAccount] as const])))
+  joinTransfers(h, before, now, new Set(moved.map((m) => m.row)), said, moved.map((m) => m.day))
+  return now
+}
+
 /**
  * A transfer's two sides, whichever a bank showed first, become one move. For a scheduled one that's the row that stands for
  * it, and the same amount into the account it goes to within a few days; for another, two of which one was said to be with the

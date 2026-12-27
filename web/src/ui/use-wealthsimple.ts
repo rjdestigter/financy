@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
 import { connect, disconnect, isOurs, takeSync } from "../application/investments/sync.ts"
 import { type SignedIn, type Wealthsimple, whatToRead } from "../application/investments/wealthsimple.ts"
-import type { Household } from "../contexts/household/index.ts"
+import type { Household, HouseholdCommand } from "../contexts/household/index.ts"
 import { isDue } from "../contexts/investments/index.ts"
 import { send } from "./dealing.tsx"
 import { type Session, useServices } from "./services.ts"
@@ -34,7 +34,8 @@ export const useWealthsimple = (session: Session, household: Household): AtWealt
 
   const sync = useCallback(async (as: SignedIn, isAsked: boolean): Promise<void> => {
     const here = () => session.getSnapshot(), { household: h, opened } = here().context
-    if (!door || !h || isReading.current || !isOurs(h, as)) return
+    const isUnsaved = (): boolean => here().matches({ ready: "unsaved" })
+    if (!door || !h || isReading.current || !isOurs(h, as) || (!isAsked && isUnsaved())) return
     isReading.current = true
     begun.current = { of: as.signIn, at: now() }
     setSyncing(true)
@@ -48,7 +49,11 @@ export const useWealthsimple = (session: Session, household: Household): AtWealt
     const mayTake = (): boolean => (isAsked ? here().matches("ready") : here().matches({ ready: "saved" }) && !isBusy())
     try {
       const answer = await door.read(whatToRead(h.investments.wealthsimple, today()))
-      while (isHere() && !mayTake()) await new Promise((done) => setTimeout(done, lookAgainIn))
+      while (isHere() && !mayTake()) {
+        // The banner says that saving didn't work, so this doesn't take its place.
+        if (!isAsked && isUnsaved()) return setProblem("The last changes aren't saved yet. Sync again once they are.")
+        await new Promise((done) => setTimeout(done, lookAgainIn))
+      }
       // For the household that asked, as it is by now.
       const { household: current } = here().context
       if (!current || !isHere()) return
@@ -77,6 +82,9 @@ export const useWealthsimple = (session: Session, household: Household): AtWealt
     void sync(as, false)
   })
   const isThis = isOurs(household, signedIn)
+  /** Asked for, so it's done too when the last save didn't work. By itself it isn't worth an Undo. */
+  const keep = (command: HouseholdCommand, says: string): void =>
+    session.send(session.getSnapshot().matches({ ready: "unsaved" }) ? { type: "change", command, says } : { type: "keepUp", command })
   useEffect(() => {
     if (!door) return
     let isGone = false
@@ -97,13 +105,13 @@ export const useWealthsimple = (session: Session, household: Household): AtWealt
     onSync: () => { if (signedIn) void sync(signedIn, true) },
     onSignedIn: (as) => {
       setSignedIn(as)
-      session.send({ type: "keepUp", command: connect(as) })
+      keep(connect(as), "This household syncs with Wealthsimple now.")
       void sync(as, true)
     },
     onSignOut: () => void door?.signOut().then(() => {
       setSignedIn(undefined)
       setProblem(undefined)
-      if (session.getSnapshot().context.household?.investments.wealthsimple) session.send({ type: "keepUp", command: disconnect })
+      if (session.getSnapshot().context.household?.investments.wealthsimple) keep(disconnect, "Signed out of Wealthsimple.")
     }, (e: unknown) => setProblem(e instanceof Error ? e.message : "Financy couldn't sign out. Try again."))
   }
 }

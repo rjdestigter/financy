@@ -175,6 +175,13 @@ describe("a session", () => {
     const kept = (await signedIn(world)).saved[0]!, odd = reaching(world, kept, { fetch: async () => new Response(`{"data":{}}`) }), problem = await odd.client.accounts().catch((e: unknown) => e)
     expect(problem).toMatchObject({ message: "Wealthsimple sent something Financy didn't expect. Try again in a little while.", detail: expect.stringContaining("without its data") })
   })
+  it("takes no part of an answer that came with an error", async () => {
+    const kept = (await signedIn(world)).saved[0]!, page = { edges: null, pageInfo: { hasNextPage: false } }
+    for (const body of [{ data: { identity: { accounts: { ...page, edges: [] } } }, errors: [{ message: "Something broke" }] }, { data: { identity: { accounts: page } } }]) {
+      const part = reaching(world, kept, { fetch: async () => new Response(JSON.stringify(body)) })
+      expect(await why(part.client.accounts())).toContain("didn't expect")
+    }
+  })
   it("takes Wealthsimple's cookies along when it's signed out", async () => {
     let forgot = 0
     const at = await signedIn(world, { forget: async () => { forgot += 1 } })
@@ -223,7 +230,7 @@ describe("reading what happened", () => {
   const node = (more: object) => ({ canonicalId: "x", accountId: "cash", type: "DEPOSIT", subType: "EFT", amount: "100.00", amountSign: "positive", currency: "CAD", status: "completed", occurredAt: "2026-12-02T18:00:00.000000+00:00", ...more })
   const one = (more: object, day = utcDay) => readFeedItem([], day)(node(more))
   it("leaves out what never happened", () => {
-    expect([{ status: "cancelled" }, { status: "CANCELED" }, { status: "rejected" }, { status: "expired" }, { type: "LEGACY_TRANSFER" }].map((m) => one(m))).toEqual([undefined, undefined, undefined, undefined, undefined])
+    expect([{ status: "cancelled" }, { status: "CANCELED" }, { status: "rejected" }, { status: "expired" }, { type: "LEGACY_TRANSFER" }].map((m) => useOf(one(m)!))).toEqual(["leftOut", "leftOut", "leftOut", "leftOut", "leftOut"])
     expect(one({})).toMatchObject({ id: "x", amount: $(100), day: d("2026-12-02"), words: "Deposit by bank transfer" })
   })
   it("files a late evening under the day it was here", () => {
@@ -387,6 +394,16 @@ describe("a sync", () => {
     expect(register(after.ledger).some((r) => r.posting.needsReview)).toBe(false)
     expect(known(after, names.cash)).toBe(5000)
   })
+  it("joins two that turn out to be the sides of a move, and takes both out when neither happened", async () => {
+    const sides = [happened("a", "cash", "SPEND", -500, "2026-12-02"), happened("b", "tfsa", "SOMETHING_NEW", 500, "2026-12-02")], entries = (h: Household) => h.ledger.entries.filter((e) => e.kind === "recorded").length
+    const { h } = await sync(start(), three, sides, "2026-12-05"), move = [{ ...sides[0]!, type: "INTERNAL_TRANSFER/SOURCE", other: "tfsa" }, { ...sides[1]!, type: "INTERNAL_TRANSFER/DESTINATION", other: "cash" }]
+    const joined = (await sync(h, three, move, "2026-12-06")).h
+    expect([entries(h), entries(joined)]).toEqual([2, 1])
+    expect(rows(joined).map((r) => [r.dollars, r.isMove]).toSorted()).toEqual([[-500, true], [500, true]])
+    const cancelled = (await sync(joined, three, move.map((m) => ({ ...m, status: "cancelled" })), "2026-12-07")).h
+    expect([entries(cancelled), rows(cancelled)]).toEqual([0, []])
+    expect([known(cancelled, names.cash), known(cancelled, names.tfsa)]).toEqual([5000, 10_000])
+  })
   it("clears the other income typed on Pay once, when Wealthsimple has it", async () => {
     const h: Household = { ...start(), payroll: { main: jobOf({ otherIncome: $(300) }) } }, paid = [happened("i", "cash", "INTEREST", 40, "2026-11-30")]
     const first = await sync(h, three, paid, "2026-12-05")
@@ -481,6 +498,12 @@ describe("the year's figures for tax", () => {
       expect(figures(known)).toEqual({ rrsp: 0, interest: 0, dividends: 0 })
       expect(known.investments.wealthsimple?.seen?.map((s) => s.id).toSorted()).toEqual(["rA", "rB", "tA", "tB"])
     }
+  })
+  it("keep what a file from before has in all, for an account that's gone", async () => {
+    const both = [typed("rA", "SELF_DIRECTED_RRSP"), typed("rB", "MANAGED_RRSP")], feed = [happened("a", "rA", "DEPOSIT/EFT", 3000, "2026-02-03"), happened("b", "rB", "DEPOSIT/EFT", 2000, "2026-02-03")]
+    const { h } = await sync(start(), both, feed, "2026-06-10"), link = h.investments.wealthsimple!, old: Household = { ...h, investments: { ...h.investments, wealthsimple: { ...link, seen: link.seen!.map(({ id, type }) => ({ id, type })) } } }
+    const later = [...feed, happened("c", "rB", "DEPOSIT/EFT", 100, "2026-07-20")], after = await inOrder(old, [[both[1]!], feed, "2026-07-10"], [[both[1]!], later, "2026-08-10"])
+    expect(figures(after)?.rrsp).toBe(5100)
   })
   it("fill in the accounts seen, for a file from before they were kept (RI-95)", async () => {
     const { h } = await sync(start(), three, [], "2026-06-10"), { seen: _, ...link } = h.investments.wealthsimple!, old: Household = { ...h, investments: { ...h.investments, wealthsimple: link } }
