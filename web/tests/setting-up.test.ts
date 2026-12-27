@@ -47,6 +47,21 @@ describe("statements become accounts", () => {
     expect(made(withoutFile(withoutFile(again, "0"), "9")).accounts.map((a) => a.kind)).toEqual(["creditCard"])
     expect(withoutAccount(again, b, b.accounts[0]!).drops.map((d) => d.name)).toEqual(["visa.ofx"])
   })
+  it("two cards that end alike are two accounts, in any order, with a third and with each one's next statement", () => {
+    const numbered = (n: string, id: string) => cardOfx.replaceAll("4500000000005560", n).replaceAll("<FITID>", `<FITID>${id}`)
+    expect(cardOfx).toContain("4500000000005560")
+    const [first, second, third] = [cardOfx, numbered("5200000000005560", "S"), numbered("5300000000005560", "T")]
+    const draft = draftWith(["one.ofx", first], ["two.ofx", second]), b = made(draft)
+    expect([balances(b), counts(b)]).toEqual([[-128_644, -128_644], [3, 3]])
+    expect(new Set(b.accounts.map((a) => a.key)).size).toBe(2)
+    const more = dropped(draft, [{ id: "8", name: "three.ofx", text: third }, { id: "9", name: "two again.ofx", text: second.replace(/\n*$/, "\n") }]), all = made(more)
+    expect(all.accounts.map((a) => a.files)).toEqual([["one.ofx"], ["two.ofx", "two again.ofx"], ["three.ofx"]])
+    // What was said of one stays with it when the other goes.
+    const [, card] = b.accounts, named = saying(draft, card!.key, { name: "Travel card" })
+    expect(made(named).accounts.map((a) => a.name)).toEqual(["Credit card ••5560", "Travel card"])
+    expect(made(withoutFile(named, "0")).accounts.map((a) => a.name)).toEqual(["Travel card"])
+    expect(made(withoutFile(named, "1")).accounts.map((a) => a.name)).toEqual(["Credit card ••5560"])
+  })
   it("one that its statements name keeps its changes whichever file is left", () => {
     const draft = draftWith(["a.qfx", halfAYear], ["b.qfx", halfAYear]), [a] = made(draft).accounts
     const after = made(withoutFile(saying(draft, a!.key, { name: "Everyday" }), "0"))
