@@ -245,6 +245,8 @@ export const CashFlowScreen = ({ account, onOpen, onOpenDay, onPickAccount, onUp
   useEffect(() => {
     const row = list.current?.querySelector("tr.today"), page = list.current?.closest("main")
     if (row && page) page.scrollTop = Math.max(0, row.getBoundingClientRect().top - page.getBoundingClientRect().top + page.scrollTop - page.clientHeight / 5)
+    // On a phone it's the whole page that scrolls.
+    if (row) scrollTo(0, row.getBoundingClientRect().top + scrollY - innerHeight / 5)
   }, [account])
 
   const name = view.account?.name, budgetAccount = outlook(household, today).dayToDay?.account

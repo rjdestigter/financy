@@ -21,7 +21,7 @@ import { ItemsScreen } from "./items.tsx"
 import { WhereItWentScreen } from "./where-it-went.tsx"
 import { useImporting } from "./use-importing.tsx"
 import { CashFlowScreen } from "./cash-flow.tsx"
-import { Magnifier, More } from "./icons.tsx"
+import { Magnifier, More, Stacked } from "./icons.tsx"
 import { dealNow } from "./dealing.tsx"
 import { FindTransaction } from "./find.tsx"
 import { whenFocusIsLost } from "./focus.ts"
@@ -39,6 +39,7 @@ import { PlanScreen } from "./plan.tsx"
 import { PrivacyScreen } from "./privacy.tsx"
 import { ScheduledScreen } from "./scheduled.tsx"
 import { Sidebar } from "./sidebar.tsx"
+import { SidebarPlace } from "./sidebar-place.tsx"
 import { DownloadPage, pageChoices } from "./statements.tsx"
 import { Banner } from "./banner.tsx"
 import { AssistantQuestions } from "./assistant-questions.tsx"
@@ -46,6 +47,7 @@ import { type Landing, SettingsScreen } from "./settings.tsx"
 import { useCopyOut } from "./taking-out.tsx"
 import { SuggestName } from "./suggest-name.ts"
 import { useTransactions } from "./transaction-sheet.tsx"
+import { useIsNarrow } from "./use-narrow.ts"
 import { useSheet } from "./use-sheet.ts"
 import { useDownloads } from "./use-downloads.ts"
 import { useWealthsimple } from "./use-wealthsimple.ts"
@@ -130,6 +132,12 @@ export const Window = ({ household, session, state }: {
   const [keptScreens, arrangeScreens] = useArrangement("screens", usualScreens), screenOrder = withAScreen(keptScreens)
   const [groupOrder, arrangeGroups] = useArrangement("groups", usualGroups)
   const [finding, setFinding] = useSheet<true>(session)
+  const isNarrow = useIsNarrow(), [showsSidebar, setShowsSidebar] = useState(false)
+  /** On a phone the sidebar is in the way of what was chosen in it. */
+  const leaving = <A extends ReadonlyArray<unknown>>(go: (...of: A) => void) => (...of: A) => {
+    setShowsSidebar(false)
+    go(...of)
+  }
   /** Where the keyboard was before finding, to go back to when what was found is closed. */
   const before = useRef<Element>(null), page = useRef<HTMLElement>(null)
   // A balance half typed was for the household that was here. It isn't carried over to another one.
@@ -172,6 +180,8 @@ export const Window = ({ household, session, state }: {
   // Each screen opens at its top, whatever the last one was scrolled to.
   useLayoutEffect(() => {
     page.current?.scrollTo(0, 0)
+    // On a phone it's the whole page that scrolls.
+    scrollTo(0, 0)
   }, [screen, settings.group])
   const isDealing = finding !== undefined || sheet !== null
   useEffect(() => {
@@ -210,21 +220,24 @@ export const Window = ({ household, session, state }: {
   return (
     <SuggestName value={(s) => setSuggested((all = []) => suggestedWith(all, s))}>
     <div className="window">
+      <SidebarPlace isNarrow={isNarrow} isOpen={showsSidebar} onOpenChange={setShowsSidebar}>
       <Sidebar
-        groups={groups} screen={isElsewhere ? undefined : screen === "privacy" ? "settings" : screen} selected={isElsewhere ? selected : undefined} onSelect={openAccount} onOpen={open}
+        groups={groups} screen={isElsewhere ? undefined : screen === "privacy" ? "settings" : screen} selected={isElsewhere ? selected : undefined} onSelect={leaving(openAccount)} onOpen={leaving(open)}
         screenOrder={screenOrder} onArrangeScreens={arrangeScreens} groupOrder={groupOrder} onArrangeGroups={arrangeGroups}
-        onUpdate={setUpdating} onRecord={onRecord} freshness={statements}
+        onUpdate={leaving(setUpdating)} onRecord={leaving(onRecord)} freshness={statements}
         pageOf={(id) => {
           const account = findAccount(household.ledger, id)
-          return account && downloadsStatements(household, account) ? pageChoices(household.importing.links.find((l) => l.account === id)?.downloadPage, () => setPaging(id)) : []
+          return account && downloadsStatements(household, account) ? pageChoices(household.importing.links.find((l) => l.account === id)?.downloadPage, leaving(() => setPaging(id))) : []
         }}
         onMove={(id, to) => {
           const dealt = moveAccount(household, id, to)
           if (dealt) dealNow(session, Result.succeed(dealt))
         }}
       />
+      </SidebarPlace>
       <main ref={page} tabIndex={-1}>
         <div className="toolbar">
+          {isNarrow && <Button className="button icon to-sidebar" aria-label="Screens and accounts" aria-haspopup="dialog" onPress={() => setShowsSidebar(true)}><Stacked /></Button>}
           {isSaving(state) && <span className="saving">Saving…</span>}
           <Button className="button icon" aria-label="Find a transaction" onPress={findNow}><Magnifier /></Button>
           <HouseholdMenu household={household} session={session} state={state} />

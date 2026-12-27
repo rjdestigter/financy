@@ -1,11 +1,12 @@
 import { expect, type Page, test } from "./support/test.ts"
 
-const open = async (page: Page, screen = "Scheduled") => {
+const open = async (page: Page, screen = "Scheduled", isPhone = false) => {
   await page.goto("/?today=2026-12-07")
   const [chooser] = await Promise.all([
     page.waitForEvent("filechooser"), page.getByRole("button", { name: "Open a Financy file…" }).click()
   ])
   await chooser.setFiles("src/sample/household.json")
+  if (isPhone) await page.getByRole("button", { name: "Screens and accounts" }).click()
   await page.getByRole("button", { name: screen, exact: true }).click()
 }
 const items = (page: Page) => page.getByRole("listbox", { name: "Scheduled items" })
@@ -163,7 +164,7 @@ test("a run is picked with ⇧ from an item opened elsewhere, and what's refused
 test.describe("by finger on a phone", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
   test("the first item opens, at its top, and what was typed is saved on the way back", async ({ page }) => {
-    await open(page)
+    await open(page, "Scheduled", true)
     for (const name of ["Prairie Ridge Engineering", "Monthly fee"]) {
       await item(page, name).tap()
       await expect(field(page, "Name")).toBeInViewport()

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import {
   Button, Dialog, Header, Heading, type Key, ListBox, ListBoxItem, ListBoxSection, Menu, MenuItem, MenuTrigger, Modal, Popover, Separator, Switch, ToggleButton,
   ToggleButtonGroup
@@ -26,6 +26,7 @@ import { Picker } from "./picker.tsx"
 import { Problem } from "./problem.tsx"
 import { ScheduleEditor } from "./schedule-editor.tsx"
 import { type Session, useServices } from "./services.ts"
+import { useIsNarrow } from "./use-narrow.ts"
 import { useSheet } from "./use-sheet.ts"
 import { relativeDay } from "../application/relative-day.ts"
 
@@ -62,13 +63,6 @@ const sendOrTell = (session: Session): Send => (dealt) => {
   if (why !== undefined) session.send({ type: "tell", notice: { kind: "problem", text: why } })
   return why
 }
-
-/** Room for only one at a time: the list, or an item. */
-const narrow = matchMedia("(max-width: 760px)")
-const useIsNarrow = (): boolean => useSyncExternalStore((changed) => {
-  narrow.addEventListener("change", changed)
-  return () => narrow.removeEventListener("change", changed)
-}, () => narrow.matches)
 
 /** A finger has no ⌘ or ⇧ to pick several with: there, a tap would add to them instead of opening one. */
 const canPickSeveral = (): boolean => !matchMedia("(pointer: coarse)").matches
@@ -356,7 +350,9 @@ export const ScheduledScreen = ({ household, onPick, picked, session, today }: S
   const opened = chosen.map((i) => i.id).join()
   useEffect(() => {
     one.current?.scrollTo(0, 0)
-    if (narrow.matches) scrollTo(0, opened === "" ? wasAt.current : (one.current?.getBoundingClientRect().top ?? 0) + scrollY)
+    // On a phone it's the whole page that scrolls.
+    if (opened !== "") one.current?.scrollIntoView({ block: "start" })
+    else if (isNarrow) scrollTo(0, wasAt.current)
     const soon = requestAnimationFrame(() => {
       if (opened !== "" && (document.activeElement === document.body || !document.activeElement?.checkVisibility())) one.current?.focus({ preventScroll: true })
     })
