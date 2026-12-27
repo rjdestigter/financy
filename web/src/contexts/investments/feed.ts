@@ -33,7 +33,9 @@ const neverHappened = has(["rejected", "cancelled", "canceled", "expired"])
 const isDropped = ({ status, type }: Pick<FeedItem, "status" | "type">): boolean => type === "LEGACY_TRANSFER" || neverHappened(status)
 
 /** Money out, for one that doesn't say which way it went. */
-export const isUsuallyOut = isOneOf(["WITHDRAWAL", "FEE", "SPEND", "INTEREST_CHARGE", "NON_RESIDENT_TAX"])
+export const isUsuallyOut = ({ subType, type }: Pick<FeedItem, "subType" | "type">): boolean =>
+  isOneOf(["WITHDRAWAL", "FEE", "SPEND", "INTEREST_CHARGE", "NON_RESIDENT_TAX"])(type) || (isBetweenOwn({ type }) && subType === "SOURCE") || (type === "P2P_PAYMENT" && subType === "SEND")
+    || (type === "INSTITUTIONAL_TRANSFER_INTENT" && subType === "TRANSFER_OUT")
 
 const hasntSettled = has(["authorized", "pending", "in_progress", "new", "submitted"])
 /** Buying, selling, and what else happens inside an account. It's worth the same after it. */
