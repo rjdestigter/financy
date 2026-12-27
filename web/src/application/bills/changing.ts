@@ -1,6 +1,6 @@
 import { Result } from "effect"
 import {
-  type Bill, type BillLine, type BillTemplateLine, estimate, isMetered, type LineDetails, type Meter, type TemplateChange, totalOfBill
+  type Bill, type BillLine, type BillTemplate, type BillTemplateLine, estimate, isMetered, type LineDetails, type Meter, type TemplateChange, totalOfBill
 } from "../../contexts/billing/index.ts"
 import type { Household, HouseholdCommand } from "../../contexts/household/index.ts"
 import { type ScheduledItem, typicalAmount } from "../../contexts/scheduling/index.ts"
@@ -15,15 +15,18 @@ const fixedLine = (id: PartId, name: string, fixed = Money.zero): BillTemplateLi
 /** Days a bill covers until the ones that come say. */
 const usualDays = 30.4
 
+/** What says how an item's bills are made up. */
+export const breakingDown = ({ id, isEstimate }: Pick<ScheduledItem, "id" | "isEstimate">, template: BillTemplate, today: Day): HouseholdCommand => together([
+  { domain: "billing", command: { kind: "setUp", item: id, template } },
+  ...(isEstimate ? [{ domain: "scheduling", command: { kind: "editItem", item: id, edit: { isEstimate: false, amountVaries: true }, today } } as const] : [])
+])
+/** Whether it had a breakdown that was removed, which comes back when it's set up again. */
+export const wasRemoved = (h: Household, item: ScheduledItemId): boolean => (h.billing.find((b) => b.item === item)?.template?.setAside?.length ?? 0) > 0
+
 /** Breaks its bills down, to start with into one line that's all of it, or as it was when that was removed. What has bills isn't an estimate of everyday spending any more. */
 export const setUpBreakdown = (h: Household, { amount, id, isEstimate, name }: ScheduledItem, today: Day, fresh: Fresh): Dealing => {
-  const line = fixedLine(fresh.id() as PartId, name, typicalAmount(amount))
-  const commands: ReadonlyArray<HouseholdCommand> = [
-    { domain: "billing", command: { kind: "setUp", item: id, template: { meters: [], lines: [line], days: usualDays, followsBills: true } } },
-    ...(isEstimate ? [{ domain: "scheduling", command: { kind: "editItem", item: id, edit: { isEstimate: false, amountVaries: true }, today } } as const] : [])
-  ]
-  const isBack = (h.billing.find((b) => b.item === id)?.template?.setAside?.length ?? 0) > 0
-  return doing(h, together(commands), isBack ? `Brought back the breakdown for ${name}, as it was before you removed it.` : `Set up a breakdown for ${name}.`)
+  const line = fixedLine(fresh.id() as PartId, name, typicalAmount(amount)), template: BillTemplate = { meters: [], lines: [line], days: usualDays, followsBills: true }
+  return doing(h, breakingDown({ id, isEstimate }, template, today), wasRemoved(h, id) ? `Brought back the breakdown for ${name}, as it was before you removed it.` : `Set up a breakdown for ${name}.`)
 }
 
 const changing = (h: Household, item: ScheduledItemId, change: TemplateChange, says: string): Dealing => doing(h, { domain: "billing", command: { kind: "changeTemplate", item, change } }, says)
@@ -81,8 +84,11 @@ export const saveBill = (h: Household, { biller, item }: BillerHere, bill: Bill,
   if (bill.date !== was?.date && bill.date > Days.addMonths(today, 1)) return Result.fail(new NotDealt({ message: "That's more than a month from now. Check the date on the bill." }))
   return Result.mapBoth(keepingBill(h, item.id, bill, undefined, fresh), {
     onFailure: ({ message }) => new NotDealt({ message }),
-    onSuccess: ({ command, paid }) => ({ command, says: [isNew ? `Added the ${date} bill: ${Money.formatMoney(totalOfBill(bill))}.` : `Changed the ${date} bill.`, ...(paid === undefined ? [] : [paid])].join(" ") })
+    onSuccess: ({ command, paid }) => ({ command, says: [isNew ? `Added the ${date} bill: ${Money.formatMoney(totalOfBill(bill))}.` : `Changed the ${date} bill.`, ...(paid === undefined ? [] : [paid.full])].join(" ") })
   })
 }
+/** Keeps a copy of the bill itself with it. `fileName` is what the person called it. */
+export const attachDocument = (h: Household, { item }: BillerHere, bill: Bill, document: string, fileName: string): Dealing =>
+  doing(h, { domain: "billing", command: { kind: "keepBill", item: item.id, bill: { ...bill, document } } }, `Attached ${fileName} to the ${Days.mediumDate(bill.date)} bill.`)
 export const deleteBill = (h: Household, { item }: BillerHere, { date, id }: Bill): Dealing =>
   doing(h, { domain: "billing", command: { kind: "removeBill", item: item.id, bill: id } }, `Deleted the ${Days.mediumDate(date)} bill.`)

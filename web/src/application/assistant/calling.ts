@@ -13,7 +13,7 @@ export type Called =
   | { readonly kind: "off"; readonly tool: ToolName; readonly which: Switch; readonly text: string }
 
 /** A tool that could have changed something says that it didn't. */
-const withNothingChanged = (tool: ToolName, why: string): string =>
+export const withNothingChanged = (tool: ToolName, why: string): string =>
   onlyLooks(tool) || /\b[Nn]othing (was )?\w+\.$/.test(why) ? why : `${why} Nothing was ${tool.startsWith("add_") && wordsOf(tool).kind === "adds" ? "added" : "changed"}.`
 
 export const callTool = (name: string, sent: unknown, asked: Asked): Called => {

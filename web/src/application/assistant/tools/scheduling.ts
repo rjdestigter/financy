@@ -1,14 +1,14 @@
 import { Result } from "effect"
 import { change, type Household, type HouseholdCommand, schedulingFacts } from "../../../contexts/household/index.ts"
 import { amountFrom, type Edit, isOneTime, itemOccurrences, type MonthDay, monthDayLabel, placedOn, type Recurrence, scheduledAmount, type Schedule, type ScheduledItem } from "../../../contexts/scheduling/index.ts"
-import { type CategoryId, type Day, Days, Money, nameKey, type ScheduledItemId } from "../../../shared-kernel/index.ts"
+import { type Day, Days, Money, nameKey, type ScheduledItemId } from "../../../shared-kernel/index.ts"
 import { comesFromBills } from "../../bills/expected-bills.ts"
 import { choicesFor, doing, moveThisOne, type NotDealt, refuse, together } from "../../dealing.ts"
 import { outlook } from "../../household-forecast.ts"
 import { inflationOf } from "../../looking-ahead.ts"
 import { firstAccount, isOfMortgage, itemOf, jobOf, takenAlong } from "../../scheduled.ts"
 import { day, dayOfMonth, dayOrNone, flag, type Given, group, money, needed, oneOf, phrases, text } from "../arguments.ts"
-import { accountNamed, categoryNamed, maybe, scheduledNamed } from "../finding.ts"
+import { accountNamed, categoryNamed, isIncomeCategory, maybe, scheduledNamed } from "../finding.ts"
 import { oftens, oftenOf, oftenWords, repeatingOften, shiftWords } from "../how-often.ts"
 import { answers, type Asked, type Answering, did, mayRead, tool } from "../tool.ts"
 import { formatMoney, iso, listed, mediumDate, moveWords, pathOf } from "../words.ts"
@@ -66,13 +66,6 @@ const adding = {
   matchText: phrases("Words in the bank statement's description that mark it, e.g. [\"prairie shield\"]. Defaults to the name.")
 }
 
-const isIncomeCategory = (h: Household, id: CategoryId): boolean => {
-  const { categories } = h.ledger, up = (at: CategoryId): boolean => {
-    const c = categories.find((x) => x.id === at)
-    return c?.kind === "top" ? c.isIncome : c !== undefined && up(c.parent)
-  }
-  return up(id)
-}
 const quoted = (words: ReadonlyArray<string>): string => listed(words.map((w) => `“${w}”`), "or")
 const matching = (words: ReadonlyArray<string>): ReadonlyArray<string> => words.map((w) => w.toLowerCase())
 

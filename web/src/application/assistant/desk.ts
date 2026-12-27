@@ -7,9 +7,10 @@ import {
 import type { Household } from "../../contexts/household/index.ts"
 import type { Day, Moment, PartId } from "../../shared-kernel/index.ts"
 import type { Fresh } from "../dealing.ts"
+import type { Documents } from "../documents.ts"
 import { finishSaving, type Session } from "../session.ts"
 import { deleteTransaction, openTransaction } from "../transactions.ts"
-import { callTool } from "./calling.ts"
+import { callTool, withNothingChanged } from "./calling.ts"
 import { catalogue } from "./catalogue.ts"
 import { receiptMoves } from "./receipt-moves.ts"
 import { listLine, no, type Said, saidLine, tooOld, unreadable } from "./relay.ts"
@@ -38,6 +39,7 @@ export interface DeskPorts {
   readonly fresh: () => Fresh
   readonly learnsRules: () => boolean
   readonly callForAttention: () => void
+  readonly keepDocument: Documents["keep"]
 }
 
 /** What there is to ask the person, and who's there. It's about now, so it's kept nowhere. */
@@ -84,7 +86,7 @@ export interface Desk {
 const asksNow = "Financy is asking them now, in its own window, whether to turn it on: tell them, and try again once they say they have."
 const askedLately = "Financy asked them a little while ago and they chose Not now, so it isn't asking again yet."
 
-export const openDesk = ({ callForAttention, dayOf, fresh, learnsRules, session, today }: DeskPorts): Desk => {
+export const openDesk = ({ callForAttention, dayOf, fresh, keepDocument, learnsRules, session, today }: DeskPorts): Desk => {
   const at = createActor(fromTransition(next, { questions: noQuestions, heard: nobody })).start()
   const remember = (tool: string, assistant: string | undefined): void => {
     const { id, now } = fresh()
@@ -130,6 +132,9 @@ export const openDesk = ({ callForAttention, dayOf, fresh, learnsRules, session,
       at.send({ type: "wantsDeleted", question: { about: answer.deletes.was.row, assistant, at: now, what: answer.deletes } })
       callForAttention()
     }
+    // First, so that a bill never says it has a copy that isn't there.
+    const problem = answer.keeps && await keepDocument(answer.keeps.from, answer.keeps.as)
+    if (problem !== undefined) return no(withNothingChanged(called.tool, problem))
     if (answer.change) return make(answer, answer.change, called.tool, assistant, household)
     if (onlyLooks(called.tool)) remember(called.tool, assistant)
     return { ok: true, text: answer.text }

@@ -71,6 +71,34 @@ test("the desktop app keeps the household in a file, saves on closing, and refus
   expect(await readFile(file, "utf8")).toBe("{ damaged")
 })
 
+test("a copy of a bill is kept beside the household, opened, and missed when it's gone", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "financy-e2e-")), pdf = join(folder, "October.PDF"), kept = join(folder, "household", "Documents", "telus", "2026-10-27.pdf")
+  await writeFile(pdf, "hello")
+  const { app, page } = await start(folder, { FINANCY_DOCUMENT: pdf })
+  await page.getByRole("button", { name: "Try a sample household" }).click()
+  await page.getByRole("button", { name: "Bills", exact: true }).click()
+  await page.getByRole("radio", { name: "Telus" }).click()
+  await page.getByRole("button", { name: /^Oct 27, 2026/ }).click()
+  await expect(page.getByRole("button", { name: "Open the Oct 27, 2026 bill" })).toHaveCount(0)
+  await page.getByRole("button", { name: "Attach the PDF of the Oct 27, 2026 bill" }).click()
+  await expect(page.getByRole("status")).toContainText("Couldn't attach it: October.PDF isn't a PDF.")
+  await writeFile(pdf, "%PDF-1.7 made up")
+  await page.getByRole("button", { name: "Attach the PDF of the Oct 27, 2026 bill" }).click()
+  await expect(page.getByRole("status")).toContainText("Attached October.PDF to the Oct 27, 2026 bill.")
+  expect(await readFile(kept, "utf8")).toBe("%PDF-1.7 made up")
+  await expect(page.getByLabel("Has a copy of the bill")).toBeVisible()
+
+  // UB-03: it's still there after an edit that changes nothing.
+  await page.getByRole("button", { name: "Edit the Oct 27, 2026 bill" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await rm(kept)
+  await page.getByRole("button", { name: "Open the Oct 27, 2026 bill" }).click()
+  await expect(page.getByRole("status")).toContainText("The copy of this bill is missing (telus/2026-10-27.pdf). Attach it again.")
+  await expect(page.getByRole("button", { name: "Replace the PDF of the Oct 27, 2026 bill" })).toHaveText("Replace the PDF…")
+  await app.close()
+})
+
 test("a household whose file is taken away while it's open can be saved again", async () => {
   const folder = await mkdtemp(join(tmpdir(), "financy-e2e-"))
   const file = join(folder, "household", "household.json")

@@ -6,7 +6,7 @@ import { asReceipt, type CatalogueNote, checkedReceipt, type Receipt, totalOf } 
 import { type CatalogueItemId, type Cents, nameKey, type RowId } from "../../../shared-kernel/index.ts"
 import { NotDealt, refuse } from "../../dealing.ts"
 import { type AddedReceipt, addReceipt, paymentHere, removeReceipt } from "../../receipts.ts"
-import { day, flag, type Given, group, listOf, money, needed, number, oneOf, text } from "../arguments.ts"
+import { asSent, day, flag, type Given, group, listOf, money, needed, number, oneOf, text } from "../arguments.ts"
 import { lineChanges } from "../line-changes.ts"
 import { type Asked, did, dollars, mayRead, tool } from "../tool.ts"
 import { accountName, counted, formatMoney, mediumDate, pathOf } from "../words.ts"
@@ -37,13 +37,11 @@ const takes = {
 }
 type Sent = Given<typeof takes>
 
-/** Without what was left out. */
-const given = <T extends object>(all: T): { readonly [K in keyof T]?: Exclude<T[K], undefined> } => Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined)) as { [K in keyof T]?: Exclude<T[K], undefined> }
 const inDollars = (c: Cents | undefined) => (c === undefined ? undefined : dollars(c))
 
 const receiptFrom = ({ date, itemNames: _, lines, payment, store, subtotal, taxes, total, ...more }: Sent): Receipt => asReceipt({
-  store, date, total: dollars(total), ...given({ ...more, subtotal: inDollars(subtotal) }), ...(payment ? { payment: given(payment) } : {}), ...(taxes ? { taxes: taxes.map((t) => ({ name: t.name, amount: dollars(t.amount) })) } : {}),
-  lines: lines.map(({ amount, text, unitPrice, ...line }) => ({ text, amount: dollars(amount), ...given({ ...line, unitPrice: inDollars(unitPrice) }) }))
+  store, date, total: dollars(total), ...asSent({ ...more, subtotal: inDollars(subtotal) }), ...(payment ? { payment: asSent(payment) } : {}), ...(taxes ? { taxes: taxes.map((t) => ({ name: t.name, amount: dollars(t.amount) })) } : {}),
+  lines: lines.map(({ amount, text, unitPrice, ...line }) => ({ text, amount: dollars(amount), ...asSent({ ...line, unitPrice: inDollars(unitPrice) }) }))
 })
 
 /** A transaction by its account and id. What the bank called it, and when it was, are only for an assistant that may read them. */

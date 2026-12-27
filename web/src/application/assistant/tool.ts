@@ -4,6 +4,7 @@ import type { Household, HouseholdCommand } from "../../contexts/household/index
 import type { Told } from "../../contexts/ledger/index.ts"
 import type { Cents, Day, Moment } from "../../shared-kernel/index.ts"
 import type { Fresh, NotDealt } from "../dealing.ts"
+import type { Keeping } from "../documents.ts"
 import type { Argument, Given, Takes } from "./arguments.ts"
 
 /* What a tool is: what it takes, and what it makes of a household when an assistant calls it. It never changes anything itself. */
@@ -35,6 +36,8 @@ export interface Answer {
     /** For the person, after the assistant's name: "marked Telus as paid." They may see it all. */
     readonly did: string
   }
+  /** A file of the person's that's copied in before the change is made. Without the copy there's no change. */
+  readonly keeps?: Keeping | undefined
   /** A transaction the person is asked about before it's deleted. */
   readonly deletes?: Deleting
 }
@@ -54,7 +57,8 @@ export const nothing: Readonly<Record<string, Argument<unknown>>> = {}
 export const answers = (text: string): Answering => Result.succeed({ text })
 /** Figures and names, for the assistant to put in words. What's undefined is left out. */
 export const shows = (what: object): Answering => answers(JSON.stringify(what, null, 1))
-export const did = (command: HouseholdCommand, text: string, did: string): Answering => Result.succeed({ text, change: { command, did } })
+export const did = (command: HouseholdCommand, text: string, did: string, keeps?: Keeping): Answering =>
+  Result.succeed({ text, change: { command, did }, keeps })
 
 /** As a number of dollars that prints exactly. */
 export const dollars = (c: Cents): number => c / 100

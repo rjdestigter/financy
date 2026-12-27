@@ -51,17 +51,11 @@ const wrongIn = (x: WrittenFile.Fields): string | undefined =>
 /** More than any home uses of anything, in any unit. */
 const mostUsed = 1_000_000_000
 
-/** Reads and checks a bill: its lines add up to its total, to the cent. Nothing of one that doesn't is taken. */
-export const readBill = (text: string): Result.Result<BillFile, BillRefusal> => {
-  const x = fieldsOf(text, formatName)
-  if (!x) return refuseBill("It isn't a bill file.")
-  const version = wrongWith(x, "", { version: "number" })
-  if (!version && x["version"] !== versionRead) return refuseBill(`It's bill format version ${String(x["version"])}; this app reads version ${versionRead}.`)
-  const wrong = version ?? wrongIn(x)
-  if (wrong) return refuseBill(`It couldn't be read: ${wrong}`)
-  const odd = [x["date"], x["from"], x["to"]].find((d) => d !== undefined && Days.fromIso(d as string) === undefined)
-  if (odd !== undefined) return refuseBill(`It couldn't be read: ${String(odd)} isn't a day.`)
-  const b = Schema.decodeUnknownSync(BillFile)(x)
+/** A bill put together from what it says, rather than read from a file. */
+export const asBill = (b: Omit<BillFile, "format" | "version">): BillFile => ({ format: formatName, version: versionRead, ...b })
+
+/** A bill whose lines add up to its total, to the cent. Nothing of one that doesn't is taken. */
+export const checkedBill = (b: BillFile): Result.Result<BillFile, BillRefusal> => {
   if ([b.total, ...b.lines.map((l) => l.amount)].some((a) => Money.centsFromDollars(a) === undefined)) {
     return refuseBill(`It couldn't be read: an amount is past ${Money.formatMoney(inCents(Money.largestDollars), { decimals: false })}.`)
   }
@@ -75,4 +69,17 @@ export const readBill = (text: string): Result.Result<BillFile, BillRefusal> => 
     ...(b.from !== undefined && b.to !== undefined && b.to < b.from ? ["Its period ends before it starts."] : [])
   ]
   return problems.length > 0 ? refuseBill(problems.join(" ")) : Result.succeed(b)
+}
+
+/** Reads and checks a bill. */
+export const readBill = (text: string): Result.Result<BillFile, BillRefusal> => {
+  const x = fieldsOf(text, formatName)
+  if (!x) return refuseBill("It isn't a bill file.")
+  const version = wrongWith(x, "", { version: "number" })
+  if (!version && x["version"] !== versionRead) return refuseBill(`It's bill format version ${String(x["version"])}; this app reads version ${versionRead}.`)
+  const wrong = version ?? wrongIn(x)
+  if (wrong) return refuseBill(`It couldn't be read: ${wrong}`)
+  const odd = [x["date"], x["from"], x["to"]].find((d) => d !== undefined && Days.fromIso(d as string) === undefined)
+  if (odd !== undefined) return refuseBill(`It couldn't be read: ${String(odd)} isn't a day.`)
+  return checkedBill(Schema.decodeUnknownSync(BillFile)(x))
 }

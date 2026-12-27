@@ -125,7 +125,7 @@ const atDesk = (household: Household = h, save?: (h: Household) => Promise<void>
   const { session } = open(household, save)
   let n = 0, calls = 0, now = 700_000_000
   const desk = openDesk({
-    session, today: () => d("2026-12-07"), dayOf: () => d("2026-12-07"), learnsRules: () => true, callForAttention: () => void calls++,
+    session, today: () => d("2026-12-07"), dayOf: () => d("2026-12-07"), learnsRules: () => true, callForAttention: () => void calls++, keepDocument: async () => undefined,
     fresh: () => ({ now: now as Moment, id: () => `00000000-0000-4000-9000-${String(++n).padStart(12, "0")}` })
   })
   return { desk, session, called: () => calls, later: (minutes) => void (now += minutes * 60) }
@@ -187,7 +187,7 @@ describe("the desk", () => {
   })
   it("says so when there's no household, or it can't be read", async () => {
     const { session } = { session: createActor(sessionMachine, { input: { open: async () => undefined, save: async () => undefined, putInPlace: async () => undefined, fileNow: async () => "same" as const, whatFollows: () => undefined } }).start() }
-    const desk = openDesk({ session, today: () => d("2026-12-07"), dayOf: () => d("2026-12-07"), learnsRules: () => true, callForAttention: () => undefined, fresh: () => ({ now: 0 as Moment, id: () => "x" }) })
+    const desk = openDesk({ session, today: () => d("2026-12-07"), dayOf: () => d("2026-12-07"), learnsRules: () => true, callForAttention: () => undefined, keepDocument: async () => undefined, fresh: () => ({ now: 0 as Moment, id: () => "x" }) })
     expect(JSON.parse(await desk.answer("{\"tool\":\"list_items\",\"relay\":2}"))).toMatchObject({ ok: false, text: "There's no household in Financy yet. The user sets one up in the app's own window first." })
   })
 })

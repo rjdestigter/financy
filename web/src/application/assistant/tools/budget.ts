@@ -1,7 +1,7 @@
 import { type BudgetMonth, type BudgetNode, closing, monthOf, pace, type Pace } from "../../../contexts/budgeting/index.ts"
 import { type Household, schedulingFacts } from "../../../contexts/household/index.ts"
 import { isPaidForATerm } from "../../../contexts/billing/index.ts"
-import { isRunning, itemOccurrences, monthsApart, scheduledAmount } from "../../../contexts/scheduling/index.ts"
+import { itemOccurrences, monthsApart, scheduledAmount } from "../../../contexts/scheduling/index.ts"
 import { type Cents, type Day, Days, Money } from "../../../shared-kernel/index.ts"
 import { budgetFor } from "../../budget/budget.ts"
 import { estimatedAMonth } from "../../budget/forecast-lines.ts"
@@ -42,13 +42,13 @@ const paceOf = ({ left, spent }: BudgetMonth, { daysLeft, expected, perWeek, sta
   return { ...how, ...(isBegun ? { spentByTodayOnPace: dollars(expected), perWeekToEndOfMonth: dollars(perWeek), daysLeft } : {}) }
 }
 
-/** The next payment of each bill that pays for a term, and what that comes to a month. */
+/** The next payment of each bill that pays for a term, also of one that's still to start, and what that comes to a month. */
 const termBills = (h: Household, from: Day) => {
   const { calendar } = schedulingFacts(h), size = sizeOf(h, Days.addMonths(from, 24))
   return h.scheduling.items.flatMap((item) => {
     const months = monthsApart(item.schedule)
-    if (item.flow.kind !== "expense" || months === undefined || !isPaidForATerm(item.schedule) || !isRunning(item, from, calendar)) return []
-    const next = itemOccurrences(item, from, Days.addMonths(from, months + 1), calendar)[0]
+    if (item.flow.kind !== "expense" || months === undefined || !isPaidForATerm(item.schedule) || !item.isActive) return []
+    const next = itemOccurrences(item, from, Days.addMonths(Days.latest(from, item.schedule.start), months + 1), calendar)[0]
     if (!next) return []
     const known = size(item, next.nominal), amount = known?.amount ?? scheduledAmount(item, next.nominal, inflationOf(h))
     return [{ day: next.actual, name: item.name, due: iso(next.actual), amount: dollars(amount), monthsInTerm: months, monthlySetAside: dollars(Money.rounded(amount / months)), frequency: howOften(item.schedule) }]

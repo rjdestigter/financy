@@ -40,6 +40,17 @@ test("an assistant reaches the desktop app through the connector, and is asked a
   expect(refused.content[0].text).toContain("Reading is turned off")
   expect((await claude.call("list_items")).isError).toBe(false)
 
+  // A bill it read goes in with a copy of its PDF, or not at all.
+  const pdf = join(folder, "november.pdf"), billed = {
+    biller: "Telus", date: "2026-11-26", total: 243.5, document: pdf,
+    lines: [{ name: "Internet 1 Gbps", amount: 85 }, { name: "Mobile, 2 lines", amount: 115 }, { name: "Phone payment", amount: 33.5 }, { name: "GST", amount: 10 }]
+  }
+  expect((await claude.call("add_bill", billed)).content[0].text).toBe(`There's no file at ${pdf}. Nothing was added.`)
+  await writeFile(pdf, "%PDF-1.7 made up")
+  expect((await claude.call("add_bill", billed)).content[0].text).toContain("Kept a copy of the document with it.")
+  await expect(page.locator(".banner", { hasText: "Claude filed the Telus bill dated Nov 26, 2026 ($243.50)." })).toBeVisible()
+  expect(await readFile(join(folder, "household", "Documents", "telus", "2026-11-26.pdf"), "utf8")).toBe("%PDF-1.7 made up")
+
   // Turning it on is the person's own click, once the question has been there for a moment.
   await expect(balances).toContainText("lets any assistant you connect see them")
   await expect(balances.getByRole("button", { name: "Turn On" })).toBeDisabled()
@@ -50,11 +61,11 @@ test("an assistant reaches the desktop app through the connector, and is asked a
   await page.getByRole("button", { name: "Settings", exact: true }).click()
   await expect(page.getByRole("switch", { name: "Let assistants see balances, transactions and the budget" })).toBeChecked()
   await expect(page.getByRole("switch", { name: "Let assistants make changes you ask for" })).not.toBeChecked()
-  await expect(page.locator(".did li")).toHaveText([/Claude looked at your balances/, /Claude looked at/])
+  await expect(page.locator(".did li")).toHaveText([/Claude looked at your balances/, /Claude added a bill/, /Claude looked at/])
   await expect(page.getByText("Claude is connected.")).toBeVisible()
 
   // What it looked at is in the household's file once that's saved.
-  await expect.poll(async () => JSON.parse(await readFile(join(folder, "household", "household.json"), "utf8")).assistance?.activity?.map((a: { tool: string; assistant: string }) => `${a.assistant} ${a.tool}`)).toEqual(["Claude list_items", "Claude get_balances"])
+  await expect.poll(async () => JSON.parse(await readFile(join(folder, "household", "household.json"), "utf8")).assistance?.activity?.map((a: { tool: string; assistant: string }) => `${a.assistant} ${a.tool}`)).toEqual(["Claude list_items", "Claude add_bill", "Claude get_balances"])
   await page.getByRole("button", { name: "Clear history" }).click()
   await expect(page.getByText("No assistant has used Financy yet.")).toBeVisible()
   claude.stop()

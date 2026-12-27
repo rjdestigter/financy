@@ -1,9 +1,11 @@
 import { useSelector } from "@xstate/react"
+import { Result } from "effect"
 import { useState } from "react"
 import { Button, Menu, MenuItem, MenuTrigger, Popover, ToggleButton, ToggleButtonGroup } from "react-aria-components"
-import { deleteBill, setUpBreakdown } from "../application/bills/changing.ts"
+import { attachDocument, deleteBill, setUpBreakdown } from "../application/bills/changing.ts"
 import { billersHere, type BillerHere, billFigures, linesOf, periodOf, priceChangesOf, readingWords, withoutBreakdown } from "../application/bills/history.ts"
 import { type Bill, billHistory, type BillParts } from "../contexts/billing/index.ts"
+import { fileNameOf, keptAs } from "../application/documents.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { type Day, Days, type PartId, type ScheduledItemId } from "../shared-kernel/index.ts"
 import { BillMixChart, UsageChart } from "./bill-charts.tsx"
@@ -14,6 +16,7 @@ import { dealNow } from "./dealing.tsx"
 import { whenFocusIsLost } from "./focus.ts"
 import { Bolt, Chevron, Clip, Down, Up } from "./icons.tsx"
 import { MoneyText } from "./money.tsx"
+import { OpenDocument, tellNow } from "./open-document.tsx"
 import { type Session, useServices } from "./services.ts"
 import { useSheet } from "./use-sheet.ts"
 
@@ -44,6 +47,19 @@ const SetUp = ({ household, onSetUp, session, today }: Of & { readonly onSetUp: 
   )
 }
 
+const Attach = ({ household, of, session, bill }: Omit<Of, "today"> & { readonly of: BillerHere; readonly bill: Bill }) => {
+  const { documents } = useServices(), had = bill.document !== undefined, date = Days.mediumDate(bill.date)
+  if (!documents) return null
+  const attach = async () => {
+    const from = await documents.choose()
+    if (from === undefined) return
+    const at = keptAs(from, of.item.name, bill.date), problem = Result.isFailure(at) ? at.failure.message : await documents.keep(from, at.success.as)
+    if (Result.isFailure(at) || problem !== undefined) return tellNow(session, `Couldn't attach it: ${problem}`)
+    dealNow(session, attachDocument(household, of, bill, at.success.as, fileNameOf(from)))
+  }
+  return <Button className="link" aria-label={`${had ? "Replace" : "Attach"} the PDF of the ${date} bill`} onPress={() => void attach()}>{had ? "Replace the PDF…" : "Attach the PDF…"}</Button>
+}
+
 const BillLines = ({ household, of, onEdit, session, parts: { bill } }: Omit<Of, "today"> & { readonly of: BillerHere; readonly parts: BillParts; readonly onEdit: (bill: Bill) => void }) => {
   const { meters } = of.biller.template, read = bill.readings.flatMap((r) => {
     const meter = meters.find((m) => m.id === r.meterID)
@@ -60,6 +76,8 @@ const BillLines = ({ household, of, onEdit, session, parts: { bill } }: Omit<Of,
       </ul>
       <div className="links">
         {bill.note !== "" && <span className="hint">{bill.note}</span>}
+        <OpenDocument session={session} document={bill.document} text="Open the bill" label={`Open the ${date} bill`} missing={(name) => `The copy of this bill is missing (${name}). Attach it again.`} />
+        <Attach household={household} of={of} session={session} bill={bill} />
         <Button className="link" aria-label={`Edit the ${date} bill`} onPress={() => onEdit(bill)}>Edit this bill</Button>
         <Button className="link warn" aria-label={`Delete the ${date} bill`} onPress={() => {
           dealNow(session, deleteBill(household, of, bill))

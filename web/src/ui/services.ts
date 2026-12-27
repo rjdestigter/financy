@@ -4,6 +4,7 @@ export type { Session, SessionSnapshot } from "../application/session.ts"
 import type { ConnectingApps } from "../application/assistant/connecting.ts"
 import type { Desk } from "../application/assistant/desk.ts"
 import type { Fresh } from "../application/dealing.ts"
+import type { Documents } from "../application/documents.ts"
 import type { DownloadsFolder } from "../application/downloads.ts"
 import type { Wealthsimple } from "../application/investments/wealthsimple.ts"
 import type { Planner } from "../application/retirement/planner.ts"
@@ -38,6 +39,8 @@ export interface Services {
   readonly preferences: { readonly read: (name: string) => string | undefined; readonly write: (name: string, text: string) => void }
   /** Where the computer puts what a browser downloads. Only the desktop app can look there. */
   readonly downloads?: DownloadsFolder
+  /** Keeps copies of bills and pay statements. Only the desktop app can. */
+  readonly documents?: Documents
   /** Signs in to Wealthsimple and reads there. Only the desktop app can. */
   readonly wealthsimple?: Wealthsimple
   /** Where assistants are answered, and what connects them. Only the desktop app has these. */

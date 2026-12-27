@@ -33,6 +33,14 @@ export const categoryNamed = ({ ledger: { categories } }: Household, field: stri
   return id === undefined ? refuse(`\`${field}\` “${name}” isn't a category the app has. get_finance_context lists them; use the path when two share a name.`) : Result.succeed(id)
 }
 
+export const isIncomeCategory = (h: Household, id: CategoryId): boolean => {
+  const { categories } = h.ledger, up = (at: CategoryId): boolean => {
+    const c = categories.find((x) => x.id === at)
+    return c?.kind === "top" ? c.isIncome : c !== undefined && up(c.parent)
+  }
+  return up(id)
+}
+
 /** One that may be left out. */
 export const maybe = <A, B>(sent: A | undefined, find: (a: A) => Found<B>): Found<B | undefined> => (sent === undefined ? Result.succeed(undefined) : find(sent))
 

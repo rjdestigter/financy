@@ -39,6 +39,9 @@ export const needed = <A>(of: Argument<A | undefined>, without?: string): Argume
   read: (sent, at) => Result.flatMap(of.read(sent, at), (a) => (a === undefined ? Result.fail(without ?? `It needs \`${at}\`.`) : Result.succeed(a)))
 })
 
+/** One that says in words of its own what's wrong with whatever was sent. */
+export const saying = <A>(of: Argument<A>, wrong: string): Argument<A> => ({ ...of, read: (sent, at) => Result.mapError(of.read(sent, at), () => wrong) })
+
 /** Something this tool doesn't take that an assistant may well send, with where it goes. */
 export const elsewhere = (told: string): Argument<undefined> =>
   ({ schema: {}, isNeeded: false, isUnlisted: true, read: (sent) => (isLeftOut(sent) ? Result.succeed(undefined) : Result.fail(told)) })
@@ -131,6 +134,9 @@ export const group = <T extends Takes>(takes: T, description?: string): Argument
 })
 
 export const inputSchema = schemaOfAll
+/** Without what was left out. */
+export const asSent = <T extends object>(all: T): { readonly [K in keyof T]?: Exclude<T[K], undefined> } =>
+  Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined)) as { [K in keyof T]?: Exclude<T[K], undefined> }
 /** What a tool was called with, or what's wrong with it in one sentence. */
 export const readArguments = <T extends Takes>(takes: T, sent: unknown): Result.Result<Given<T>, string> =>
   isLeftOut(sent) ? readAll(takes, {}) : isObject(sent) ? readAll(takes, sent) : Result.fail("The arguments should be an object.")

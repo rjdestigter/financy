@@ -116,16 +116,16 @@ const outside: Omit<Services, "assistants"> = {
       }
     }
   },
-  ...(desktop ? { downloads: desktop.downloads, wealthsimple: desktop.wealthsimple } : {}),
+  ...(desktop ? { documents: desktop.documents, downloads: desktop.downloads, wealthsimple: desktop.wealthsimple } : {}),
   planner: browserPlanner(),
   guessedProvince: () => guessProvince(Intl.DateTimeFormat().resolvedOptions().timeZone) ?? "AB",
   keptIn: desktop ? "in Financy's own folder on this computer" : "in this browser, on this computer"
 }
 
 /** Assistants reach the app through a connector on this computer, so only the desktop app has a desk for them. */
-const assistantsAt = ({ assistant, connecting }: NonNullable<typeof desktop>): NonNullable<Services["assistants"]> => {
+const assistantsAt = ({ assistant, connecting, documents }: NonNullable<typeof desktop>): NonNullable<Services["assistants"]> => {
   const { dayOf, preferences, today } = outside
-  const desk = openDesk({ session, fresh, today, dayOf, learnsRules: () => learnsRules(preferences), callForAttention: assistant.callForAttention })
+  const desk = openDesk({ session, fresh, today, dayOf, learnsRules: () => learnsRules(preferences), callForAttention: assistant.callForAttention, keepDocument: documents.keep })
   assistant.onTrouble((text) => session.send({ type: "tell", notice: { kind: "news", text } }))
   assistant.onAsked(desk.answer)
   return { desk, connecting }
