@@ -9,6 +9,7 @@ import { occurrences, type ScheduledItem } from "../../contexts/scheduling/index
 import { Days, type EntryId, Money, nameKey, type PartId } from "../../shared-kernel/index.ts"
 import { type Dealt, type Fresh, NotDealt } from "../dealing.ts"
 import { asLines } from "../expected-bills.ts"
+import { bonusOf, isRegularPay } from "./deposits.ts"
 import { depositOf, payCharges, payRoles, paysThrough } from "./job-pays.ts"
 import { adding, jobFor, paysIn, unusedDeposits } from "./jobs.ts"
 
@@ -80,14 +81,15 @@ const depositAlready = (h: Household, job: Job, s: PayStatement, { id }: Fresh):
   const charged = { amount: Money.negate(s.net), lines: asLines(payCharges(categories, s), id) }, { category } = item
   if (isOnlyOneTime(s)) {
     const known = near.find((r) => isWhole(r) && r.posting.settles && r.posting.settles.nominal === undefined)
-    // For no payday, also one that was taken for one before anybody knew.
-    return afterBill(charged, { known, isEstimate: false, found: near.find(isWhole) }, { settles: { item: item.id }, category })
+    // For no payday, also one that was taken for one before anybody knew. Not the regular pay beside it, when that's as much.
+    const found = near.find((r) => isWhole(r) && bonusOf(job, r) === s && (r.posting.settles?.nominal === undefined || !isRegularPay(h, job, r, r.posting.settles.nominal, s)))
+    return afterBill(charged, { known, isEstimate: false, found }, { settles: { item: item.id }, category })
   }
   const nominal = occurrences(item.schedule, Days.addDays(s.payDate, -2 * nearDays), Days.addDays(s.payDate, 2 * nearDays), businessCalendar(h.daysOff))
     .filter((o) => paydayStatement(job, o.actual) === s).toSorted((a, b) => Math.abs(a.actual - s.payDate) - Math.abs(b.actual - s.payDate))[0]?.nominal
   const known = near.find((r) => isWhole(r) && r.posting.settles?.nominal !== undefined) ?? near.find((r) => nominal !== undefined && r.posting.settles?.nominal === nominal)
   const by = known?.posting.settles?.nominal, isEstimate = known !== undefined && !isImported(known.posting) && by !== undefined && known.posting.isEstimated === true
-  return afterBill(charged, { known, isEstimate, found: near.find((r) => isWhole(r) && !r.posting.settles && (!known || isImported(r.posting))) }, {
+  return afterBill(charged, { known, isEstimate, found: near.find((r) => isWhole(r) && !r.posting.settles && !bonusOf(job, r) && (!known || isImported(r.posting))) }, {
     settles: { item: item.id, ...(nominal === undefined ? {} : { nominal }) }, category
   })
 }

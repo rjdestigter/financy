@@ -13,7 +13,7 @@ import type { Fresh } from "./dealing.ts"
 import { asLines, chargedOn, comesFromBills } from "./expected-bills.ts"
 import { sizeOf } from "./household-forecast.ts"
 import { inflationOf } from "./looking-ahead.ts"
-import { betweenPaydays, hasRoughPay, statedOn } from "./pay/deposits.ts"
+import { betweenPaydays, type Deposit, hasRoughPay, statedOn } from "./pay/deposits.ts"
 
 /*
  * The entries a statement's rows come to. A row can be something typed in earlier, or a payment that was marked as paid: the
@@ -66,13 +66,16 @@ const recognisables = (h: Household, account: AccountId, first: Day, last: Day):
   ]
 }
 
+const isForNoPayday = ({ posting: { settles } }: RegisterRow): boolean => settles !== undefined && settles.nominal === undefined
+
 /** The scheduled payment a row that's here is, as far as what's expected now says. Undefined when it's none that's still open. */
 export const whatItSettles = (h: Household, r: RegisterRow): Settles | undefined => {
-  const between = betweenPaydays(h, r)
+  const others = register(h.ledger).filter((x) => x.row !== r.row && isImported(x.posting)), words = `${r.payee} ${r.memo}`
+  const between = betweenPaydays(h, { account: r.account, amount: r.amount, day: r.day, words }, others.filter(isForNoPayday))
   if (between) return between
-  const facts = register(h.ledger).filter((x) => x.row !== r.row && isImported(x.posting)).flatMap((x) => x.posting.settles ?? [])
+  const facts = others.flatMap((x) => x.posting.settles ?? [])
   const paid = (key: ScheduledItemId, nominal: Day) => facts.filter((s) => s.item === key && s.nominal === nominal).length
-  return recognise({ day: r.day, amount: r.amount, words: `${r.payee} ${r.memo}` }, recognisables(h, r.account, r.day, r.day), (key, p) => p.turn <= paid(key, p.nominal))
+  return recognise({ day: r.day, amount: r.amount, words }, recognisables(h, r.account, r.day, r.day), (key, p) => p.turn <= paid(key, p.nominal))
 }
 
 /** What a scheduled item, the mortgage's payment or an extra one is known by on a statement. */
@@ -99,11 +102,14 @@ export const statementEntries = (h: Household, rows: ReadonlyArray<NewRow>, { id
   const paid = new Map<string, number>(), count = ({ item, nominal }: Settles) => {
     if (nominal !== undefined) paid.set(`${item}|${nominal}`, (paid.get(`${item}|${nominal}`) ?? 0) + 1)
   }
-  for (const r of register(h.ledger)) if (r.posting.settles && (isImported(r.posting) || replaced.has(r.row))) count(r.posting.settles)
+  const shown = register(h.ledger).filter((r) => isImported(r.posting) || replaced.has(r.row)), forNoPayday: Array<Deposit> = shown.filter(isForNoPayday)
+  for (const r of shown) if (r.posting.settles) count(r.posting.settles)
 
   const near = new Map([...new Set(rows.map((r) => r.account.id))].map((account) => [account, recognisables(h, account, days.reduce(Days.earliest), days.reduce(Days.latest))]))
   const matchedTo = ({ account, row }: NewRow, words: string): Settles | undefined => {
-    const found = betweenPaydays(h, { account: account.id, amount: row.amount, day: row.day }) ?? recognise({ day: row.day, amount: row.amount, words }, near.get(account.id) ?? [], (key, p) => p.turn <= (paid.get(`${key}|${p.nominal}`) ?? 0))
+    const deposit = { account: account.id, amount: row.amount, day: row.day }, between = betweenPaydays(h, { ...deposit, words }, forNoPayday)
+    if (between) forNoPayday.push(deposit)
+    const found = between ?? recognise({ day: row.day, amount: row.amount, words }, near.get(account.id) ?? [], (key, p) => p.turn <= (paid.get(`${key}|${p.nominal}`) ?? 0))
     if (found) count(found)
     return found
   }

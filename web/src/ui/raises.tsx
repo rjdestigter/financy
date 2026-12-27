@@ -25,13 +25,18 @@ interface Of {
 /** The gross and how much more that is say the same, so typing one writes the other. */
 const Recording = ({ at, household, job, onClose, session, starts }: Of & { readonly starts: SalaryStep; readonly onClose: () => void }) => {
   const [day, setDay] = useState<DateValue | null>(() => toDateValue(starts.from)), [gross, setGross] = useState(() => showCents(starts.gross)), [problem, setProblem] = useState<string>()
-  const before = day === null ? Money.zero : grossOn(job, Days.addDays(fromDateValue(day), -1)), read = readAmount(gross)
-  const moreOf = (c: Cents): string => (before > 0 && c !== before ? showNumber((c / before - 1) * 100, [0, 2]) : "")
-  const [more, setMore] = useState(() => moreOf(starts.gross))
+  const beforeOn = (on: DateValue | null): Cents => (on === null ? Money.zero : grossOn(job, Days.addDays(fromDateValue(on), -1)))
+  const before = beforeOn(day), read = readAmount(gross)
+  const moreOf = (c: Cents, before: Cents): string => (before > 0 && c !== before ? showNumber((c / before - 1) * 100, [0, 2]) : "")
+  const [more, setMore] = useState(() => moreOf(starts.gross, before))
   const typeMore = (typed: string) => {
     setMore(typed)
     const rate = readNumber(typed, { thousands: false }), now = rate === undefined ? undefined : Money.centsFromDollars(Math.max(0, Math.round(before * (1 + rate / 100))) / 100)
     if (now !== undefined) setGross(showCents(now))
+  }
+  const pickDay = (on: DateValue | null) => {
+    setDay(on)
+    if (on !== null && "amount" in read) setMore(moreOf(read.amount, beforeOn(on)))
   }
   const save = () => {
     if (day === null) return setProblem("Fill in the whole date.")
@@ -48,13 +53,13 @@ const Recording = ({ at, household, job, onClose, session, starts }: Of & { read
         save()
       }}
     >
-      <DayField label="From" value={day} onChange={setDay} autoFocus />
+      <DayField label="From" value={day} onChange={pickDay} autoFocus />
       <AmountField
         label="Gross a pay" autoFocus={false} value={gross}
         onChange={(typed) => {
           setGross(typed)
           const now = readAmount(typed)
-          if ("amount" in now) setMore(moreOf(now.amount))
+          if ("amount" in now) setMore(moreOf(now.amount, before))
         }}
       />
       <AmountField label="Or percent more" autoFocus={false} value={more} onChange={typeMore} />
