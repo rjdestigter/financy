@@ -19,17 +19,29 @@ interface Waiting {
   readonly signal: AbortSignal
   readonly onDone: (worker: PlanWorker, said: FromWorker) => void
   readonly onStarted: (worker: PlanWorker) => void
+  readonly onRefused: (cause: unknown) => void
 }
 
 export const workerPlanner = (makeWorker: () => PlanWorker, most: number): Planner => {
   const waiting: Array<Waiting> = [], idle: Array<PlanWorker> = []
   let busy = 0
 
+  /** A browser can refuse to start one. */
+  const started = (one: Waiting): PlanWorker | undefined => {
+    try {
+      return makeWorker()
+    } catch (cause) {
+      one.onRefused(cause)
+      return undefined
+    }
+  }
+
   const next = (): void => {
     if (busy >= most) return
     const one = waiting.shift()
     if (!one) return
-    const worker = idle.pop() ?? makeWorker()
+    const worker = idle.pop() ?? started(one)
+    if (!worker) return next()
     busy += 1
     one.onStarted(worker)
     worker.onmessage = ({ data }) => one.onDone(worker, data)
@@ -49,6 +61,10 @@ export const workerPlanner = (makeWorker: () => PlanWorker, most: number): Plann
     const mine: Waiting = {
       ask, signal,
       onStarted: (worker) => { on = worker },
+      onRefused: (cause) => {
+        signal.removeEventListener("abort", giveUp)
+        reject(cause instanceof Error ? cause : new Error("The planner couldn't start.", { cause }))
+      },
       onDone: (worker, said) => {
         if ("failed" in said) {
           worker.terminate()

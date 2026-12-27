@@ -7,6 +7,7 @@ import { type AccountId, type Cents, type Day, Days, Money, type PartId, type Sc
 import type { Fresh } from "../dealing.ts"
 import { inflationOf } from "../looking-ahead.ts"
 import { depositOf } from "../pay/job-pays.ts"
+import { isTakeHomePay } from "../pay/take-home.ts"
 import { lastDayOfWork, planOf } from "./plan-ahead.ts"
 
 /*
@@ -26,6 +27,14 @@ export const changedPlan = (h: Household, what: string, change: (plan: Retiremen
 /** The day after the last job ends, while that's still to come. */
 export const jobsEnd = (h: Household, today: Day): Day | undefined => {
   const last = lastDayOfWork(h)
+  return last !== undefined && last >= today ? Days.addDays(last, 1) : undefined
+}
+
+/** The same for pay that's known only by its deposits, for a household with no job. */
+const depositsEnd = (h: Household, today: Day): Day | undefined => {
+  if (jobsOf(h).length > 0) return undefined
+  const ends = h.scheduling.items.filter((i) => i.isActive && isTakeHomePay(h)(i)).map((i) => i.schedule.end)
+  const last = ends.reduce<Day | undefined>((last, end) => (last === undefined || end.kind !== "on" ? undefined : Days.latest(last, end.day)), -Infinity as Day)
   return last !== undefined && last >= today ? Days.addDays(last, 1) : undefined
 }
 
@@ -157,7 +166,7 @@ export const extraSpending = (h: Household, monthly: Cents, today: Day, id: Fres
   return account && {
     id: id() as ScheduledItemId, name: "Extra spending", detail: "The most you can spend, from your retirement plan", note: "", flow: { kind: "expense", account: account.id },
     amount: { kind: "fixed", amount: monthly }, rises: { from: today },
-    schedule: { recurrence: { kind: "monthly", on: { kind: "day", day: 1 } }, shift: "keep", calendar: "bank", start: jobsEnd(h, today) ?? today, end: { kind: "never" } },
+    schedule: { recurrence: { kind: "monthly", on: { kind: "day", day: 1 } }, shift: "keep", calendar: "bank", start: jobsEnd(h, today) ?? depositsEnd(h, today) ?? today, end: { kind: "never" } },
     matchText: [], isEstimate: true, isActive: true
   }
 }
