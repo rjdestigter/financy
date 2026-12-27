@@ -158,12 +158,12 @@ describe("planning", () => {
       "Fun is planned at $300 for December: covering and closing moved $300 into it, and that stays.", "Planned $400 for Fun a month from December."])
     expect([december, january].map((m) => plannedIn(after(covered, planned(covered, fun, 20)).budget, fun.id, m))).toEqual([30_000, 2000])
   })
-  it("a regular payment makes a category fixed until its last one, also before its first", () => {
+  it("a regular payment makes a category fixed, whenever it begins or ends", () => {
     const chequing = account("Chequing", 2000, "2026-12-09"), [lessons, club] = [top("Lessons"), top("Club")]
     const ending = bill("Lessons", 50, { ...monthly(5), start: d("2026-09-01"), end: { kind: "on", day: d("2026-12-31") } }, chequing, { category: lessons.id })
     const h = homeWith({ accounts: [chequing], categories: [lessons, club], items: [ending, bill("Club", 30, { ...monthly(5), start: d("2027-02-01") }, chequing, { category: club.id })], entries: [] })
     const sections = (m: Day) => budgetFor(h, today)(m).nodes.map((n) => n.section)
-    expect([november, december, january].map(sections)).toEqual([["fixed", "fixed"], ["fixed", "fixed"], ["dayToDay", "fixed"]])
+    expect([november, december, january].map(sections)).toEqual([["fixed", "fixed"], ["fixed", "fixed"], ["fixed", "fixed"]])
   })
   it("BU-23: building one leaves what's inside a group where it was in the months behind", () => {
     const chequing = account("Chequing", 2000, "2026-12-09"), fun = top("Fun"), classes = inside(fun, "Classes"), item = bill("Class", 45, { ...monthly(2), start: d("2026-09-01") }, chequing, { category: classes.id })
