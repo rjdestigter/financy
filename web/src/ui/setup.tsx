@@ -139,6 +139,8 @@ export const Setup = ({ isOpening, problem, session }: {
   const unseen = found.filter((f) => !f.isSeen).length
 
   const go = (to: Step) => {
+    // Files that were still being read can come in then. They're in the draft, for if it can't be saved.
+    if (isOpening) return
     // Everything on What repeats has been in front of them once they leave it.
     if (step === "regular") setLooked(lookedAt(looked, found))
     setStep(to)
