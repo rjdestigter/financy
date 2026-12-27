@@ -59,7 +59,7 @@ export const letAssistantsIn = ({ household, isOwnPage, isQuitting, window }: As
     const { sender } = event
     if (page !== sender) sender.on("render-process-gone", gone(sender)).on("destroyed", gone(sender)).on("did-start-loading", gone(sender))
     page = sender
-    listening ??= listenAt(socketPath(household, process.platform), process.platform, answer, keyFile(household, process.platform)).catch((e: unknown) => {
+    listening ??= listenAt(socketPath(household, process.platform), process.platform, answer, { keyFile: keyFile(household, process.platform) }).catch((e: unknown) => {
       sender.send("assistant:trouble", `AI assistants can't reach the app: ${e instanceof Error ? e.message : String(e)}`)
       return undefined
     })
