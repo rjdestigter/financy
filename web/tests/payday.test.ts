@@ -70,6 +70,15 @@ describe("the payday check-in", () => {
     expect([spare([200_000, low]), spare([200_000, low, ...later])]).toEqual([50_000, 49_000])
   })
 
+  it("a bill before the next pay counts, also when it's further off than is looked ahead", () => {
+    const near = (h: Household): Household => ({ ...h, preferences: { ...h.preferences, lookAheadDays: 1 } }), h = near(demo()), c = found(h, payday), due = Days.addDays(c.nextPay!.day, -1)
+    expect(due - payday).toBeGreaterThan(h.preferences.lookAheadDays)
+    const billed = planned(h, { ...c, today: due, extra: $(2_000) }, c.choices[0]!)
+    const before = Math.min(...householdForecast(billed, payday).daily.get(c.account.id)!.slice(0, c.nextPay!.day - payday + 1)), x = found(billed, payday)
+    expect(x.extra).toBe(Math.trunc(Math.min(before - c.keep, c.pays[0]!.amount) / 1_000) * 1_000)
+    expect(x.extra).toBeLessThan(c.extra)
+  })
+
   it("BU-83: today's own interest is given up too", () => {
     expect([100_000, 100_006, 100_007].map((b) => extraAfterPay({ balances: [b as Cents], keep: $(500), landed: $(600), rate: 0.05 }))).toEqual([49_000, 49_000, 50_000])
   })
