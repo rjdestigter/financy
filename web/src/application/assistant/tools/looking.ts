@@ -16,7 +16,7 @@ import { transactionBy } from "../finding.ts"
 import { howOften } from "../how-often.ts"
 import { type Asked, dollars, nothing, shows, tool } from "../tool.ts"
 import { extraInShort } from "./mortgage.ts"
-import { accountName, iso, paidWith, pathOf } from "../words.ts"
+import { accountName, iso, paidWith, pathOf, withoutNumbers } from "../words.ts"
 
 /* The names a receipt, a bill or a statement goes by. None of it says what the household has. */
 
@@ -43,11 +43,11 @@ const province = (h: Household, today: Day) => {
 }
 
 const billerInShort = (h: Household, today: Day) => ({ biller: { received = [], template }, item }: BillerHere) => {
-  const last = received.toSorted((a, b) => b.date - a.date)[0], meterName = (id: string | undefined) => template.meters.find((m) => m.id === id)?.name
+  const last = received.toSorted((a, b) => b.date - a.date)[0], meters = template.meters.map((m) => ({ ...m, name: withoutNumbers(m.name) }))
   const next = item.isActive ? itemOccurrences(item, today, Days.addMonths(today, 24), schedulingFacts(h).calendar)[0] : undefined
   return {
-    name: item.name, meters: template.meters.map((m) => ({ name: m.name, unit: m.unit })),
-    lines: template.lines.map((l) => ({ name: l.name, charged: l.basis, rate: rateWords(l, template), meter: meterName(l.meterID), ends: l.ends === undefined ? undefined : iso(l.ends) })),
+    name: withoutNumbers(item.name), meters: meters.map((m) => ({ name: m.name, unit: m.unit })),
+    lines: template.lines.map((l) => ({ name: withoutNumbers(l.name), charged: l.basis, rate: rateWords(l, template), meter: meters.find((m) => m.id === l.meterID)?.name, ends: l.ends === undefined ? undefined : iso(l.ends) })),
     lastBill: last && { date: iso(last.date), total: dollars(totalOfBill(last)) }, frequency: howOften(item.schedule), nextDue: next && iso(next.actual)
   }
 }
