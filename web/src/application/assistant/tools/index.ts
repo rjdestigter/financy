@@ -9,7 +9,10 @@ import { dealingWithPayments } from "./expected.ts"
 import { filingWhatWasSpent } from "./filing.ts"
 import { looking } from "./looking.ts"
 import { seeingTheMortgage } from "./mortgage.ts"
+import { changingTheMortgage } from "./mortgage-changes.ts"
 import { seeingPay } from "./pay.ts"
+import { planningTheBudget } from "./planning.ts"
+import { recordingARaise } from "./raise.ts"
 import { recordingTransactions } from "./recording.ts"
 import { findingWhatRepeats, schedulingWhatRepeats } from "./regular.ts"
 import { seeingThePlan } from "./retirement.ts"
@@ -24,5 +27,5 @@ export const tools: Readonly<Partial<Record<ToolName, Tool>>> = {
   ...looking, ...lookingAtTheSetup, ...findingWhatRepeats, ...schedulingWhatRepeats,
   ...seeingBalances, ...seeingBudget, ...seeingATransaction, ...seeingThePlan, ...seeingInvestments, ...seeingTheMortgage, ...seeingPay, ...seeingSpending, ...seeingBills,
   ...dealingWithPayments, ...filingWhatWasSpent, ...settingABalance, ...recordingTransactions,
-  ...schedulingByHand, ...tidyingTheCatalogue
+  ...schedulingByHand, ...tidyingTheCatalogue, ...planningTheBudget, ...recordingARaise, ...changingTheMortgage
 }

@@ -59,6 +59,20 @@ export const uncoveredPayment = (m: Mortgage, calendar: BusinessCalendar): Regul
   return interest === undefined || m.balance <= 0 ? undefined : paymentsAhead(m, calendar).find((p) => p.amount - p.taxPortion <= interest)
 }
 
+/**
+ * The first regular payment day on or after a day. One that's made earlier for a holiday is made, and counted, on the earlier day, so a new
+ * amount for it starts then.
+ */
+export const nextPaymentDay = (m: Mortgage, from: Day, calendar: BusinessCalendar): Day | undefined => {
+  const next = occurrences(m.paymentSchedule, from, Days.addMonths(from, nextPaymentMonths), calendar)[0]
+  return next && Days.earliest(next.nominal, next.actual)
+}
+/** The day a new amount starts for the payment that's due on a day. */
+export const paymentDayFor = (m: Mortgage, due: Day, calendar: BusinessCalendar): Day => {
+  const its = occurrences(m.paymentSchedule, Days.addMonths(due, -1), Days.addMonths(due, 1), calendar).find((o) => o.nominal === due)
+  return its ? Days.earliest(its.nominal, its.actual) : due
+}
+
 // ── Extra payments ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** How an extra payment reads on a statement, until the person says otherwise. */

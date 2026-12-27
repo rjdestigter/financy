@@ -14,11 +14,13 @@ import { splitAgain } from "../statement-entries.ts"
 /* What the Mortgage screen changes. The payments that are here already are split again by what it says then, all with one Undo. */
 
 const money = Money.formatMoney
-const mortgage = (h: Household, command: MortgageCommand, fresh: Fresh, says: string | ((after: Household) => string)): Dealing => {
-  const changed: HouseholdCommand = { domain: "mortgage", command }
-  const split = Result.match(change(h, changed), { onFailure: () => undefined, onSuccess: (after) => splitAgain(after, fresh) })
-  return doing(h, together([changed, ...(split ? [split] : [])]), says)
+/** Several changes at once, with what's recorded split again after the last. */
+export const changeMortgage = (h: Household, commands: ReadonlyArray<MortgageCommand>, fresh: Fresh, says: string | ((after: Household) => string)): Dealing => {
+  const changes = commands.map((command): HouseholdCommand => ({ domain: "mortgage", command }))
+  const split = Result.match(change(h, together(changes)), { onFailure: () => undefined, onSuccess: (after) => splitAgain(after, fresh) })
+  return doing(h, together([...changes, ...(split ? [split] : [])]), says)
 }
+const mortgage = (h: Household, command: MortgageCommand, fresh: Fresh, says: string | ((after: Household) => string)): Dealing => changeMortgage(h, [command], fresh, says)
 const withMortgage = (h: Household, deal: (m: Mortgage) => Dealing): Dealing => (h.mortgage ? deal(h.mortgage) : refuse("There's no mortgage set up."))
 
 // ── What's owed ─────────────────────────────────────────────────────────────────────────────────────────────────────

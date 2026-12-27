@@ -138,5 +138,7 @@ const wholeWeekdayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday
 export const longDate = (d: Day): string => `${wholeWeekdayNames[weekday(d) - 1]}, ${monthName(d)} ${civil(d).day}`
 /** "Dec 14, 2026" */
 export const mediumDate = (d: Day): string => `${monthDay(d)}, ${civil(d).year}`
+/** "February 2028" */
+export const wholeMonthYear = (d: Day): string => `${monthName(d)} ${civil(d).year}`
 /** "Feb 2028" */
 export const monthYear = (d: Day): string => `${monthNames[civil(d).month - 1]} ${civil(d).year}`
