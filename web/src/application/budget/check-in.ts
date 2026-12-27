@@ -1,6 +1,5 @@
 import { Result } from "effect"
 import { extraAfterPay, moveDay, paydayLasts, smallestPay } from "../../contexts/budgeting/index.ts"
-import { lowPoint } from "../../contexts/forecast/index.ts"
 import { change, type Household, type HouseholdCommand } from "../../contexts/household/index.ts"
 import { type Account, findAccount, register } from "../../contexts/ledger/index.ts"
 import type { ScheduledItem } from "../../contexts/scheduling/index.ts"
@@ -40,7 +39,7 @@ export interface CheckIn {
 }
 
 /** Where pay lands and everyday money comes from: the retirement plan's, or else the main one. */
-const everydayAccount = (h: Household): Account | undefined => {
+export const paidInto = (h: Household): Account | undefined => {
   const planned = h.retirement?.moves?.accountID
   return (planned === undefined ? undefined : findAccount(h.ledger, planned)) ?? mainAccount(h)
 }
@@ -73,13 +72,13 @@ const choicesFrom = (h: Household, from: AccountId): ReadonlyArray<Account> => {
 
 /** The latest payday's, unless it or a later one was `handled`, nothing is extra, or there's nowhere for it to go. */
 export const checkIn = (h: Household, today: Day, handled?: Day): CheckIn | undefined => {
-  const account = everydayAccount(h), latest = account && latestPays(h, account.id, today)
+  const account = paidInto(h), latest = account && latestPays(h, account.id, today)
   if (!latest || (handled !== undefined && handled >= latest.payday)) return undefined
   // The forecast always goes on past the days looked ahead to, so no bill in them is missed.
-  const f = outlook(h, today), days = h.preferences.lookAheadDays, choices = choicesFrom(h, account.id), low = lowPoint(f, account.id, days)
-  if (!low || choices.length === 0) return undefined
+  const f = outlook(h, today), days = h.preferences.lookAheadDays, choices = choicesFrom(h, account.id), balances = f.daily.get(account.id)?.slice(0, days + 1) ?? []
+  if (balances.length === 0 || choices.length === 0) return undefined
   const keep = Money.cents(Math.max(account.lowBalanceAlert ?? 0, 0)), { conservative = 0, expected = 0, optimistic = 0 } = account.rates ?? {}
-  const extra = extraAfterPay({ lowest: low.balance, lowestOn: low.day, keep, landed: Money.sum(latest.pays.map((p) => p.amount)), rate: Math.max(conservative, expected, optimistic) }, today)
+  const extra = extraAfterPay({ balances, keep, landed: Money.sum(latest.pays.map((p) => p.amount)), rate: Math.max(conservative, expected, optimistic) })
   if (extra === undefined) return undefined
 
   const next = nextPay(h, today), saving = new Set(choices.map((a) => a.id))
