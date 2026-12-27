@@ -173,6 +173,14 @@ describe("a session", () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(canUndo(now().context)).toBe(true)
   })
+  it("says what putting another in its place was, and Undo brings back the one before", async () => {
+    const { actor, now } = await start()
+    actor.send({ type: "adopt", household: { ...household, preferences: { ...household.preferences, lookAheadDays: 9 } }, says: "Started over." })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(now().context.undo?.of).toMatch(/^Started over\./)
+    actor.send({ type: "undo" })
+    expect(now().context.household).toEqual(household)
+  })
   it("what's being tried waits with its household, and is there again when that one comes back", async () => {
     const { actor, now } = await start(), plan = household.retirement!
     actor.send({ type: "try", what: "when CPP starts", command: { domain: "retirement", command: { kind: "keepPlan", plan: { ...plan, cppStartAge: 66 } } } })

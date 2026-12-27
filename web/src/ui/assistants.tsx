@@ -33,7 +33,14 @@ export const usePresence = (desk: Desk): Presence => presence(...useHeard(desk))
 /** "Claude is connected." */
 export const PresenceLine = ({ desk }: { readonly desk: Desk }) => <p className="presence" role="status">{presenceWords(...useHeard(desk))}</p>
 
-const Allow = ({ household, session, which }: { readonly household: Household; readonly session: Session; readonly which: Switch }) => (
+export const WhatTools = ({ may }: { readonly may: ReadonlyArray<string> }) => <ul className="tools">{may.map((what) => <li key={what}>{what[0]!.toUpperCase()}{what.slice(1)}</li>)}</ul>
+
+interface Allowing {
+  readonly household: Household; readonly session: Session
+  /** Says everything a switch is for without being asked. */
+  readonly listed?: boolean
+}
+const Allow = ({ household, listed = false, session, which }: Allowing & { readonly which: Switch }) => (
   <div className="allow">
     <Toggle
       className="switch" isSelected={isOn(household.assistance, which)}
@@ -42,15 +49,15 @@ const Allow = ({ household, session, which }: { readonly household: Household; r
       <span className="track" aria-hidden="true" />{switchNames[which]}
     </Toggle>
     <p className="hint">{switchMeans[which]}</p>
-    <Disclosure>
+    {listed ? <WhatTools may={allowedBy(which)} /> : <Disclosure>
       <Heading level={3}><Button slot="trigger" className="link"><Chevron />Everything it can {which === "reading" ? "see" : "change"}</Button></Heading>
-      <DisclosurePanel><ul>{allowedBy(which).map((what) => <li key={what}>{what[0]!.toUpperCase()}{what.slice(1)}</li>)}</ul></DisclosurePanel>
-    </Disclosure>
+      <DisclosurePanel><WhatTools may={allowedBy(which)} /></DisclosurePanel>
+    </Disclosure>}
   </div>
 )
 
 /** The two switches a person has over every assistant. */
-export const WhatTheyMay = (of: { readonly household: Household; readonly session: Session }) => (
+export const WhatTheyMay = (of: Allowing) => (
   <>
     <Allow {...of} which="reading" />
     <Allow {...of} which="changing" />

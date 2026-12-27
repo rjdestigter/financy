@@ -32,9 +32,10 @@ describe("finding one's way", () => {
     expect(Object.fromEntries(Object.entries(linksToSettings).map(([link, place]) => [link, pathTo(place)]))).toEqual({
       firstAccount: "Settings › Accounts", accountRate: "Settings › Accounts", planAccounts: "Settings › Accounts", connectWealthsimple: "Settings › Accounts › Wealthsimple",
       editCategories: "Settings › Categories", provinceRules: "Settings › Where you live › Province",
-      mortgageAssistant: "Settings › AI assistants › Connect an assistant", assistantsMenu: "Settings › AI assistants › Connect an assistant"
+      mortgageAssistant: "Settings › AI assistants › Connect an assistant", assistantsMenu: "Settings › AI assistants › Connect an assistant",
+      privacyBack: "Settings › Privacy and data › Who can see your data"
     })
-    expect(settingsPlaces.filter((p) => sharesHeading(p.id)).map((p) => p.name)).toEqual(["Accounts", "Categories"])
+    expect(settingsPlaces.filter((p) => sharesHeading(p.id)).map((p) => p.name)).toEqual(["Accounts", "Categories", "About Financy"])
   })
   it("UB-47: opens on the group that was last, and on the first without one", () => {
     expect([groupFrom("categories"), groupFrom(undefined), groupFrom("gone")]).toEqual(["categories", "accounts", "accounts"])

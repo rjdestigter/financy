@@ -62,7 +62,8 @@ export type SessionEvent =
   | { readonly type: "keepTrial" }
   | { readonly type: "putBack" }
   | { readonly type: "undo" }
-  | { readonly type: "adopt"; readonly household: Household }
+  /** Another household takes this one's place. `says` is what that did, when it wasn't to open another. */
+  | { readonly type: "adopt"; readonly household: Household; readonly says?: string }
   /** Back to where a household is set up. The one that's here has nothing in it yet, and its file is there until another takes its place. */
   | { readonly type: "startOver" }
   | { readonly type: "tell"; readonly notice: Notice }
@@ -135,8 +136,8 @@ export const sessionMachine = setup({
       if (input.household) await input.ports.save(input.household)
       return input.household
     }),
-    putInPlace: fromPromise(async ({ input }: { input: { ports: SessionPorts; household: Household } }) => {
-      return { household: input.household, copy: await input.ports.putInPlace(input.household) }
+    putInPlace: fromPromise(async ({ input: { household, ports, says = "Opened another household." } }: { input: { ports: SessionPorts; household: Household; says?: string } }) => {
+      return { household, says, copy: await ports.putInPlace(household) }
     }),
     look: fromPromise(({ input }: { input: SessionPorts }) => input.fileNow())
   },
@@ -253,7 +254,7 @@ export const sessionMachine = setup({
         src: "putInPlace",
         input: ({ context, event }) => {
           assertEvent(event, "adopt")
-          return { ports: context.ports, household: event.household }
+          return { ports: context.ports, household: event.household, ...(event.says === undefined ? {} : { says: event.says }) }
         },
         onDone: {
           target: "ready",
@@ -263,7 +264,7 @@ export const sessionMachine = setup({
             saved: event.output.household,
             notice: undefined, trial: undefined,
             undo: context.household && {
-              of: `Opened another household.${event.output.copy ? " The one before is under Kept copies, in the menu." : ""}`,
+              of: `${event.output.says}${event.output.copy ? " The one before is under Kept copies, in the menu." : ""}`,
               change: undoOf(context.household, event.output.household), opensAnother: { trial: context.trial }
             }
           }))

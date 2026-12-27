@@ -1,13 +1,14 @@
 import { readFile } from "node:fs/promises"
 import { dirname, extname, join, normalize, sep } from "node:path"
 import { fileURLToPath } from "node:url"
-import { app, BrowserWindow, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, type OpenDialogOptions, protocol, session, shell } from "electron"
+import { app, BrowserWindow, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, nativeTheme, type OpenDialogOptions, protocol, session, shell } from "electron"
 import { handleConnecting, letAssistantsIn } from "./assistants.ts"
 import { showMenus } from "./menu.ts"
 import { type MenuBarItem, showInMenuBar } from "./menu-bar.ts"
 import { handleWealthsimple } from "./wealthsimple.ts"
 import type { TextFile } from "../src/infrastructure/household-file/folder.ts"
 import type { FileSeen } from "../src/application/downloads.ts"
+import { disclaimer } from "../src/application/disclaimer.ts"
 import { documentKinds } from "../src/application/documents.ts"
 import { documentsFolder } from "../src/infrastructure/documents-folder.ts"
 import { downloadsFolder } from "../src/infrastructure/downloads-folder.ts"
@@ -110,6 +111,16 @@ const handleFolder = (): void => {
   ipcMain.handle("folder:replace", fromPage(async (files) => {
     if (!Array.isArray(files)) throw new Error("That isn't a list of files.")
     return folder.replace(files.map(file))
+  }))
+}
+
+const handleWhereKept = (): void => {
+  // Everything the app keeps is in its own folder. A copy for checks may be in with other things, so only the household is shown.
+  const at = { file: join(household, "household.json"), everything: testFolder ? household : app.getPath("userData") }
+  ipcMain.handle("where-kept:look", fromPage(async () => at))
+  ipcMain.handle("where-kept:show", fromPage(async (which) => {
+    // A copy for checks opens nothing on the screen.
+    if (!testFolder) shell.showItemInFolder(which === "everything" ? at.everything : at.file)
   }))
 }
 
@@ -228,6 +239,11 @@ else {
     handleFolder()
     handleDownloads()
     handleDocuments()
+    handleWhereKept()
+    ipcMain.on("appearance:show", (event, asked: unknown) => {
+      if (isOwnPage(event.senderFrame?.url)) nativeTheme.themeSource = asked === "light" || asked === "dark" ? asked : "system"
+    })
+    app.setAboutPanelOptions({ credits: disclaimer })
     // A copy for checks never comes near anyone's sign-in.
     handleWealthsimple(app.getPath("userData"), testFolder ? { standIn: process.env.FINANCY_WEALTHSIMPLE } : undefined, fromPage)
     letAssistantsIn({ household, isOwnPage, isQuitting: () => isQuitting, window: () => BrowserWindow.getAllWindows()[0] })

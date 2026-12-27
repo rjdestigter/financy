@@ -3,6 +3,7 @@ import type { ConnectingApps } from "./application/assistant/connecting.ts"
 import type { Documents } from "./application/documents.ts"
 import type { DownloadsFolder } from "./application/downloads.ts"
 import type { Wealthsimple } from "./application/investments/wealthsimple.ts"
+import type { WhereKept } from "./application/where-kept.ts"
 import type { RawFolder } from "./infrastructure/household-file/folder.ts"
 
 export interface MenuBarLine {
@@ -27,6 +28,10 @@ export interface Desktop {
   readonly downloads: DownloadsFolder
   /** Copies of bills and pay statements, beside the household's file. */
   readonly documents: Documents
+  /** Where all of it is, to see and to go to. */
+  readonly whereKept: WhereKept
+  /** Light, dark, or as the computer has it, for the title bar and the menus. */
+  readonly appearance: { readonly show: (appearance: "system" | "light" | "dark") => void }
   /** Wealthsimple, to read from. Its tokens stay on the other side of this. */
   readonly wealthsimple: Wealthsimple
   /** The menus along the top of the window or the screen. They show which screens there are, and tell what was chosen in them. */

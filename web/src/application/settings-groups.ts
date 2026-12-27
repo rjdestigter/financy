@@ -2,7 +2,8 @@
 
 export const settingsGroups = [
   { id: "accounts", name: "Accounts" }, { id: "alerts", name: "Alerts and forecast" }, { id: "categories", name: "Categories" },
-  { id: "whereYouLive", name: "Where you live" }, { id: "assistants", name: "AI assistants" }
+  { id: "whereYouLive", name: "Where you live" }, { id: "assistants", name: "AI assistants" },
+  { id: "privacy", name: "Privacy and data" }, { id: "look", name: "Look and feel" }, { id: "about", name: "About Financy" }
 ] as const satisfies ReadonlyArray<{ readonly id: string; readonly name: string }>
 export type SettingsGroup = (typeof settingsGroups)[number]["id"]
 
@@ -12,7 +13,11 @@ export const settingsPlaces = [
   { id: "categories", group: "categories", name: "Categories" },
   { id: "province", group: "whereYouLive", name: "Province" }, { id: "holidays", group: "whereYouLive", name: "Holidays" },
   { id: "connectAssistant", group: "assistants", name: "Connect an assistant" }, { id: "assistantSwitches", group: "assistants", name: "What your assistant may do" },
-  { id: "assistantHistory", group: "assistants", name: "What assistants have done" }
+  { id: "assistantHistory", group: "assistants", name: "What assistants have done" },
+  { id: "whoCanSee", group: "privacy", name: "Who can see your data" }, { id: "dataFile", group: "privacy", name: "Where it's kept" }, { id: "copies", group: "privacy", name: "Take a copy out" },
+  { id: "startOver", group: "privacy", name: "Start over" },
+  { id: "appearance", group: "look", name: "Appearance" }, { id: "menuBar", group: "look", name: "Menu bar" }, { id: "sidebar", group: "look", name: "Sidebar" },
+  { id: "about", group: "about", name: "About Financy" }
 ] as const satisfies ReadonlyArray<{ readonly id: string; readonly group: SettingsGroup; readonly name: string }>
 export type SettingsPlace = (typeof settingsPlaces)[number]["id"]
 
@@ -38,7 +43,9 @@ export const linksToSettings = {
   /** The notice that a province's own tax isn't built. */
   provinceRules: "province",
   mortgageAssistant: "connectAssistant",
-  assistantsMenu: "connectAssistant"
+  assistantsMenu: "connectAssistant",
+  /** Back from the privacy page, to the line that opened it. */
+  privacyBack: "whoCanSee"
 } as const satisfies Readonly<Record<string, SettingsPlace>>
 export type LinkToSettings = keyof typeof linksToSettings
 

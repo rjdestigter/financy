@@ -1,8 +1,8 @@
 import { Result } from "effect"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { Button, Menu, MenuItem, MenuTrigger, Popover, Separator } from "react-aria-components"
+import { Button, Menu, MenuItem, MenuTrigger, Popover } from "react-aria-components"
 import { groupsToday, mainAccount, moveAccount } from "../application/account-view.ts"
-import { type Arrangement, hiddenScreens, isUsual, type Screen, shownScreens, toggled, usualArrangement, usualScreens, withAScreen } from "../application/arrangement.ts"
+import { hiddenScreens, isUsual, type Screen, shownScreens, usualArrangement, usualScreens, withAScreen } from "../application/arrangement.ts"
 import { downloadsStatements, freshness } from "../application/freshness.ts"
 import { overview } from "../application/overview.ts"
 import { suggestedWith } from "../application/review.ts"
@@ -12,7 +12,7 @@ import { isSaving } from "../application/session.ts"
 import type { Household } from "../contexts/household/index.ts"
 import type { SuggestedName } from "../contexts/importing/index.ts"
 import { type AccountGroupId, accountGroups, findAccount } from "../contexts/ledger/index.ts"
-import { type AccountId, type Day, Days, type ScheduledItemId } from "../shared-kernel/index.ts"
+import { type AccountId, type Day, type ScheduledItemId } from "../shared-kernel/index.ts"
 import { BudgetScreen } from "./budget.tsx"
 import { CalendarScreen } from "./calendar.tsx"
 import { ImportScreen } from "./import.tsx"
@@ -25,30 +25,32 @@ import { Magnifier, More } from "./icons.tsx"
 import { dealNow } from "./dealing.tsx"
 import { FindTransaction } from "./find.tsx"
 import { whenFocusIsLost } from "./focus.ts"
-import { download, KeptCopies } from "./kept-copies.tsx"
+import { KeptCopies } from "./kept-copies.tsx"
 import { useOpenFile } from "./open-file.ts"
 import { type Session, type SessionSnapshot, useServices, useToday } from "./services.ts"
 import { OpenScheduled } from "./open-scheduled.ts"
-import { OpenSettings, useOpenSettings } from "./open-settings.ts"
+import { OpenPrivacy, OpenSettings, useOpenSettings } from "./open-settings.ts"
 import { OverviewScreen } from "./overview.tsx"
 import { withoutSuggestion } from "./rules.tsx"
 import { BillsScreen } from "./bills.tsx"
 import { MortgageScreen } from "./mortgage.tsx"
 import { PayScreen } from "./pay.tsx"
 import { PlanScreen } from "./plan.tsx"
+import { PrivacyScreen } from "./privacy.tsx"
 import { ScheduledScreen } from "./scheduled.tsx"
-import { screenName, Sidebar } from "./sidebar.tsx"
+import { Sidebar } from "./sidebar.tsx"
 import { DownloadPage, pageChoices } from "./statements.tsx"
 import { Banner } from "./banner.tsx"
 import { AssistantQuestions } from "./assistant-questions.tsx"
 import { type Landing, SettingsScreen } from "./settings.tsx"
+import { useCopyOut } from "./taking-out.tsx"
 import { SuggestName } from "./suggest-name.ts"
 import { useTransactions } from "./transaction-sheet.tsx"
 import { useSheet } from "./use-sheet.ts"
 import { useDownloads } from "./use-downloads.ts"
 import { useWealthsimple } from "./use-wealthsimple.ts"
 import { useCheckIn } from "./use-check-in.ts"
-import { type MenuBar, useMenuBar } from "./use-menu-bar.ts"
+import { useMenuBar } from "./use-menu-bar.ts"
 import { useArrangement } from "./use-arrangement.ts"
 import { type Command, useCommands } from "./use-commands.ts"
 import { UpdateBalance } from "./update-balance.tsx"
@@ -80,19 +82,12 @@ const useSettingsAt = () => {
   return { ...at, go, land: (link: LinkToSettings, account?: AccountId) => go(placeNamed(linksToSettings[link]).group, { place: linksToSettings[link], account }) }
 }
 
-const HouseholdMenu = ({ household, isUsualOrder, menuBar, onArrange, onReset, screenOrder, session, state }: {
-  readonly screenOrder: Arrangement<Screen>; readonly onArrange: (next: Arrangement<Screen>) => void
-  /** Missing in a browser, which has none. */
-  readonly menuBar: MenuBar | undefined
-  readonly isUsualOrder: boolean; readonly onReset: () => void
+const HouseholdMenu = ({ household, session, state }: {
   readonly household: Household; readonly session: Session; readonly state: SessionSnapshot
 }) => {
-  const { today, writeFile } = useServices()
-  const openFile = useOpenFile(session)
+  const exportCopy = useCopyOut(household), openFile = useOpenFile(session)
   const picker = useRef<HTMLInputElement>(null)
   const [showsCopies, setShowsCopies] = useState(false)
-
-  const exportCopy = () => download(writeFile(household), `Financy ${Days.toIso(today())}.json`)
 
   return (
     <>
@@ -106,16 +101,10 @@ const HouseholdMenu = ({ household, isUsualOrder, menuBar, onArrange, onReset, s
       <MenuTrigger>
         <Button className="button icon" aria-label="Household"><More /></Button>
         <Popover placement="bottom end" className="popover">
-          <Menu disabledKeys={[...(state.matches({ ready: "saved" }) ? [] : ["open"]), ...(isUsualOrder ? ["reset"] : [])]}>
+          <Menu disabledKeys={state.matches({ ready: "saved" }) ? [] : ["open"]}>
             <MenuItem id="open" onAction={() => picker.current?.click()}>Open another file…</MenuItem>
             <MenuItem id="export" onAction={exportCopy}>Export a copy…</MenuItem>
             <MenuItem id="copies" onAction={() => setShowsCopies(true)}>Kept copies…</MenuItem>
-            <Separator className="separator" />
-            {hiddenScreens(screenOrder).map((id) => (
-              <MenuItem key={id} id={id} onAction={() => onArrange(toggled(screenOrder, id))}>Show {screenName(id)} in the sidebar</MenuItem>
-            ))}
-            {menuBar && <MenuItem id="menuBar" onAction={() => menuBar.onShow(!menuBar.isShown)}>{menuBar.isShown ? "Hide" : "Show"} what's safe to spend in the menu bar</MenuItem>}
-            <MenuItem id="reset" onAction={onReset}>Reset the sidebar to the usual order</MenuItem>
           </Menu>
         </Popover>
       </MenuTrigger>
@@ -128,7 +117,7 @@ export const Window = ({ household, session, state }: {
   readonly household: Household; readonly session: Session; readonly state: SessionSnapshot
 }) => {
   const services = useServices(), today = useToday(), { dayOf } = services
-  const [screen, setScreen] = useState<Screen | "settings">("overview"), settings = useSettingsAt()
+  const [screen, setScreen] = useState<Screen | "settings" | "privacy">("overview"), settings = useSettingsAt()
   const [picked, setPicked] = useState<AccountId | "all">()
   const [looking, setLooking] = useState<{ readonly day: Day; readonly span: Span }>({ day: today, span: "day" })
   /** Sent to the budget to build one. */
@@ -169,7 +158,7 @@ export const Window = ({ household, session, state }: {
     setScheduled([id])
     setScreen("scheduled")
   }
-  const open = (to: Screen | "settings") => {
+  const open = (to: Screen | "settings" | "privacy") => {
     // What a link opened there is for once.
     if (to === "settings") settings.go(settings.group)
     setScreen(to)
@@ -222,7 +211,7 @@ export const Window = ({ household, session, state }: {
     <SuggestName value={(s) => setSuggested((all = []) => suggestedWith(all, s))}>
     <div className="window">
       <Sidebar
-        groups={groups} screen={isElsewhere ? undefined : screen} selected={isElsewhere ? selected : undefined} onSelect={openAccount} onOpen={open}
+        groups={groups} screen={isElsewhere ? undefined : screen === "privacy" ? "settings" : screen} selected={isElsewhere ? selected : undefined} onSelect={openAccount} onOpen={open}
         screenOrder={screenOrder} onArrangeScreens={arrangeScreens} groupOrder={groupOrder} onArrangeGroups={arrangeGroups}
         onUpdate={setUpdating} onRecord={onRecord} freshness={statements}
         pageOf={(id) => {
@@ -238,18 +227,12 @@ export const Window = ({ household, session, state }: {
         <div className="toolbar">
           {isSaving(state) && <span className="saving">Saving…</span>}
           <Button className="button icon" aria-label="Find a transaction" onPress={findNow}><Magnifier /></Button>
-          <HouseholdMenu
-            household={household} session={session} state={state} menuBar={menuBar} screenOrder={screenOrder} onArrange={arrangeScreens}
-            isUsualOrder={isUsual(screenOrder, usualScreens) && isUsual(groupOrder, usualGroups)}
-            onReset={() => {
-              arrangeScreens(usualArrangement(usualScreens))
-              arrangeGroups(usualArrangement(usualGroups))
-            }}
-          />
+          <HouseholdMenu household={household} session={session} state={state} />
         </div>
         {services.assistants && <AssistantQuestions desk={services.assistants.desk} household={household} />}
         <Banner session={session} state={state} />
         <OpenSettings value={openSettings}>
+        <OpenPrivacy value={() => open("privacy")}>
         <OpenScheduled value={openScheduled}>
         <div className="page">
           {screen === "overview"
@@ -290,9 +273,18 @@ export const Window = ({ household, session, state }: {
             ? (
               <SettingsScreen
                 household={household} session={session} today={today} at={wealthsimple} group={settings.group} landing={settings.landing} onGroup={(group) => settings.go(group)}
-                order={groupOrder.order} onPage={setPaging}
+                order={groupOrder.order} onPage={setPaging} menuBar={menuBar}
+                sidebar={{
+                  screenOrder, onArrange: arrangeScreens, isUsual: isUsual(screenOrder, usualScreens) && isUsual(groupOrder, usualGroups),
+                  onReset: () => {
+                    arrangeScreens(usualArrangement(usualScreens))
+                    arrangeGroups(usualArrangement(usualGroups))
+                  }
+                }}
               />
             )
+            : screen === "privacy"
+            ? <PrivacyScreen household={household} session={session} at={wealthsimple} />
             : screen === "import"
             ? (
               <ImportScreen
@@ -312,6 +304,7 @@ export const Window = ({ household, session, state }: {
             )}
         </div>
         </OpenScheduled>
+        </OpenPrivacy>
         </OpenSettings>
       </main>
       {paging && <DownloadPage account={paging} household={household} session={session} onClose={() => setPaging(undefined)} />}
