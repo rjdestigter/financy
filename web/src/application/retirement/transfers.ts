@@ -50,9 +50,14 @@ export const planTransfers = (h: Household, plan: RetirementPlan, moved: PlanVie
 }
 
 /** What's said once no question is left. */
-export const doneWords = (plan: RetirementPlan, { ages, isShort }: River, transfers: ReadonlyArray<PlanTransfer>, today: Day): { readonly text: string; readonly isDry: boolean } => {
+export const doneWords = (plan: RetirementPlan, { ages, bands, isShort }: River, transfers: ReadonlyArray<PlanTransfer>, today: Day): { readonly text: string; readonly isDry: boolean } => {
   const dry = isShort.indexOf(true), lastAge = Math.max(plan.lifeExpectancy, ageOn(plan.birth, today) + 1)
-  if (dry >= 0) return { isDry: true, text: `From ${Math.floor(ages[dry]!)} there's nothing left to take from: every account is empty. Change an earlier answer, or what you spend, to make it last.` }
+  if (dry >= 0) {
+    // Money can be left that can't come out: in a LIRA, or a LIF past its yearly maximum.
+    const isEmpty = bands.every((b) => b.amounts[dry]! < 10_000), age = Math.floor(ages[dry]!)
+    const why = isEmpty ? "there's nothing left to take from: every account is empty" : "your everyday account runs short, and what's left elsewhere can't cover it then"
+    return { isDry: true, text: `From ${age} ${why}. Change an earlier answer, or what you spend, to make it last.` }
+  }
   const fixed = transfers.filter((t) => t.canChange && t.item.sizing !== "asNeeded" && !isOnce(t.item)).length
   return {
     isDry: false,
