@@ -7,14 +7,15 @@ import {
 import type { Household } from "../../contexts/household/index.ts"
 import type { Day, Moment, PartId } from "../../shared-kernel/index.ts"
 import type { Fresh } from "../dealing.ts"
+import type { Documents } from "../documents.ts"
 import { finishSaving, type Session } from "../session.ts"
 import { deleteTransaction, openTransaction } from "../transactions.ts"
-import { callTool } from "./calling.ts"
+import { callTool, withNothingChanged } from "./calling.ts"
 import { catalogue } from "./catalogue.ts"
 import { receiptMoves } from "./receipt-moves.ts"
 import { listLine, no, type Said, saidLine, tooOld, unreadable } from "./relay.ts"
 import { requestIn } from "./request.ts"
-import type { Answer, Deleting } from "./tool.ts"
+import type { Answer, Asked, Deleting } from "./tool.ts"
 
 /*
  * Where assistants are answered. Each call is run on the household that's open, one at a time, and what it changes goes in like the person's own
@@ -38,6 +39,7 @@ export interface DeskPorts {
   readonly fresh: () => Fresh
   readonly learnsRules: () => boolean
   readonly callForAttention: () => void
+  readonly keepDocument: Documents["keep"]
 }
 
 /** What there is to ask the person, and who's there. It's about now, so it's kept nowhere. */
@@ -89,7 +91,7 @@ export interface Desk {
 const asksNow = "Financy is asking them now, in its own window, whether to turn it on: tell them, and try again once they say they have."
 const askedLately = "Financy asked them a little while ago and they chose Not now, so it isn't asking again yet."
 
-export const openDesk = ({ callForAttention, dayOf, fresh, learnsRules, session, today }: DeskPorts): Desk => {
+export const openDesk = ({ callForAttention, dayOf, fresh, keepDocument, learnsRules, session, today }: DeskPorts): Desk => {
   const at = createActor(fromTransition(next, { questions: noQuestions, heard: nobody, opened: 0 })).start()
   const remember = (tool: string, assistant: string | undefined): void => {
     const { id, now } = fresh()
@@ -105,9 +107,12 @@ export const openDesk = ({ callForAttention, dayOf, fresh, learnsRules, session,
   }
 
   const make = async ({ text }: Answer, { command, did }: NonNullable<Answer["change"]>, tool: ToolName, assistant: string | undefined, before: Household): Promise<Said> => {
-    const { opened: which } = session.getSnapshot().context
+    const { opened: which, household: was } = session.getSnapshot().context
     session.send({ type: "assisted", command, by: assistant, did })
-    const after = session.getSnapshot().context.household ?? before, isSaved = await finishSaving(session)
+    const after = session.getSnapshot().context.household
+    // Between two states of the app nothing is taken, and what no longer fits is left.
+    if (after === undefined || after === was) return no(withNothingChanged(tool, "What it was about changed in the app meanwhile. Look again, and ask once more if it's still wanted."))
+    const isSaved = await finishSaving(session)
     if (session.getSnapshot().context.opened !== which) {
       return no("Not done: this data file was just changed somewhere else, so Financy opened those changes instead. Ask again to make the change on them.")
     }
@@ -118,11 +123,11 @@ export const openDesk = ({ callForAttention, dayOf, fresh, learnsRules, session,
     return { ok: true, text: moved === undefined ? text : `${text}\n${moved}` }
   }
 
-  const call = async (tool: string, sent: unknown, assistant: string | undefined): Promise<Said> => {
+  const call = async (tool: string, sent: unknown, assistant: string | undefined, copied?: Asked["copied"]): Promise<Said> => {
     const household = await opened()
     if ("ok" in household) return household
     const { opened: which } = session.getSnapshot().context
-    const called = callTool(tool, sent, { household, today: today(), dayOf, fresh: fresh(), learnsRules: learnsRules(), assistant })
+    const called = callTool(tool, sent, { household, today: today(), dayOf, fresh: fresh(), learnsRules: learnsRules(), assistant, copied })
     if (called.kind === "refused") return no(called.text)
     const { now } = fresh()
     if (called.kind === "off") {
@@ -135,6 +140,16 @@ export const openDesk = ({ callForAttention, dayOf, fresh, learnsRules, session,
     if (answer.deletes) {
       at.send({ type: "wantsDeleted", question: { about: answer.deletes.was.row, assistant, at: now, what: answer.deletes }, opened: which })
       callForAttention()
+    }
+    // First, so that a bill never says it has a copy that isn't there.
+    if (answer.keeps && answer.keeps.as !== copied?.wanted) {
+      const { as: wanted, from } = answer.keeps, copy = await keepDocument(from, wanted)
+      if ("problem" in copy) return no(withNothingChanged(called.tool, copy.problem))
+      // Copying takes a while. What changed in the household meanwhile is worked with, but what was asked of it isn't done to another.
+      const still = await opened()
+      if ("ok" in still) return still
+      if (session.getSnapshot().context.opened !== which) return no(withNothingChanged(called.tool, "Financy opened another copy of the household while the document was copied. Look again, and ask once more if it's still wanted."))
+      if (still !== household || copy.as !== wanted) return call(tool, sent, assistant, { wanted, as: copy.as })
     }
     if (answer.change) return make(answer, answer.change, called.tool, assistant, household)
     if (onlyLooks(called.tool)) remember(called.tool, assistant)

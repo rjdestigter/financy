@@ -39,6 +39,9 @@ export const needed = <A>(of: Argument<A | undefined>, without?: string): Argume
   read: (sent, at) => Result.flatMap(of.read(sent, at), (a) => (a === undefined ? Result.fail(without ?? `It needs \`${at}\`.`) : Result.succeed(a)))
 })
 
+/** One that says in words of its own what's wrong with whatever was sent. */
+export const saying = <A>(of: Argument<A>, wrong: string): Argument<A> => ({ ...of, read: (sent, at) => Result.mapError(of.read(sent, at), () => wrong) })
+
 /** Something this tool doesn't take that an assistant may well send, with where it goes. */
 export const elsewhere = (told: string): Argument<undefined> =>
   ({ schema: {}, isNeeded: false, isUnlisted: true, read: (sent) => (isLeftOut(sent) ? Result.succeed(undefined) : Result.fail(told)) })
@@ -52,11 +55,13 @@ export const text = (description?: string): Argument<string | undefined> => {
   return { ...any, read: (sent, at) => Result.map(any.read(sent, at), (t) => t || undefined) }
 }
 
+/** To the letter, and in a year a household can have something in: any other is a slip. */
+const dayIn = (sent: string): Day | undefined => (/^(19|2[01])\d\d-\d\d-\d\d$/.test(sent.trim()) ? Days.fromIso(sent.trim()) : undefined)
 export const day = (description = "yyyy-mm-dd"): Argument<Day | undefined> =>
-  argument({ type: "string" }, description, "a date like 2026-12-15", (sent) => (typeof sent === "string" ? Days.fromIso(sent) : undefined))
+  argument({ type: "string" }, description, "a date like 2026-12-15", (sent) => (typeof sent === "string" ? dayIn(sent) : undefined))
 /** A day, or "none" for no such day. */
 export const dayOrNone = (description: string): Argument<Day | "none" | undefined> =>
-  argument({ type: "string" }, description, "a date like 2026-12-15, or \"none\"", (sent) => (typeof sent !== "string" ? undefined : sent.trim().toLowerCase() === "none" ? "none" : Days.fromIso(sent)))
+  argument({ type: "string" }, description, "a date like 2026-12-15, or \"none\"", (sent) => (typeof sent !== "string" ? undefined : sent.trim().toLowerCase() === "none" ? "none" : dayIn(sent)))
 /** The first day of a month sent as "2026-12". Years far from any household's are a slip. */
 export const month = (description = "yyyy-mm"): Argument<Day | undefined> =>
   argument({ type: "string" }, description, "like 2026-12", (sent) =>
@@ -78,6 +83,12 @@ export const money = (description = "Dollars, e.g. 12.98"): Argument<Cents | und
 
 export const number = (description?: string): Argument<number | undefined> =>
   argument({ type: "number" }, description, "a number", (sent) => (typeof sent === "number" && Number.isFinite(sent) ? sent : undefined))
+/** A yearly rate, "4.29%" too. */
+export const percent = (description: string): Argument<number | undefined> =>
+  argument({ type: "number" }, description, "the yearly rate in percent: 4.29 for 4.29%", (sent) => {
+    const rate = typeof sent === "string" && /^\d+(\.\d+)?\s*%?$/.test(sent.trim()) ? Number.parseFloat(sent) : sent
+    return typeof rate === "number" && Number.isFinite(rate) ? rate : undefined
+  })
 export const whole = (description: string, from: number, to: number): Argument<number | undefined> =>
   argument({ type: "integer" }, description, `a whole number from ${from} to ${to}`, (sent) =>
     typeof sent === "number" && Number.isInteger(sent) && sent >= from && sent <= to ? sent : undefined)
@@ -120,9 +131,18 @@ const schemaOfAll = (takes: Takes): JsonSchema => {
   const needs = Object.keys(takes).filter((k) => takes[k]!.isNeeded)
   return { type: "object", ...(needs.length === 0 ? {} : { required: needs }), properties: Object.fromEntries(Object.entries(takes).flatMap(([k, a]) => (a.isUnlisted ? [] : [[k, a.schema]]))) }
 }
-const readAll = <T extends Takes>(takes: T, sent: Readonly<Record<string, unknown>>, within = ""): Result.Result<Given<T>, string> =>
-  Result.map(Result.all(Object.entries(takes).map(([k, a]) => Result.map(a.read(Object.hasOwn(sent, k) ? sent[k] : undefined, within + k), (value) => [k, value] as const))),
+/** One that isn't taken is said, not passed over: it's most often another's name for one that is, and it was meant. */
+const notTaken = (takes: Takes, sent: Readonly<Record<string, unknown>>, within: string): string | undefined => {
+  const extra = Object.keys(sent).filter((k) => !Object.hasOwn(takes, k) && !isLeftOut(sent[k])), known = Object.keys(takes).filter((k) => !takes[k]!.isUnlisted)
+  if (extra.length === 0) return undefined
+  const what = extra.slice(0, mostTold).map((k) => `\`${within}${k.slice(0, 40)}\``).join(", ")
+  return `${what} ${extra.length === 1 ? "isn't something" : "aren't things"} this takes${known.length === 0 ? "." : `${within === "" ? "" : " there"}: it takes ${known.map((k) => `\`${k}\``).join(", ")}.`}`
+}
+const readAll = <T extends Takes>(takes: T, sent: Readonly<Record<string, unknown>>, within = ""): Result.Result<Given<T>, string> => {
+  const extra = notTaken(takes, sent, within)
+  return extra !== undefined ? Result.fail(extra) : Result.map(Result.all(Object.entries(takes).map(([k, a]) => Result.map(a.read(Object.hasOwn(sent, k) ? sent[k] : undefined, within + k), (value) => [k, value] as const))),
     (all) => Object.fromEntries(all) as Given<T>)
+}
 
 /** Several arguments that belong together. */
 export const group = <T extends Takes>(takes: T, description?: string): Argument<Given<T> | undefined> => ({
@@ -131,6 +151,9 @@ export const group = <T extends Takes>(takes: T, description?: string): Argument
 })
 
 export const inputSchema = schemaOfAll
+/** Without what was left out. */
+export const asSent = <T extends object>(all: T): { readonly [K in keyof T]?: Exclude<T[K], undefined> } =>
+  Object.fromEntries(Object.entries(all).filter(([, v]) => v !== undefined)) as { [K in keyof T]?: Exclude<T[K], undefined> }
 /** What a tool was called with, or what's wrong with it in one sentence. */
 export const readArguments = <T extends Takes>(takes: T, sent: unknown): Result.Result<Given<T>, string> =>
   isLeftOut(sent) ? readAll(takes, {}) : isObject(sent) ? readAll(takes, sent) : Result.fail("The arguments should be an object.")

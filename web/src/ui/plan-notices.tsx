@@ -1,3 +1,4 @@
+import { quebecPlan } from "../application/province-words.ts"
 import type { DateValue } from "@internationalized/date"
 import { useState } from "react"
 import { Button, Dialog, Heading, Menu, MenuItem, MenuTrigger, Modal, Popover } from "react-aria-components"
@@ -113,7 +114,7 @@ export const PlanNotices = (of: OfView) => {
   const jobs = openEndedJobs(household), noEnds = ([["income", incomeWithNoEnd(household, today)], ["expense", spendingWithNoEnd(household, today)]] as const).filter(([, items]) => items.length > 0)
   return (
     <div className="plan-notices">
-      {household.daysOff.province === "QC" && <Notice><p>The retirement plan works out tax with Alberta's rules for now. Quebec's own tax return and QPP aren't built into it yet, so its tax figures will differ.</p></Notice>}
+      {household.daysOff.province === "QC" && <Notice><p>{quebecPlan}</p></Notice>}
       {jobs.length > 0 && (
         <Notice action={<Button className="button" onPress={() => tryOut(session, endedAt(household, jobs, age, today))}>{jobs.length === 1 ? `End It at ${age}` : `End Them at ${age}`}</Button>}>
           <p>{noLastDayWords(jobs.map((j) => j.name), age)}</p>

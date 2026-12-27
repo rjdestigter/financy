@@ -66,7 +66,8 @@ export const taxSubtitle = (h: Household, job: Job, today: Day): string => {
     ? "What you'll owe on the year's income from all your jobs, against what each one takes off your pay." : "What you'll owe on the year's income, against what's taken off your pay."}`
 }
 
+/** What a pay from an employer in Quebec is worked out by. */
+export const quebecRules = "Income tax is worked out with Alberta's rules for now: Quebec's own tax return isn't built yet, so your real tax will differ, and by more than in other provinces. QPP and EI come off at Quebec's rates; QPIP as on your statements."
 /** Said at the top in Quebec. */
-export const quebecNotice = (h: Household): string | undefined => h.daysOff.province !== "QC" ? undefined
-  : "Income tax is worked out with Alberta's rules for now: Quebec's own tax return isn't built yet, so your real tax will differ, and by more than in other provinces. QPP and EI come off at Quebec's rates; QPIP as on your statements."
+export const quebecNotice = (h: Household): string | undefined => (h.daysOff.province === "QC" ? quebecRules : undefined)
 export const notAdvice = "This is an estimate, not tax or financial advice."

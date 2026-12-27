@@ -1,13 +1,13 @@
-import { type ReactNode, useEffect, useState } from "react"
+import { type ReactNode, useEffect } from "react"
 import { Button } from "react-aria-components"
 import type { Desk } from "../application/assistant/desk.ts"
 import { nameOf, questionMeans, questionWords } from "../contexts/assistance/index.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { useDesk } from "./assistants.tsx"
+import { whenFocusIsLost } from "./focus.ts"
+import { useSettled } from "./use-settled.ts"
 import { Hand, Trash } from "./icons.tsx"
 
-/** How long a question is in its place before a click can say yes: one that was meant for what was there can't. */
-const settlesIn = 1_000
 /** How often one that's stood for too long is looked for. */
 const lookedAtEvery = 30_000
 
@@ -16,19 +16,21 @@ const Question = ({ detail, icon, no, onNo, onYes, place, says, yes }: {
   /** What it's about and where it is. When that changes, it waits again. */
   readonly place: string
 }) => {
-  const [settled, setSettled] = useState<string>()
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(place), settlesIn)
-    return () => clearTimeout(timer)
-  }, [place])
+  const isSettled = useSettled(place)
   return (
     <div className="banner asks" role="group" aria-label={says}>
       {icon}
       <div className="message"><p className="asked" role="status">{says}</p><p className="hint">{detail}</p></div>
       <Button className="button" onPress={onNo}>{no}</Button>
-      <Button className="button prominent" isDisabled={settled !== place} onPress={onYes}>{yes}</Button>
+      <Button className="button prominent" isDisabled={!isSettled} onPress={onYes}>{yes}</Button>
     </div>
   )
+}
+
+/** The question goes once it's answered, and the keyboard goes on from the screen it was above. */
+const then = (answer: () => void) => (): void => {
+  answer()
+  whenFocusIsLost(() => document.querySelector<HTMLElement>("main h1[tabindex]") ?? document.querySelector<HTMLElement>("main"))
 }
 
 /** What assistants asked for that only the person decides. It's above whatever screen is up, and stops no work. */
@@ -46,13 +48,13 @@ export const AssistantQuestions = ({ desk, household }: { readonly desk: Desk; r
       {switches.map((q, i) => (
         <Question
           key={q.which} icon={<Hand />} place={`${i} ${q.tool} ${q.at}`} says={questionWords(q)} detail={`${questionMeans(q)} You can turn it off again ${off}.`}
-          no="Not Now" yes="Turn On" onNo={() => desk.leaveOff(q)} onYes={() => desk.turnOn(q)}
+          no="Not Now" yes="Turn On" onNo={then(() => desk.leaveOff(q))} onYes={then(() => desk.turnOn(q))}
         />
       ))}
       {deletes.map((q, i) => (
         <Question
           key={q.about} icon={<Trash />} place={`${switches.length + i} ${q.at}`} says={`${nameOf(q.assistant)} asked to delete ${q.what.words}.`} detail="It's deleted only if you choose Delete, and you can undo it."
-          no="Keep" yes="Delete" onNo={() => desk.keep(q)} onYes={() => desk.delete(q)}
+          no="Keep" yes="Delete" onNo={then(() => desk.keep(q))} onYes={then(() => desk.delete(q))}
         />
       ))}
     </>

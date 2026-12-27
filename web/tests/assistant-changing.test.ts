@@ -325,6 +325,28 @@ describe("edit_transaction", () => {
     expect(whyNot(came.h, "edit_transaction", from)).toContain("is money that came in: give `fromAccount`, where it came from.")
     expect(register(does(came.h, "edit_transaction", { ...from, fromAccount: "High-Interest" }).h.ledger).filter((r) => Math.abs(r.amount) === 6000 && r.day === today).map((r) => r.amount).toSorted()).toEqual([-6000, 6000])
   })
+  it("a transfer picked by the side it came in on is changed on that side", () => {
+    const moved = does(start, "record_transaction", { kind: "transfer", amount: 77.77, account: "Everyday Chequing", toAccount: "High-Interest Savings" })
+    const sides = (h: Household) => register(h.ledger).filter((r) => Math.abs(r.amount) === 7777).map((r) => [h.ledger.accounts.find((a) => a.id === r.account)!.name, r.amount]).toSorted()
+    const came = register(moved.h.ledger).find((r) => r.amount === 7777)!.row
+    const elsewhere = does(moved.h, "edit_transaction", { id: came, newAccount: "TFSA" })
+    expect(elsewhere.text).toContain("account TFSA")
+    expect(sides(elsewhere.h)).toEqual([["Everyday Chequing", -7777], ["TFSA", 7777]])
+    const income = does(moved.h, "edit_transaction", { id: came, transfer: false })
+    expect(sides(income.h)).toEqual([["High-Interest Savings", 7777]])
+    expect(income.text).toContain("Its other side was taken out with it, as it isn't a transfer any more.")
+    expect(sides(does(moved.h, "edit_transaction", { id: idIn(moved.text), transfer: false }).h)).toEqual([["Everyday Chequing", -7777]])
+  })
+  it("says so when the balance has it already", () => {
+    const old = does(start, "record_transaction", { amount: 12, account: "Everyday Chequing", date: "2026-10-05", payee: "Books" })
+    expect(old.text).toMatch(/It's from before Everyday Chequing's balance was last given \(as of .+\), so that balance has it already and stays the same\./)
+    expect(does(start, "record_transaction", { amount: 12, account: "Everyday Chequing", payee: "Books" }).text).not.toContain("has it already")
+  })
+  it("lines that left a part over can still be changed", () => {
+    const made = does(start, "record_transaction", { amount: 50, account: "Everyday Chequing", payee: "Shop", lines: [{ name: "Lamp", amount: 20 }] }), id = idIn(made.text)
+    expect(does(made.h, "update_transaction", { id, editLines: [{ line: 1, amount: 25 }] }).text).toContain("lines changed")
+    expect(whyNot(made.h, "update_transaction", { id, editLines: [{ line: 1, amount: 55 }] })).toContain("don't add up")
+  })
   it("keeps what the bank said", () => {
     const bank = row(start, "Indigo"), of = { id: bank.row }
     expect(whyNot(start, "edit_transaction", { ...of, newAmount: 5 })).toBe("The transaction came from a statement, so its amount, date and account stay as the bank reported them. Nothing was changed.")

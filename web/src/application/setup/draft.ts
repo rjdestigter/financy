@@ -245,7 +245,7 @@ export const build = (draft: SetupDraft, doneWith: BuildWith): Built => {
 }
 
 /** A card is paid in full from the everyday account, unless the person says otherwise. */
-const paymentOf = (h: Household, { id }: Pick<Started, "id">, said: AccountSaid | undefined): Pick<MadeAccount, "paidFrom" | "payment"> => {
+export const paymentOf = (h: Household, { id }: Pick<MadeAccount, "id">, said: AccountSaid | undefined): Pick<MadeAccount, "paidFrom" | "payment"> => {
   const chosen = said?.paidFrom === undefined ? undefined : findAccount(h.ledger, said.paidFrom)
   return { payment: said?.payment ?? likelyPayment(h, id), paidFrom: (chosen && isSpendingMoney(chosen.kind) ? chosen : everydayAccount(h))?.id }
 }

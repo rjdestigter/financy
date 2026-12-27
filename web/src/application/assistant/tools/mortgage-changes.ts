@@ -9,7 +9,7 @@ import { placedOn, type Recurrence, type Schedule } from "../../../contexts/sche
 import { type Day, Days, type EntryId, nameKey, type PartId, type ScheduledItemId } from "../../../shared-kernel/index.ts"
 import { NotDealt, refuse } from "../../dealing.ts"
 import { changeMortgage } from "../../mortgage/changing.ts"
-import { day, elsewhere, flag, type Given, group, money, number, oneOf, text } from "../arguments.ts"
+import { day, elsewhere, flag, type Given, group, money, oneOf, percent, text } from "../arguments.ts"
 import { oftens, repeatingOften } from "../how-often.ts"
 import { answers, type Asked, did, mayRead, tool } from "../tool.ts"
 import { formatMoney, mediumDate } from "../words.ts"
@@ -19,7 +19,7 @@ import { formatMoney, mediumDate } from "../words.ts"
 type Found<T> = Result.Result<T, NotDealt>
 const { shortDate } = Days
 
-const rates = { least: 0.25, most: 25 } as const
+export const rates = { least: 0.25, most: 25 } as const
 const staysAsItIs = elsewhere("How often the payment is made and the account it comes from stay as they are: the Mortgage screen doesn't change them either.")
 const isNotDeleted = elsewhere("An extra schedule isn't deleted here; give it `enabled` false to switch it off.")
 
@@ -29,7 +29,7 @@ const extraTakes = {
   endDate: day("yyyy-mm-dd of the last one."), enabled: flag("false switches it off; it isn't deleted.")
 }
 const changing = {
-  balance: money("What's owed, dollars, as of `asOf`."), asOf: day("yyyy-mm-dd the balance is as of, today or earlier."), rate: number("Yearly rate in percent, 4.29 for 4.29%. Only with `balance` and `asOf`."),
+  balance: money("What's owed, dollars, as of `asOf`."), asOf: day("yyyy-mm-dd the balance is as of, today or earlier."), rate: percent("Yearly rate in percent, 4.29 for 4.29%. Only with `balance` and `asOf`."),
   termName: text("e.g. \"5-year fixed\"."), renewalDate: day("yyyy-mm-dd the term ends."), prepaymentLimit: money("Dollars a year that can be paid extra without a penalty."),
   payment: money("The whole regular payment leaving the bank account, property tax included."), paymentFrom: day("yyyy-mm-dd of the first payment of that amount; the next payment day if left out."),
   propertyTax: money("With `payment`: the part of it that goes to property tax."), extra: group(extraTakes, "An extra payment straight to principal: one-time (`frequency` \"once\") or repeating."),

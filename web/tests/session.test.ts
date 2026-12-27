@@ -292,3 +292,22 @@ describe("trying a change to what's planned", () => {
     expect([now().context.trial, now().context.household!.retirement!.cppStartAge]).toEqual([undefined, 61])
   })
 })
+
+describe("starting over", () => {
+  it("goes back to where a household is set up, and the next one takes its place", async () => {
+    const { actor, now } = await start()
+    actor.send({ type: "startOver" })
+    expect(now().matches("welcome")).toBe(true)
+    expect(now().context).toMatchObject({ household: undefined, undo: undefined })
+    actor.send({ type: "adopt", household })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(now().context.household).toBe(household)
+  })
+  it("waits for a change that isn't saved yet", async () => {
+    const { actor, now } = await start()
+    actor.send(setBalance(100))
+    actor.send({ type: "startOver" })
+    expect(now().matches("ready")).toBe(true)
+    expect(now().context.household).toBeDefined()
+  })
+})

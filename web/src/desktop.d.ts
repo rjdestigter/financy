@@ -1,5 +1,6 @@
 import type { AssistantLine } from "./application/assistant/desk.ts"
 import type { ConnectingApps } from "./application/assistant/connecting.ts"
+import type { Documents } from "./application/documents.ts"
 import type { DownloadsFolder } from "./application/downloads.ts"
 import type { Wealthsimple } from "./application/investments/wealthsimple.ts"
 import type { RawFolder } from "./infrastructure/household-file/folder.ts"
@@ -24,6 +25,8 @@ export interface Desktop {
   readonly folder: Omit<RawFolder, "alone">
   /** Bank files in Downloads, which can only be read. */
   readonly downloads: DownloadsFolder
+  /** Copies of bills and pay statements, beside the household's file. */
+  readonly documents: Documents
   /** Wealthsimple, to read from. Its tokens stay on the other side of this. */
   readonly wealthsimple: Wealthsimple
   /** The menus along the top of the window or the screen. They show which screens there are, and tell what was chosen in them. */

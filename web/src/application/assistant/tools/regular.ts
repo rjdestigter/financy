@@ -102,7 +102,8 @@ const schedule = ({ everySureOne = false, items: wanted = [] }: Given<typeof tak
 }
 
 const told = (h: Household, done: Scheduled, missing: ReadonlyArray<string>): Answering => {
-  const { covered, items } = done, n = items.length, before = new Set(h.scheduling.items.map((i) => i.id)), tied = register(done.h.ledger).filter((r) => r.posting.settles && !before.has(r.posting.settles.item)).length, left = regularItems(done.h).length
+  const { covered, items } = done, n = items.length, before = new Set(h.scheduling.items.map((i) => i.id)), made = new Set(done.h.scheduling.items.map((i) => i.id).filter((id) => !before.has(id)))
+  const tied = register(done.h.ledger).filter((r) => r.posting.settles && made.has(r.posting.settles.item)).length, left = regularItems(done.h).length
   const text = [
     `Scheduled ${counted(n, "regular item")}: ${items.map((i) => inWords(h, i)).join("; ")}. ${counted(tied, "transaction is", "transactions are")} tied to ${n === 1 ? "it" : "them"}, so ${tied === 1 ? "it isn't" : "they aren't"} expected again.`,
     "The person can change or remove any of them on the app's Scheduled screen.",

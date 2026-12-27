@@ -4,12 +4,15 @@ export type { Session, SessionSnapshot } from "../application/session.ts"
 import type { ConnectingApps } from "../application/assistant/connecting.ts"
 import type { Desk } from "../application/assistant/desk.ts"
 import type { Fresh } from "../application/dealing.ts"
+import type { Documents } from "../application/documents.ts"
 import type { DownloadsFolder } from "../application/downloads.ts"
 import type { Wealthsimple } from "../application/investments/wealthsimple.ts"
 import type { Planner } from "../application/retirement/planner.ts"
 import type { Province } from "../contexts/calendar/index.ts"
 import type { Household } from "../contexts/household/index.ts"
 import type { Day, EntryId, Moment } from "../shared-kernel/index.ts"
+
+export interface AssistantsHere { readonly desk: Desk; readonly connecting: ConnectingApps }
 
 /** What the screens need from outside. They get it here, so they never reach for a clock, a disk or a file format. */
 export interface Services {
@@ -38,10 +41,12 @@ export interface Services {
   readonly preferences: { readonly read: (name: string) => string | undefined; readonly write: (name: string, text: string) => void }
   /** Where the computer puts what a browser downloads. Only the desktop app can look there. */
   readonly downloads?: DownloadsFolder
+  /** Keeps copies of bills and pay statements. Only the desktop app can. */
+  readonly documents?: Documents
   /** Signs in to Wealthsimple and reads there. Only the desktop app can. */
   readonly wealthsimple?: Wealthsimple
   /** Where assistants are answered, and what connects them. Only the desktop app has these. */
-  readonly assistants?: { readonly desk: Desk; readonly connecting: ConnectingApps }
+  readonly assistants?: AssistantsHere
   /** Works out what a retirement plan does, away from the window. */
   readonly planner: Planner
   /** Where this computer's clock says it is, for a new household. */

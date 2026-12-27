@@ -15,8 +15,8 @@ export type Called =
   | { readonly kind: "off"; readonly tool: ToolName; readonly which: Switch; readonly text: string }
 
 /** A tool that could have changed something says that it didn't. */
-const withNothingChanged = (tool: ToolName, why: string): string =>
-  onlyLooks(tool) || /\b[Nn]othing (was )?\w+\.$/.test(why) ? why : `${why} Nothing was ${tool.startsWith("add_") && wordsOf(tool).kind === "adds" ? "added" : "changed"}.`
+export const withNothingChanged = (tool: ToolName, why: string): string =>
+  onlyLooks(tool) || /\b[Nn]othing (was )?\w+( up)?\.$/.test(why) ? why : `${why} Nothing was ${tool === "set_up_mortgage" ? "set up" : tool.startsWith("add_") && wordsOf(tool).kind === "adds" ? "added" : "changed"}.`
 
 /**
  * Without the account numbers that are typed into names of what's scheduled, or of a biller's lines and meters. It's done here for every answer and

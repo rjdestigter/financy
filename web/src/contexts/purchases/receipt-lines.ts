@@ -31,9 +31,17 @@ export interface Told {
   readonly naming?: Naming
 }
 
+/** What became of an item whose name wasn't the one on a line with its printed text. `uses`: the lines that were it already. */
+export type CatalogueNote =
+  /** The text means another item from now on. */
+  | { readonly kind: "linked"; readonly text: string; readonly from: string; readonly to: string }
+  | { readonly kind: "renamed"; readonly from: string; readonly to: string; readonly uses: number }
+  | { readonly kind: "made"; readonly text: string; readonly from: string; readonly to: string; readonly uses: number }
+
 interface Read {
   readonly catalogue: Catalogue
   readonly lines: ReadonlyArray<BoughtLine>
+  readonly notes: ReadonlyArray<CatalogueNote>
 }
 
 const trimmed = (text: string | undefined): string | undefined => text?.trim() || undefined
@@ -41,7 +49,7 @@ const trimmed = (text: string | undefined): string | undefined => text?.trim() |
 /** A receipt's lines in the order they're printed, then its taxes, and the catalogue with what they add to it. */
 export const boughtLines = (before: Catalogue, receipt: Receipt, { categoryCalled, isInUse, naming = "auto", newId, uses }: Told): Read => {
   const isRefund = totalOf(receipt) < 0, signed = (dollars: number): Cents => (isRefund ? Money.negate(inCents(dollars)) : inCents(dollars))
-  const read = receipt.lines.reduce<Read>(({ catalogue, lines }, l) => {
+  const read = receipt.lines.reduce<Read>(({ catalogue, lines, notes }, l) => {
     const given = trimmed(l.name), category = l.category === undefined ? undefined : categoryCalled(l.category), unit = trimmed(l.unit)
     // Coupons, and what goes the other way on a receipt, aren't things that were bought.
     const buys = isRefund ? l.amount < 0 : l.amount > 0
@@ -53,7 +61,7 @@ export const boughtLines = (before: Catalogue, receipt: Receipt, { categoryCalle
         ...(its && { categoryID: its }), ...(counted && { unit: counted })
       }
     }
-    const [next, item] = ((): readonly [Catalogue, CatalogueItemId | undefined] => {
+    const [next, item, note] = ((): readonly [Catalogue, CatalogueItemId | undefined, CatalogueNote?] => {
       if (!found) {
         if (!buys || given === undefined || nameKey(given) === "") return [catalogue, undefined]
         const one = made()
@@ -62,25 +70,25 @@ export const boughtLines = (before: Catalogue, receipt: Receipt, { categoryCalle
       if (!buys || given === undefined || nameKey(given) === "" || nameKey(found.name) === nameKey(given)) return [alsoWritten(catalogue, found.id, l.text), found.id]
       const other = itemCalled(catalogue, given)
       // What's printed can be the name of the one that was found, which keeps it: from now on the text means the other.
-      const now = (so: Catalogue, id: CatalogueItemId): readonly [Catalogue, CatalogueItemId] => [nameKey(found.name) === nameKey(l.text) ? aheadOf(so, id, found.id) : so, id]
-      if (other && other.id !== found.id) return now(alsoWritten(notWritten(catalogue, found.id, l.text), other.id, l.text), other.id)
+      const now = (so: Catalogue, id: CatalogueItemId, note: CatalogueNote): readonly [Catalogue, CatalogueItemId, CatalogueNote] => [nameKey(found.name) === nameKey(l.text) ? aheadOf(so, id, found.id) : so, id, note]
+      if (other && other.id !== found.id) return now(alsoWritten(notWritten(catalogue, found.id, l.text), other.id, l.text), other.id, { kind: "linked", text: l.text, from: found.name, to: other.name })
       // This receipt's own lines count too: two printed alike and called something else aren't one thing.
       const used = uses(found.id) + lines.filter((x) => x.item === found.id).length
       if (naming === "rename" || (naming === "auto" && used === 0)) {
-        return [alsoWritten(withItem(catalogue, found.id, (i) => ({ ...i, name: given, aliases: i.aliases.filter((a) => nameKey(a) !== nameKey(given)) })), found.id, l.text), found.id]
+        return [alsoWritten(withItem(catalogue, found.id, (i) => ({ ...i, name: given, aliases: i.aliases.filter((a) => nameKey(a) !== nameKey(given)) })), found.id, l.text), found.id, { kind: "renamed", from: found.name, to: given, uses: used }]
       }
       const one = made(found)
-      return now([...notWritten(notWritten(catalogue, found.id, l.text), found.id, given), one], one.id)
+      return now([...notWritten(notWritten(catalogue, found.id, l.text), found.id, given), one], one.id, { kind: "made", text: l.text, from: found.name, to: given, uses: used })
     })()
     const its = next.find((i) => i.id === item)
     return {
-      catalogue: next,
+      catalogue: next, notes: note ? [...notes, note] : notes,
       lines: [...lines, {
         name: given ?? its?.name ?? l.text, amount: signed(l.amount), category: category ?? (its?.categoryID && isInUse(its.categoryID) ? its.categoryID : undefined),
         quantity: l.quantity, unit: unit ?? its?.unit, item
       }]
     }
-  }, { catalogue: before, lines: [] })
+  }, { catalogue: before, lines: [], notes: [] })
   const taxes = (receipt.taxes ?? []).filter((t) => inCents(t.amount) !== 0)
     .map((t): BoughtLine => ({ name: t.name, amount: signed(t.amount), category: undefined, quantity: undefined, unit: undefined, item: undefined }))
   return { ...read, lines: [...read.lines, ...taxes] }

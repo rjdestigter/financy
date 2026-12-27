@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react"
 import { Button, Disclosure, DisclosurePanel, Heading, Switch as Toggle } from "react-aria-components"
 import type { Desk, DeskNow } from "../application/assistant/desk.ts"
 import { clearHistory, whatTheyDid } from "../application/assistant/history.ts"
-import { allowedBy, isOn, presenceWords, type Switch, switchMeans, switchNames } from "../contexts/assistance/index.ts"
+import { allowedBy, type Heard, isOn, type Presence, presence, presenceWords, type Switch, switchMeans, switchNames } from "../contexts/assistance/index.ts"
 import type { Household } from "../contexts/household/index.ts"
 import type { Moment } from "../shared-kernel/index.ts"
 import { ConnectSheet } from "./connect-sheet.tsx"
@@ -18,17 +18,20 @@ export const useDesk = (desk: Desk): DeskNow =>
 
 const lookedAtEvery = 10_000
 
-/** "Claude is connected." */
-export const PresenceLine = ({ desk }: { readonly desk: Desk }) => {
+const useHeard = (desk: Desk): readonly [Heard, Moment] => {
   const { now } = useServices(), { heard } = useDesk(desk), [at, setAt] = useState(now)
   useEffect(() => {
     const timer = setInterval(() => setAt(now()), lookedAtEvery)
     return () => clearInterval(timer)
   }, [now])
   // One that was heard from since is there already.
-  const latest = Math.max(at, ...heard.values()) as Moment
-  return <p className="presence" role="status">{presenceWords(heard, latest)}</p>
+  return [heard, Math.max(at, ...heard.values()) as Moment]
 }
+/** Which assistants are there now. */
+export const usePresence = (desk: Desk): Presence => presence(...useHeard(desk))
+
+/** "Claude is connected." */
+export const PresenceLine = ({ desk }: { readonly desk: Desk }) => <p className="presence" role="status">{presenceWords(...useHeard(desk))}</p>
 
 const Allow = ({ household, session, which }: { readonly household: Household; readonly session: Session; readonly which: Switch }) => (
   <div className="allow">

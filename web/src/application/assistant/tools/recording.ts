@@ -1,6 +1,6 @@
 import { Result } from "effect"
 import { change, type Household, type HouseholdCommand } from "../../../contexts/household/index.ts"
-import { accountPostings, amountKeptBack, leftOver, register, type RegisterRow, tell, type Told, type TypedIn, type TypedLine } from "../../../contexts/ledger/index.ts"
+import { accountPostings, amountKeptBack, balanceOn, isImported, leftOver, register, type RegisterRow, tell, type Told, type TypedIn, type TypedLine } from "../../../contexts/ledger/index.ts"
 import { itemCalled } from "../../../contexts/purchases/index.ts"
 import { type AccountId, type LineId, Money, type RowId } from "../../../shared-kernel/index.ts"
 import { type NotDealt, recordedByItself, refuse, together } from "../../dealing.ts"
@@ -8,8 +8,9 @@ import { isPaidFrom } from "../../receipts.ts"
 import { changeTransaction, recordTransaction } from "../../transactions.ts"
 import { clearable, day, elsewhere, flag, type Given, group, listOf, money, needed, number, oneOf, text, whole } from "../arguments.ts"
 import { accountTyped, categoryNamed, itemNamed, maybe, noteGiven, otherSide, transactionBy, transactionMeant, whichOne } from "../finding.ts"
+import { lineChanges } from "../line-changes.ts"
 import { answers, type Asked, type Answering, did, mayRead, tool } from "../tool.ts"
-import { counted, formatMoney, listed, mediumDate, moveWords, pathOf, rowWords, startUpper } from "../words.ts"
+import { counted, formatMoney, heldAlready, mediumDate, moveWords, pathOf, rowWords, startUpper } from "../words.ts"
 
 /* Transactions an assistant records, changes, or asks the person to delete. */
 
@@ -60,6 +61,7 @@ const record = (given: Given<typeof recording>, asked: Asked) => Result.gen(func
     `Recorded “${row.payee}”: ${move}, dated ${mediumDate(date)}${row.category === undefined || row.isMove ? "" : `, under ${pathOf(h, row.category)}`}.`, `Its id is ${row.row}.`,
     ...(stood ? [`It was matched to ${stood.name}${nominal === undefined ? "" : `, expected ${mediumDate(nominal)}`}, which is now off the forecast.`] : []),
     ...(stood && category === undefined && row.category !== undefined ? ["Its category came from there."] : []),
+    ...(balanceOn(after.ledger, account.id, today) === balanceOn(h.ledger, account.id, today) ? [heldAlready(account)] : []),
     ...(split > 0 ? [lines.length > 0 ? `It's split into ${counted(split, "line")}.` : `The app split it into ${counted(split, "line")} from what it already has for it.`] : [])
   ].join(" "), `recorded ${row.payee} (${move}).`)
 })
@@ -68,6 +70,8 @@ const record = (given: Given<typeof recording>, asked: Asked) => Result.gen(func
 
 /** What a transaction is called to an assistant that may not see it: nothing it wasn't sent is told. */
 const labelled = (asked: Asked, row: RegisterRow): string => mayRead(asked) ? rowWords(asked.household, row) : "the transaction"
+/** Why the bank's facts of it stay. */
+const came = (row: RegisterRow): string => (isImported(row.posting) ? "came from a statement" : "is one side of a transfer whose other side came from a statement")
 /** Its lines that say what changed, or that nothing did. */
 const saved = (asked: Asked, { row, told: { typed: was } }: { readonly row: RegisterRow; readonly told: Told }, typed: TypedIn, command: HouseholdCommand, changes: ReadonlyArray<string>, notes: ReadonlyArray<string> = []): Answering => {
   const { household: h } = asked, after = Result.getOrElse(change(h, command), () => h), now = rowLeft(h, after, typed.account, row.row)
@@ -90,11 +94,12 @@ const editing = {
 }
 
 interface Moved { readonly typed: Pick<TypedIn, "kind" | "account" | "to" | "isArrival">; readonly change: string | undefined }
-/** Whether it's a move between the person's own accounts, and between which, as sent. Accounts are named only as they were sent. */
-const asMove = (h: Household, { isImported, typed }: Told, sent: Pick<Given<typeof editing>, "fromAccount" | "toAccount" | "transfer">, label: string): Result.Result<Moved, NotDealt> => Result.gen(function*() {
+/** Whether it's a move between the person's own accounts, and between which, as sent. `asCameIn`: it was picked by the side it arrived on. Accounts are named only as they were sent. */
+const asMove = (h: Household, { isImported, typed }: Told, asCameIn: boolean, sent: Pick<Given<typeof editing>, "fromAccount" | "toAccount" | "transfer">, label: string): Result.Result<Moved, NotDealt> => Result.gen(function*() {
   const { account, isArrival, kind, to } = typed, { fromAccount, toAccount, transfer } = sent, isOther = fromAccount !== undefined || toAccount !== undefined
   const as = { kind, account, to, isArrival }, isMove = kind === "transfer", same: Moved = { typed: as, change: undefined }
   if (isOther && !(transfer ?? isMove)) return yield* refuse("`toAccount` and `fromAccount` are for a transfer; give transfer: true.")
+  if (transfer === false && isMove && asCameIn && to !== undefined) return { typed: { kind: "moneyIn", account: to, to: undefined, isArrival: undefined }, change: "not a transfer" } as Moved
   if (transfer === false) return isMove ? { typed: { ...as, kind: isArrival ? "moneyIn" : "spending", to: undefined, isArrival: undefined }, change: "not a transfer" } as Moved : same
   if (transfer === undefined && !isOther) return same
   if (!isMove && (typed.lines ?? []).length > 0) return yield* refuse(`${label} is split into lines, each with its own category, so it can't be a transfer. The user can change it in the app.`)
@@ -118,14 +123,17 @@ const asMove = (h: Household, { isImported, typed }: Told, sent: Pick<Given<type
 const edit = (given: Given<typeof editing>, asked: Asked) => Result.gen(function*() {
   const { fresh, household: h, today } = asked, { newAmount, newDate, newPayee } = given, found = yield* transactionMeant(h, given), { row, told } = found, { isImported, typed: was } = told
   const label = labelled(asked, row), Label = startUpper(label), account = yield* maybe(given.newAccount, (n) => accountTyped(h, n)), note = yield* noteGiven(given.note)
-  if (isImported && (newAmount !== undefined || newDate !== undefined || account)) return yield* refuse(`${Label} came from a statement, so its amount, date and account stay as the bank reported them.`)
+  if (isImported && (newAmount !== undefined || newDate !== undefined || account)) return yield* refuse(`${Label} ${came(row)}, so its amount, date and account stay as the bank reported them.`)
   if (newAmount !== undefined && newAmount <= 0) return yield* refuse("`newAmount` should be dollars, more than zero.")
   const lines = was.lines ?? []
   if (newAmount !== undefined && leftOver({ amount: newAmount, lines }) < 0) {
     return yield* refuse(`Its lines add up to${mayRead(asked) ? ` ${formatMoney(Money.sum(lines.map((l) => l.amount)))},` : ""} more than ${formatMoney(newAmount)}. The user can change the lines in the app.`)
   }
   if (newDate !== undefined && newDate > today) return yield* refuse("`newDate` is after today. Something that hasn't happened yet belongs in Scheduled.")
-  const moved = yield* asMove(h, { ...told, typed: { ...was, account: account?.id ?? was.account } }, given, Label), isAmount = newAmount !== undefined && newAmount !== was.amount
+  // A transfer is told from the side it left. Picked by the side it came in on, what's said of its account is of that one.
+  const asCameIn = was.kind === "transfer" && was.account !== row.account && was.to === row.account
+  const placed: TypedIn = account === undefined ? was : asCameIn ? { ...was, to: account.id } : { ...was, account: account.id }
+  const moved = yield* asMove(h, { ...told, typed: placed }, asCameIn, given, Label), isAmount = newAmount !== undefined && newAmount !== was.amount
   // The app's own note lets a pay statement set the amount again; the one given now is right.
   const isOwnNote = isAmount && was.memo === recordedByItself, memo = note ?? (isOwnNote ? "" : was.memo)
   const typed: TypedIn = { ...was, ...moved.typed, ...(isAmount ? { amount: newAmount } : {}), day: newDate ?? was.day, payee: newPayee ?? was.payee, memo, ...(moved.change === undefined ? {} : { category: undefined }) }
@@ -135,7 +143,7 @@ const edit = (given: Given<typeof editing>, asked: Asked) => Result.gen(function
   }
   const changes = [
     isAmount ? `amount ${formatMoney(newAmount)}` : undefined, isOwnNote ? "no longer marked as recorded by the app" : undefined, typed.day === was.day ? undefined : `date ${mediumDate(typed.day)}`,
-    account && account.id !== was.account ? `account ${account.name}` : undefined, typed.payee === was.payee ? undefined : `description “${typed.payee}”`,
+    account && account.id !== row.account ? `account ${account.name}` : undefined, typed.payee === was.payee ? undefined : `description “${typed.payee}”`,
     note === undefined || note === was.memo ? undefined : note === "" ? "note cleared" : `note “${note}”`, moved.change
   ].filter((c) => c !== undefined)
   if (changes.length === 0) return yield* answers(`${Label} already is as asked. Nothing changed.`)
@@ -143,7 +151,9 @@ const edit = (given: Given<typeof editing>, asked: Asked) => Result.gen(function
   const says = isImported && moved.change !== undefined ? [{ domain: "ledger", command: { kind: "sayMove", row: told.row, isMove: typed.kind === "transfer" } } as const] : []
   const { command } = yield* changeTransaction(h, told, isImported ? { ...was, payee: typed.payee, memo } : typed, today, fresh)
   const all = together([command, ...says]), wrong = change(h, all)
-  return yield* Result.isFailure(wrong) ? refuse(wrong.failure.message) : saved(asked, found, typed, all, changes)
+  const other = was.kind === "transfer" && typed.kind !== "transfer" && !isImported ? asCameIn ? was.account : was.to : undefined
+  return yield* Result.isFailure(wrong) ? refuse(wrong.failure.message) : saved(asked, found, typed, all, changes, other === undefined ? []
+    : [`Its other side${mayRead(asked) ? `, in ${h.ledger.accounts.find((a) => a.id === other)?.name},` : ""} was taken out with it, as it isn't a transfer any more.`])
 })
 
 // ── Its lines ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -181,20 +191,6 @@ const lineFrom = (asked: Asked, sent: LineSaid, was: TypedLine, at: string): Res
   }
 })
 
-const howMany = ({ line: { quantity, unit } }: TypedLine): string => [quantity, unit].filter((w) => w !== undefined && w !== "").join(" ") || "none"
-const lineChanges = (was: ReadonlyArray<TypedLine>, now: ReadonlyArray<TypedLine>): ReadonlyArray<string> => {
-  const names = (all: ReadonlyArray<TypedLine>): string => listed(all.map((l) => `“${l.line.name}”`))
-  const each = was.slice(0, now.length).flatMap((a, i) => {
-    const b = now[i]!, what = [
-      a.line.name === b.line.name ? undefined : `renamed “${a.line.name}” to “${b.line.name}”`, a.amount === b.amount ? undefined : `${formatMoney(a.amount)} to ${formatMoney(b.amount)}`,
-      a.category === b.category ? undefined : "category changed", howMany(a) === howMany(b) ? undefined : `quantity ${howMany(a)} to ${howMany(b)}`,
-      a.line.item === b.line.item || a.line.name !== b.line.name ? undefined : b.line.item === undefined ? "no longer linked to a catalogue item" : "linked to another catalogue item"
-    ].filter((w) => w !== undefined)
-    return what.length === 0 ? [] : [`“${b.line.name}”: ${what.join(", ")}`]
-  })
-  return [...each, ...(now.length > was.length ? [`added: ${names(now.slice(was.length))}`] : []), ...(was.length > now.length ? [`taken off: ${names(was.slice(now.length))}`] : [])]
-}
-
 const update = (given: Given<typeof updating>, asked: Asked) => Result.gen(function*() {
   const { fresh, household: h, today } = asked, found = yield* transactionBy(h, given.id), { row, told } = found, { isImported, typed: was } = told, reads = mayRead(asked)
   const label = labelled(asked, row), Label = startUpper(label), before = was.lines ?? [], isMove = was.kind === "transfer", note = yield* noteGiven(given.note)
@@ -209,13 +205,15 @@ const update = (given: Given<typeof updating>, asked: Asked) => Result.gen(funct
   const lines = edited.map((l) => l.made), whatChanged = lineChanges(before, lines), isEdited = whatChanged.length > 0
   if (isMove && lines.length > 0) return yield* refuse("A move between the user's own accounts isn't split into lines.")
   const sum = Money.sum(lines.map((l) => l.amount)), isSummed = given.lines !== undefined || lines.some((l, i) => l.amount !== before[i]?.amount)
-  if (isSummed && lines.length > 0 && sum !== was.amount) {
+  // Lines that left a part over still may.
+  const left = leftOver({ amount: was.amount, lines }), isAllowed = left === 0 || (left > 0 && given.lines === undefined && leftOver(was) > 0)
+  if (isSummed && lines.length > 0 && !isAllowed) {
     return yield* refuse(reads ? `The lines add up to ${formatMoney(sum)}, not the transaction's ${formatMoney(was.amount)}. They must match to the cent.`
       : "The lines don't add up to the transaction's amount. They must match to the cent.")
   }
   const account = (yield* maybe(given.account, (n) => accountTyped(h, n)))?.id ?? was.account, date = given.date ?? was.day, isElsewhere = account !== was.account
   if (isElsewhere || date !== was.day) {
-    if (isImported) return yield* refuse(`${Label} came from a statement, so its account and date stay as the bank reported them.`)
+    if (isImported) return yield* refuse(`${Label} ${came(row)}, so its account and date stay as the bank reported them.`)
     if (isMove) return yield* refuse("A transfer's accounts are changed with edit_transaction.")
     if (date > today) return yield* refuse("`date` is after today. Something that hasn't happened yet belongs in Scheduled.")
   }

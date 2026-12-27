@@ -26,8 +26,10 @@ export const handleConnecting = (isForChecks: boolean, today: () => string, from
   }))
 }
 
-/** The longest the page is waited for, in milliseconds: a little less than the connector waits, so it's told why. */
-const answersWithin = 110_000
+/** How long a page is given to load, in ms. */
+const loadsWithin = 20_000
+/** The longest it's waited for once it's there. The two together are a little less than the connector waits, so it's told why. */
+const answersWithin = 90_000
 
 interface AssistantsOver {
   readonly household: string
@@ -38,14 +40,26 @@ interface AssistantsOver {
 
 export const letAssistantsIn = ({ household, isOwnPage, isQuitting, window }: AssistantsOver): void => {
   let page: WebContents | undefined, listening: Promise<Listening | undefined> | undefined
+  const heard = new WeakSet<WebContents>()
   const waiting = new Map<string, (line: string | undefined) => void>()
   const settle = (id: string, line: string | undefined): void => {
     waiting.get(id)?.(line)
     waiting.delete(id)
   }
-  const answer = (line: string): Promise<string | undefined> => {
-    if (isQuitting()) return Promise.resolve(JSON.stringify(no("The Financy app is closing.")))
-    if (!page || page.isDestroyed()) return Promise.resolve(undefined)
+  /** Those waiting for a page that's loading. */
+  const forPage = new Set<() => void>()
+  const pageThere = (): Promise<void> => page && !page.isDestroyed() ? Promise.resolve() : new Promise((resolve) => {
+    const go = (): void => {
+      clearTimeout(timer)
+      forPage.delete(go)
+      resolve()
+    }, timer = setTimeout(go, loadsWithin)
+    forPage.add(go)
+  })
+  const answer = async (line: string): Promise<string | undefined> => {
+    await pageThere()
+    if (isQuitting()) return JSON.stringify(no("The Financy app is closing."))
+    if (!page || page.isDestroyed()) return JSON.stringify(no("Financy's window isn't answering. Tell the user to look at it, or to quit Financy and open it again."))
     const id = randomUUID(), said = new Promise<string | undefined>((resolve) => waiting.set(id, resolve))
     const late = setTimeout(() => settle(id, JSON.stringify(no("The Financy app isn't answering. Look in the app whether anything changed before you try again."))), answersWithin)
     page.send("assistant:asked", id, line)
@@ -61,9 +75,15 @@ export const letAssistantsIn = ({ household, isOwnPage, isQuitting, window }: As
   ipcMain.on("assistant:ready", (event) => {
     if (!isOwnPage(event.senderFrame?.url)) return
     const { sender } = event
-    if (page !== sender) sender.on("render-process-gone", gone(sender)).on("destroyed", gone(sender)).on("did-start-loading", gone(sender))
+    if (!heard.has(sender)) {
+      heard.add(sender)
+      sender.on("render-process-gone", gone(sender)).on("destroyed", gone(sender)).on("did-start-loading", gone(sender))
+    }
     page = sender
+    for (const go of [...forPage]) go()
     listening ??= listenAt(socketPath(household, process.platform), process.platform, answer, { keyFile: keyFile(household, process.platform) }).catch((e: unknown) => {
+      // The next page tries again.
+      listening = undefined
       sender.send("assistant:trouble", `AI assistants can't reach the app: ${e instanceof Error ? e.message : String(e)}`)
       return undefined
     })

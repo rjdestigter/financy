@@ -19,6 +19,7 @@ import { Payday } from "./icons.tsx"
 import { AmountInPlace } from "./in-place.tsx"
 import { JobControls } from "./job-controls.tsx"
 import { MoneyText } from "./money.tsx"
+import { OpenDocument } from "./open-document.tsx"
 import { OpenedPay } from "./pay-opened.tsx"
 import { Problem } from "./problem.tsx"
 import type { Session } from "./services.ts"
@@ -133,7 +134,7 @@ const YearsTax = ({ household, job, session, today }: OfJob) => {
 const kindNames: Readonly<Record<PayLineKind, string>> = {
   earning: "Pay", incomeTax: "Income tax", cpp: "CPP", cpp2: "CPP2", ei: "EI", qpip: "QPIP", rrsp: "RRSP", deduction: "Deduction", benefit: "Taxable benefit"
 }
-const StatementLines = ({ isQuebec, statement: { items } }: { readonly statement: PayStatement; readonly isQuebec: boolean }) => (
+const StatementLines = ({ isQuebec, session, statement: { document, items, payDate } }: { readonly statement: PayStatement; readonly isQuebec: boolean; readonly session: Session }) => (
   <div className="statement-lines">
     <table>
       <tbody>
@@ -146,11 +147,14 @@ const StatementLines = ({ isQuebec, statement: { items } }: { readonly statement
         ))}
       </tbody>
     </table>
-    <p className="hint">Taxable benefits aren't paid to you; they're taxed as income.</p>
+    <div className="links">
+      <p className="hint">Taxable benefits aren't paid to you; they're taxed as income.</p>
+      <OpenDocument session={session} document={document} text="Open the statement" label={`Open the ${Days.mediumDate(payDate)} statement`} missing={(name) => `The copy of this statement is missing (${name}).`} />
+    </div>
   </div>
 )
 
-const Statements = ({ household, job }: { readonly household: Household; readonly job: Job }) => {
+const Statements = ({ household, job, session }: { readonly household: Household; readonly job: Job; readonly session: Session }) => {
   const [open, setOpen] = useState<string>(), statements = job.statements.toSorted((a, b) => b.payDate - a.payDate), isQuebec = employmentIn(job, household.daysOff.province) === "QC"
   return (
     <section aria-labelledby="pay-statements">
@@ -161,7 +165,7 @@ const Statements = ({ household, job }: { readonly household: Household; readonl
           <table className="pays">
             <Heads household={household} job={job} />
             <tbody>
-              {statements.map((s) => <PayRow key={s.id} pay={s} isOpen={open === s.id} onToggle={() => setOpen(open === s.id ? undefined : s.id)}><StatementLines statement={s} isQuebec={isQuebec} /></PayRow>)}
+              {statements.map((s) => <PayRow key={s.id} pay={s} isOpen={open === s.id} onToggle={() => setOpen(open === s.id ? undefined : s.id)}><StatementLines session={session} statement={s} isQuebec={isQuebec} /></PayRow>)}
             </tbody>
           </table>
         </>
@@ -209,7 +213,7 @@ const JobPage = ({ at, household, job, onRemoved, session, today }: OfJob & { re
       </section>
       <ComingPays household={household} job={job} today={today} coming={coming} />
       <YearsTax {...of} />
-      <Statements household={household} job={job} />
+      <Statements household={household} job={job} session={session} />
       {canRemove(job, at) && <Button className="link warn remove-job" onPress={() => setRemoving(true)}>Remove this job</Button>}
       {removing && <RemoveJob household={household} session={session} job={job} at={at} onClose={() => setRemoving(undefined)} onRemoved={onRemoved} />}
     </>
@@ -243,7 +247,7 @@ const Jobs = ({ household, session, today }: Of) => {
           <div className="card no-job">
             <Payday />
             <h2>No job set up yet</h2>
-            <p>Add your job to see each pay ahead: income tax, CPP and EI the way payroll works them out, with raises.</p>
+            <p>Add your job to see each pay ahead: income tax, CPP and EI the way payroll works them out, with raises. Or ask your AI assistant to add your pay statements (PDFs from your payroll portal) and it's set up from them.</p>
             <Button className="button prominent" onPress={() => setAdding(true)}>Add a Job</Button>
           </div>
         )}

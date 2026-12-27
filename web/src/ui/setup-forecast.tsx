@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react"
 import { Button, Radio, RadioGroup } from "react-aria-components"
-import { type MadeAccount, saying, type SetupDraft } from "../application/setup/draft.ts"
+import type { AccountSaid, MadeAccount } from "../application/setup/draft.ts"
 import { type FirstForecast, firstForecast } from "../application/setup/first-forecast.ts"
 import { foundSince, lowestInWords } from "../application/setup/words.ts"
 import { nameInASentence, type Province, provinceNames } from "../contexts/calendar/index.ts"
@@ -56,7 +56,11 @@ const Lowest = ({ forecast, today }: { readonly forecast: FirstForecast; readonl
   )
 }
 
-const CardQuestion = ({ card, household, onSay }: { readonly card: MadeAccount; readonly household: Household; readonly onSay: (more: Parameters<typeof saying>[2]) => void }) => {
+/** An account that's being set up, and how it's paid when it's a card. */
+type Shown = Pick<MadeAccount, "balance" | "id" | "kind" | "name" | "paidFrom" | "payment">
+type HowPaid = Pick<AccountSaid, "paidFrom" | "payment">
+
+const CardQuestion = ({ card, household, onSay }: { readonly card: Shown; readonly household: Household; readonly onSay: (more: HowPaid) => void }) => {
   const { name, paidFrom, payment } = card, day = payment?.kind === "inFull" ? payment.day : undefined, payers = household.ledger.accounts.filter(isCash)
   const [lastDay, setLastDay] = useState(day ?? 15)
   return (
@@ -105,17 +109,19 @@ const Holidays = ({ onProvince, province }: { readonly province: Province; reado
 }
 
 /** Step 3: the next six weeks of the everyday account, and the day it's lowest. */
-export const SetupForecast = ({ accounts, draft, household, onAccounts, onChange, onProvince, today, unseen }: {
-  readonly household: Household; readonly accounts: ReadonlyArray<MadeAccount>; readonly draft: SetupDraft; readonly today: Day
+export const SetupForecast = <A extends Shown>({ accounts, household, onAccounts, onProvince, onSay, province, today, unseen }: {
+  readonly household: Household; readonly accounts: ReadonlyArray<A>; readonly province: Province; readonly today: Day
   /** How many regular items were found since they were looked at. */
   readonly unseen: number
-  readonly onChange: (next: SetupDraft) => void; readonly onProvince: (p: Province) => void
-  readonly onAccounts: () => void
+  readonly onSay: (card: A, more: HowPaid) => void; readonly onProvince: (p: Province) => void
+  /** To where a balance is typed in, first of all this account's. */
+  readonly onAccounts: (first: A["id"]) => void
 }) => {
   const forecast = useMemo(() => firstForecast(household, today), [household, today])
   const isUnknown = forecast?.account.waitingForBalance === true
   /** Their payments are in it, but not of what was owed on them already, as nothing says how much that is. */
-  const halfKnown = accounts.filter((a) => a.payment && a.payment.kind !== "leftOut" && a.balance === undefined && a.paidFrom === forecast?.account.id).map((a) => a.name)
+  const halfKnown = accounts.filter((a) => a.payment && a.payment.kind !== "leftOut" && a.balance === undefined && a.paidFrom === forecast?.account.id), names = halfKnown.map((a) => a.name)
+  const [missing] = isUnknown ? [forecast.account.id] : halfKnown.map((a) => a.id)
   if (accounts.length === 0) return <StepHeading step={3} lead="Drop one on the Financy window any time.">You're in. The forecast starts with your first download.</StepHeading>
   return (
     <>
@@ -127,17 +133,17 @@ export const SetupForecast = ({ accounts, draft, household, onAccounts, onChange
         )
         : forecast && halfKnown.length > 0
         ? (
-          <StepHeading step={3} lead={`The files for ${halfKnown.join(" and ")} don't say what you owe on ${halfKnown.length === 1 ? "it" : "them"}, so paying that isn't in this yet. Type in ${halfKnown.length === 1 ? "its balance" : "their balances"} today to count it.`}>
+          <StepHeading step={3} lead={`The files for ${names.join(" and ")} don't say what you owe on ${halfKnown.length === 1 ? "it" : "them"}, so paying that isn't in this yet. Type in ${halfKnown.length === 1 ? "its balance" : "their balances"} today to count it.`}>
             Your next six weeks, but one thing is missing.
           </StepHeading>
         )
         : forecast ? <StepHeading step={3}>You're set. Here are your next six weeks.</StepHeading>
         : <StepHeading step={3} lead="With no bank account yet, there's no forecast to show. Drop a chequing download on the Financy window any time.">You're set.</StepHeading>}
       {unseen > 0 && <Problem text={foundSince(unseen)} />}
-      {(isUnknown || halfKnown.length > 0) && <Button className="button" onPress={onAccounts}>{halfKnown.length > 1 ? "Type in the balances" : "Type in the balance"}</Button>}
+      {missing !== undefined && <Button className="button" onPress={() => onAccounts(missing)}>{!isUnknown && halfKnown.length > 1 ? "Type in the balances" : "Type in the balance"}</Button>}
       {!isUnknown && forecast && <Lowest forecast={forecast} today={today} />}
-      {accounts.filter((a) => a.kind === "creditCard").map((a) => <CardQuestion key={a.id} card={a} household={household} onSay={(more) => onChange(saying(draft, a.key, more))} />)}
-      <Holidays province={draft.province} onProvince={onProvince} />
+      {accounts.filter((a) => a.kind === "creditCard" && a.payment).map((a) => <CardQuestion key={a.id} card={a} household={household} onSay={(more) => onSay(a, more)} />)}
+      <Holidays province={province} onProvince={onProvince} />
     </>
   )
 }

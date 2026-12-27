@@ -1,10 +1,11 @@
 import { useSelector } from "@xstate/react"
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { recordWhatsDue } from "../application/dealing.ts"
 import { receiptsAfter } from "../application/receipts.ts"
 import { completeOldPlan } from "../application/retirement/starting.ts"
 import { type Services, ServicesContext, type Session } from "./services.ts"
 import { Refused } from "./refused.tsx"
+import { SetupWithAssistant } from "./setup-assistant.tsx"
 import { isBusy } from "./busy.ts"
 import { Setup } from "./setup.tsx"
 import { Window } from "./window.tsx"
@@ -71,16 +72,27 @@ export const App = ({ services, session }: { readonly session: Session; readonly
   useWindowEvents(session)
   useKeepingUp(session, services)
   const { household, notice } = state.context
+  const [startsAt, setStartsAt] = useState<"welcome" | "accounts">("welcome"), { assistants } = services
   const problem = notice?.kind === "problem" ? notice.text : undefined
   return (
     <ServicesContext value={services}>
       {state.matches("refused")
         ? <Refused session={session} problem={problem} />
+        : household?.preferences.setupPending && assistants
+        ? (
+          <SetupWithAssistant
+            assistants={assistants} household={household} session={session} state={state}
+            onWizard={(at) => {
+              setStartsAt(at)
+              session.send({ type: "startOver" })
+            }}
+          />
+        )
         : household
         ? <Window household={household} session={session} state={state} />
         // While what was set up is put in place too: if that fails, all of it is still here.
         : state.matches("welcome") || state.matches("adopting")
-        ? <Setup session={session} problem={problem} isOpening={state.matches("adopting")} />
+        ? <Setup startsAt={startsAt} session={session} problem={problem} isOpening={state.matches("adopting")} />
         : null}
     </ServicesContext>
   )

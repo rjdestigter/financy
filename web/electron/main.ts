@@ -1,13 +1,15 @@
 import { readFile } from "node:fs/promises"
 import { dirname, extname, join, normalize, sep } from "node:path"
 import { fileURLToPath } from "node:url"
-import { app, BrowserWindow, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, protocol, session, shell } from "electron"
+import { app, BrowserWindow, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, type OpenDialogOptions, protocol, session, shell } from "electron"
 import { handleConnecting, letAssistantsIn } from "./assistants.ts"
 import { showMenus } from "./menu.ts"
 import { type MenuBarItem, showInMenuBar } from "./menu-bar.ts"
 import { handleWealthsimple } from "./wealthsimple.ts"
 import type { TextFile } from "../src/infrastructure/household-file/folder.ts"
 import type { FileSeen } from "../src/application/downloads.ts"
+import { documentKinds } from "../src/application/documents.ts"
+import { documentsFolder } from "../src/infrastructure/documents-folder.ts"
 import { downloadsFolder } from "../src/infrastructure/downloads-folder.ts"
 import { Days } from "../src/shared-kernel/index.ts"
 import { nodeFolder } from "../src/infrastructure/household-file/node-folder.ts"
@@ -63,6 +65,28 @@ const handleDownloads = (): void => {
   ipcMain.handle("downloads:read", fromPage(async (asked) => {
     const { modified, name, size } = (asked ?? {}) as Partial<Record<keyof FileSeen, unknown>>
     return typeof name === "string" && typeof modified === "number" && typeof size === "number" ? downloads.read({ name, modified, size }) : undefined
+  }))
+}
+
+const handleDocuments = (): void => {
+  const documents = documentsFolder(join(household, "Documents"))
+  const name = (asked: unknown): string => {
+    if (typeof asked !== "string") throw new Error("That isn't the name of a file.")
+    return asked
+  }
+  ipcMain.handle("documents:keep", fromPage(async (from, as) => documents.keep(name(from), name(as))))
+  ipcMain.handle("documents:choose", fromPage(async () => {
+    // A copy for checks has nobody to pick one.
+    if (testFolder) return process.env.FINANCY_DOCUMENT
+    const window = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0], asks: OpenDialogOptions = { properties: ["openFile"], filters: [{ name: "PDF or picture", extensions: [...documentKinds] }] }
+    const { filePaths } = await (window ? dialog.showOpenDialog(window, asks) : dialog.showOpenDialog(asks))
+    return filePaths[0]
+  }))
+  ipcMain.handle("documents:open", fromPage(async (asked) => {
+    const at = await documents.find(name(asked))
+    // A copy for checks opens nothing on the screen.
+    if (at !== undefined && !testFolder) await shell.openPath(at)
+    return at !== undefined
   }))
 }
 
@@ -203,6 +227,7 @@ else {
     if (showsMenuBar) menuBar = showInMenuBar(isOwnPage, bringForward)
     handleFolder()
     handleDownloads()
+    handleDocuments()
     // A copy for checks never comes near anyone's sign-in.
     handleWealthsimple(app.getPath("userData"), testFolder ? { standIn: process.env.FINANCY_WEALTHSIMPLE } : undefined, fromPage)
     letAssistantsIn({ household, isOwnPage, isQuitting: () => isQuitting, window: () => BrowserWindow.getAllWindows()[0] })
