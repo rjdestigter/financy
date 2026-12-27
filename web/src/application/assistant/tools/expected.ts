@@ -2,12 +2,12 @@ import { Result } from "effect"
 import { canMark, type ForecastItem, verbOf } from "../../../contexts/forecast/index.ts"
 import type { Household } from "../../../contexts/household/index.ts"
 import { findAccount, register } from "../../../contexts/ledger/index.ts"
-import { type Cents, type Day, Money } from "../../../shared-kernel/index.ts"
+import { type Cents, type Day, Money, nameKey } from "../../../shared-kernel/index.ts"
 import { dontSkip, markAsDone, type NotDealt, refuse, skipThisOne } from "../../dealing.ts"
 import { outlook } from "../../household-forecast.ts"
 import { day, flag, type Given, money, text } from "../arguments.ts"
 import { type Asked, did, mayRead, tool } from "../tool.ts"
-import { formatMoney, mediumDate, shownMove } from "../words.ts"
+import { formatMoney, keysOf, mediumDate, shownMove } from "../words.ts"
 
 /* What the forecast expects, dealt with by an assistant as the person would on screen: it happened, or not this one. */
 
@@ -31,8 +31,8 @@ const meant = ({ due, id, name }: { readonly id: string | undefined; readonly na
       : `Nothing ${what} has that id. It may have been recorded or changed since; look again with get_calendar.`)
   }
   if (name === undefined) return refuse("It needs an `id` from get_calendar, or the item's `name`.")
-  const want = name.toLowerCase(), could = all.filter(canMark), same = could.filter((i) => i.name.toLowerCase() === want)
-  const fits = same.length > 0 ? same : could.filter((i) => i.name.toLowerCase().includes(want)), names = [...new Set(fits.map((i) => i.name))].toSorted()
+  const want = nameKey(name), could = all.filter(canMark), same = could.filter((i) => keysOf(i.name).includes(want))
+  const fits = same.length > 0 ? same : could.filter((i) => keysOf(i.name).some((k) => k.includes(want))), names = [...new Set(fits.map((i) => i.name))].toSorted()
   if (names.length === 0) return refuse(`Nothing ${what} is called “${name}”. Use the name as it is in the app's Scheduled list.`)
   if (names.length > 1) return refuse(`More than one item matches: ${names.slice(0, 8).join(", ")}. Use the full name.`)
   const isOne = (some: ReadonlyArray<ForecastItem>): boolean => new Set(some.map((i) => (i.source.kind === "scheduled" ? i.source.item : i.source.kind === "cardPayment" ? i.source.card : i.source.kind))).size <= 1
