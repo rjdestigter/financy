@@ -155,10 +155,11 @@ type Arrived = ReturnType<typeof paidIn>[number]
  * and rather one that's for the same kind of payment.
  */
 const sidesTogether = (arrived: ReadonlyArray<Arrived>, sent: ReadonlyArray<RegisterRow>, forRegular: (r: RegisterRow) => boolean): ReadonlyArray<Arrived & { readonly sent: RegisterRow | undefined }> => {
+  const oldestFirst = sent.toSorted((a, b) => a.day - b.day)
   const near = (a: Arrived, s: RegisterRow): boolean => s.amount === -a.row.amount && Math.abs(s.day - a.row.day) <= daysOffAtMost
   const ways = [(a: Arrived, s: RegisterRow) => s.entry === a.row.entry, (a: Arrived, s: RegisterRow) => near(a, s) && forRegular(s) !== a.isExtra, near]
   const sides = ways.reduce<ReadonlyMap<Arrived, RegisterRow>>((found, fits) => arrived.reduce((now, a) => {
-    const taken = new Set(now.values()), side = now.has(a) ? undefined : sent.find((s) => !taken.has(s) && fits(a, s))
+    const taken = new Set(now.values()), side = now.has(a) ? undefined : oldestFirst.find((s) => !taken.has(s) && fits(a, s))
     return side ? new Map([...now, [a, side]]) : now
   }, found), new Map())
   return arrived.map((a) => ({ ...a, sent: sides.get(a) }))
@@ -174,9 +175,10 @@ export const paidLately = (h: Household, m: Mortgage, today: Day): ReadonlyArray
   // One whose schedule was deleted since still went to the mortgage: it's filed as an extra payment.
   const isFiledAsExtra = (r: RegisterRow): boolean => r.parts.some((p) => p.category !== undefined && roleOf.get(p.category) === "extraMortgage")
   const forRegular = (r: RegisterRow): boolean => r.posting.settles?.item === m.paymentRuleID
-  const sent = rows.filter((r) => r.account === m.payFromAccountID && r.amount < 0 && (forRegular(r) || (r.posting.settles && plans.has(r.posting.settles.item)) || isFiledAsExtra(r))).toSorted((a, b) => a.day - b.day)
+  const sent = rows.filter((r) => r.account === m.payFromAccountID && r.amount < 0 && (forRegular(r) || (r.posting.settles && plans.has(r.posting.settles.item)) || isFiledAsExtra(r)))
   const arrived = paidIn(m, rows, calendar).filter(({ row }) => row.amount > 0)
   const both = sidesTogether(arrived, sent, forRegular), seen = new Set(both.map((b) => b.sent)), byTerms = interestByTerms(m, rows, calendar, today)
+  // Two for one date keep their turns by the order recorded.
   const regular = sent.filter(forRegular)
   // What's recorded goes by what the bank charged, where that's known.
   const estimated = (row: RegisterRow, sent: RegisterRow | undefined): Cents | undefined => {
