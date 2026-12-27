@@ -131,13 +131,13 @@ export const isPastTheEnd = ({ runsOutAt }: Pick<PlanView, "runsOutAt">, y: Plan
 
 // ── One age ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const played: ReadonlySet<Account["kind"]> = new Set(["chequing", "savings", "investment"])
+const played: ReadonlySet<Account["kind"]> = new Set(["chequing", "savings", "cash", "investment"])
 interface Held { readonly account: Account; readonly amount: Cents }
 /** Every account at an age: money, then the home and what's owed, where there was or is any. */
 export const accountsAt = (h: Household, now: AtAge, at: AtAge): { readonly money: ReadonlyArray<Held>; readonly others: ReadonlyArray<Held>; readonly net: Cents } => {
   const of = (all: ReadonlyArray<Account>): ReadonlyArray<Held> => all.map((account) => ({ account, amount: at.balances.get(account.id) ?? Money.zero }))
   const money = of(h.ledger.accounts.filter((a) => played.has(a.kind)))
-  const others = of(h.ledger.accounts.filter((a) => !played.has(a.kind) && a.kind !== "cash")).filter(({ account, amount }) => amount !== 0 || (now.balances.get(account.id) ?? 0) !== 0)
+  const others = of(h.ledger.accounts.filter((a) => !played.has(a.kind))).filter(({ account, amount }) => amount !== 0 || (now.balances.get(account.id) ?? 0) !== 0)
   return { money, others, net: Money.sum([...money, ...others].map((x) => x.amount)) }
 }
 
