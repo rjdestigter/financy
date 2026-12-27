@@ -24,7 +24,10 @@ test("the packed app keeps a household, and its own program lets an assistant in
   expect(existsSync(folder), "nobody's household is there yet").toBe(false)
 
   const app = await _electron.launch({
-    executablePath: program, args: process.getuid?.() === 0 ? ["--no-sandbox"] : [], env: { ...env as Record<string, string>, ...at, FINANCY_FOLDER: join(own, "not here"), FINANCY_TODAY: "2020-01-01" }
+    executablePath: program, args: process.getuid?.() === 0 ? ["--no-sandbox"] : [],
+    // Otherwise Playwright turns it off on Linux. Only the installed one has Ubuntu's leave for it.
+    chromiumSandbox: env["FINANCY_PROGRAM"] !== undefined && process.getuid?.() !== 0,
+    env: { ...env as Record<string, string>, ...at, FINANCY_FOLDER: join(own, "not here"), FINANCY_TODAY: "2020-01-01" }
   })
   const page = await app.firstWindow()
   await page.getByRole("button", { name: "Try a sample household" }).click()
