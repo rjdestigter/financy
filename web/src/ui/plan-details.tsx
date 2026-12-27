@@ -93,13 +93,13 @@ export const SellingYourHome = (of: OfView) => {
 // ── Pensions ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const aYear = (dollars: number): string => `${whole(Money.rounded(dollars * 100))} a year`
-const timesTwelve = (monthly: Cents | undefined): Cents | undefined => (monthly === undefined || monthly <= 0 ? undefined : Money.cents(monthly * 12))
+const timesTwelve = (monthly: Cents | undefined): Cents | undefined => (monthly === undefined || monthly < 0 ? undefined : Money.cents(monthly * 12))
 const aMonth = (yearly: Cents | undefined): Cents | undefined => (yearly === undefined ? undefined : Money.rounded(yearly / 12))
 
 export const GovernmentPensions = (of: OfPlan) => {
   const { household, plan, today } = of, benefits = planAhead(household, today)?.benefits[0], { cppAt65, cppMonthlyAt60, cppMonthlyAt70, cppStartAge, oasStartAge, yearsInCanada } = plan
   const set = <K extends keyof RetirementPlan>(what: string, key: K, value: RetirementPlan[K] | undefined) =>
-    tryPlan(of, what, (p) => (value === undefined ? without(p, key) as RetirementPlan : { ...p, [key]: value })), monthly = (n: Cents | undefined) => (n !== undefined && n > 0 ? n : undefined)
+    tryPlan(of, what, (p) => (value === undefined ? without(p, key) as RetirementPlan : { ...p, [key]: value })), monthly = (n: Cents | undefined) => (n !== undefined && n >= 0 ? n : undefined)
   const on = (age: number) => dayAt(plan, age, today)
   return (
     <section aria-labelledby="government-pensions">
