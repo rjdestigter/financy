@@ -3,7 +3,7 @@ import { change, type Household, type HouseholdCommand, jobsOf } from "../../con
 import { type FeedItem, type HeldAccount, type InvestmentsCommand, type SyncRead, taxFiguresOf, useOf } from "../../contexts/investments/index.ts"
 import { accountPostings, type Category, type Ledger, type RecordedEntry, refiled, register, type RegisterRow, registerRows, withoutOtherSide } from "../../contexts/ledger/index.ts"
 import { jobsIn } from "../../contexts/payroll/index.ts"
-import { type AccountId, type CategoryId, type Day, Days, type EntryId, Money, nameKey } from "../../shared-kernel/index.ts"
+import { type AccountId, type CategoryId, type Day, Days, type EntryId, Money, nameKey, type RowId } from "../../shared-kernel/index.ts"
 import { type Dealing, type Dealt, doing, type Fresh, NotDealt, together } from "../dealing.ts"
 import { withRows } from "../import-file.ts"
 import { type MovedRow, withMovesJoined } from "../statement-entries.ts"
@@ -43,10 +43,18 @@ const idOf = (item: FeedItem): string => `ws:${item.id}`
 const syncedRows = (ledger: Ledger): ReadonlyMap<string, RegisterRow> =>
   new Map(register(ledger).flatMap((r) => (r.posting.bank?.fingerprint?.startsWith("ext|ws:") ? [[r.posting.bank.fingerprint.slice("ext|".length), r] as const] : [])))
 
+/** The accounts here that rows from earlier went to or came from. */
+const otherAccounts = ({ investments: { links }, ledger }: Household, feed: ReadonlyArray<FeedItem>): ReadonlyMap<RowId, AccountId> => {
+  const here = syncedRows(ledger), linked = new Map(links.map((l) => [l.wealthsimple, l.account]))
+  return new Map(feed.flatMap((item) => {
+    const row = here.get(idOf(item))?.row, other = linked.get(item.otherAccountID ?? "")
+    return row && other && useOf(item) === "move" ? [[row, other] as const] : []
+  }))
+}
+
 /** Rows from earlier that are read differently now: they're taken out, or become moves. One that a person filed stays as it is. */
 const putRight = (h: Household, feed: ReadonlyArray<FeedItem>, { id }: Fresh): ReadonlyArray<HouseholdCommand> => {
-  const { investments: { links }, ledger } = h
-  const here = syncedRows(ledger), linked = new Map(links.map((l) => [l.wealthsimple, l.account]))
+  const { ledger } = h, here = syncedRows(ledger)
   const before = new Map(ledger.entries.flatMap((e) => (e.kind === "recorded" ? [[e.id, e] as const] : []))), now = new Map<EntryId, RecordedEntry | undefined>()
   const ours = ledger.categories.find((c) => c.role === "interest")?.id
   const isUnfiled = (r: RegisterRow): boolean => {
@@ -71,9 +79,9 @@ const putRight = (h: Household, feed: ReadonlyArray<FeedItem>, { id }: Fresh): R
       const { awaitingReview: _, needsReview: __, ...posting } = p
       return posting
     }) })
-    return [{ row: r.row, day: r.day, otherAccount: item.otherAccountID === undefined ? undefined : linked.get(item.otherAccountID) }]
+    return [{ row: r.row, day: r.day }]
   })
-  const all = [...withMovesJoined(h, now, moved)], revised = all.flatMap(([, e]) => e ?? []), removed = all.flatMap(([id, e]) => (e ? [] : [id]))
+  const all = [...withMovesJoined(h, now, moved, otherAccounts(h, feed))], revised = all.flatMap(([, e]) => e ?? []), removed = all.flatMap(([id, e]) => (e ? [] : [id]))
   // One for each account an entry was in, and is in now: two at the most.
   return all.length === 0 ? [] : [{ domain: "ledger", command: { kind: "recordStatement", added: [], revised, removed, adjustments: Array.from({ length: 4 * all.length }, () => id() as EntryId) } }]
 }
@@ -93,7 +101,7 @@ const bringIn = (h: Household, feed: ReadonlyArray<FeedItem>, today: Day, fresh:
       ...(use === "move" ? { filedAs: { kind: "move" as const } } : use === "income" && category !== undefined ? { filedAs: { kind: "category" as const, category } } : {})
     }
   })
-  const { command, record } = withRows(ready, { format: "Wealthsimple", rows }, { name: "Wealthsimple sync" }, [], today, fresh)
+  const { command, record } = withRows(ready, { format: "Wealthsimple", rows }, { name: "Wealthsimple sync" }, [], today, fresh, otherAccounts(ready, feed))
   return { commands: [...commands, command], added: record.added, toReview: record.needsReview }
 }
 

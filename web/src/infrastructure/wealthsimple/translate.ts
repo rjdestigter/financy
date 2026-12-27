@@ -84,7 +84,9 @@ export const readHolding = (account: HeldAccount) => (p: unknown): Holding | und
   const percentage = number(at(p, "percentageOfAccount")), share = percentage === undefined || account.value === undefined ? undefined : Money.cents(Math.round((account.value * percentage) / 100))
   const value = asPriced === 0 || currency === "CAD" ? asPriced ?? share : share
   if (value === undefined) throw new Error("A holding came without what it's worth in Canadian dollars.")
-  const bookValue = paid === undefined || currency === "CAD" ? paid : asPriced === undefined || asPriced === 0 ? undefined : Money.cents(Math.round((paid * value) / asPriced))
+  // What was paid can be in another currency than the price. Only one in the same goes by the price's ratio.
+  const paidIn = textAt(p, "bookValue", "currency") ?? currency
+  const bookValue = paid === undefined || paidIn === "CAD" ? paid : paidIn !== currency || asPriced === undefined || asPriced === 0 ? undefined : Money.cents(Math.round((paid * value) / asPriced))
   return {
     accountID: account.id, securityID, symbol: textAt(security, "stock", "symbol") ?? securityID, name: textAt(security, "stock", "name") ?? "", securityType: textAt(security, "securityType") ?? "",
     quantity: number(at(p, "quantity")) ?? 0, value, currency, ...(bookValue === undefined ? {} : { bookValue })

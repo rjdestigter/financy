@@ -120,7 +120,7 @@ export const isClosingNow = (h: Household, { account: id, known }: Closing): boo
 }
 
 /** Brings rows in, each to the account it's given or that answers to what the file calls it. */
-export const withRows = (h: Household, { closing, format, rows }: Pick<PlacedFile, "rows"> & { readonly format: From; readonly closing?: Closing }, file: Pick<FileToImport, "name" | "whose">, made: ReadonlyArray<string>, today: Day, fresh: Fresh): Imported => {
+export const withRows = (h: Household, { closing, format, rows }: Pick<PlacedFile, "rows"> & { readonly format: From; readonly closing?: Closing }, file: Pick<FileToImport, "name" | "whose">, made: ReadonlyArray<string>, today: Day, fresh: Fresh, saidHere?: ReadonlyMap<RowId, AccountId>): Imported => {
   const accounts = accountsHere(h), owners = new Map([...ownersAmong(accounts)(rows), ...(file.whose ?? [])])
   const own = rows.toSorted(oldestFirst).flatMap((row) => {
     const account = findAccount(h.ledger, (row.account ?? owners.get(row.accountText)) as AccountId)
@@ -133,7 +133,7 @@ export const withRows = (h: Household, { closing, format, rows }: Pick<PlacedFil
     return f.isHere ? [] : [{ ...r, fingerprint: f.fingerprint }]
   })
   const closes = closing !== undefined && isClosingNow(h, closing)
-  const { needCategory, matched, replaced, ...entries } = statementEntries(h, closes ? added.map((r) => ({ ...r, isInBalance: true })) : added, fresh)
+  const { needCategory, matched, replaced, ...entries } = statementEntries(h, closes ? added.map((r) => ({ ...r, isInBalance: true })) : added, fresh, saidHere)
   const sides = (some: typeof entries.added): number => some.reduce((n, e) => n + e.postings.filter((p) => p.to === "account").length, 0)
   const recorded: HouseholdCommand = {
     domain: "ledger",
