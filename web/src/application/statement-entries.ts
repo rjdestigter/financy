@@ -58,13 +58,14 @@ const recognisables = (h: Household, account: AccountId, first: Day, last: Day):
     payments: paymentsNear(item, first, last, calendar, (payment) => size(item, payment)?.amount ?? scheduledAmount(item, payment.nominal, inflation))
   }))
   if (mortgage?.payFromAccountID !== account) return items
-  const due = (schedule: typeof mortgage.paymentSchedule, amountOf: (nominal: Day) => Cents) =>
+  const due = (schedule: typeof mortgage.paymentSchedule, amountOf: (on: { readonly nominal: Day; readonly actual: Day }) => Cents) =>
     occurrences(schedule, Days.addDays(first, -recognisedFrom), Days.addDays(last, recognisedThrough), calendar)
-      .map((o) => ({ nominal: o.nominal, turn: o.turn, days: [o.actual], amount: Money.negate(amountOf(o.nominal)) }))
+      .map((o) => ({ nominal: o.nominal, turn: o.turn, days: [o.actual], amount: Money.negate(amountOf(o)) }))
   return [
     ...items,
-    { key: mortgage.paymentRuleID, matchText: mortgage.paymentMatchText, isRough: false, payments: due(mortgage.paymentSchedule, (d) => paymentOn(mortgage, d)?.amount ?? Money.zero) },
-    ...mortgage.extras.map((x): Recognisable => ({ key: x.id, matchText: x.matchText, isRough: true, payments: due(x.schedule, (d) => amountOn(x.amount, d)) }))
+    // The amount in force on the day it's made, as the forecast has it.
+    { key: mortgage.paymentRuleID, matchText: mortgage.paymentMatchText, isRough: false, payments: due(mortgage.paymentSchedule, ({ actual }) => paymentOn(mortgage, actual)?.amount ?? Money.zero) },
+    ...mortgage.extras.map((x): Recognisable => ({ key: x.id, matchText: x.matchText, isRough: true, payments: due(x.schedule, ({ nominal }) => amountOn(x.amount, nominal)) }))
   ]
 }
 

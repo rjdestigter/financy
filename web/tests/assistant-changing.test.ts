@@ -136,6 +136,8 @@ describe("set_balance", () => {
   it("needs both, and an account it knows", () => {
     expect(whyNot(start, "set_balance", { account: "TFSA" })).toBe("It needs the `balance`, in dollars. Nothing was changed.")
     expect(whyNot(start, "set_balance", { account: "RRSP2", balance: 1 })).toContain("No account is called “RRSP2”.")
+    expect(whyNot(start, "set_balance", { account: "Mortgage", balance: -1 })).toBe("A mortgage's `balance` is what's still owed, so it can't be below zero. Nothing was changed.")
+    expect(shows(does(start, "set_balance", { account: "Mortgage", balance: 0 }).h, "Mortgage")).toBeCloseTo(0)
   })
 })
 
