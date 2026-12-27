@@ -68,6 +68,14 @@ describe("mark_paid", () => {
     expect(does(h, "skip_occurrence", { name: "Telus", due: "2026-12-11" }).text).toContain("Dec 11, 2026")
     expect(does(h, "mark_paid", { id: expected(h, "Telus")[0]!.id }).ok).toBe(true)
   })
+  it("never passes on an account number typed into an item's name, and knows the item without it", () => {
+    const { items } = start.scheduling, h = { ...start, scheduling: { ...start.scheduling, items: items.map((i) => (i.name === "Enmax" ? { ...i, name: "Enmax 4021-7788 90" } : i)) } }, name = "Enmax …"
+    const told = [
+      whyNot(h, "mark_paid", { name: "Enmax", due: "2060-01-26" }), whyNot(h, "edit_scheduled_item", { name, amount: 5 }), does(h, "mark_paid", { name }).text, does(h, "edit_scheduled_item", { name, active: false }).text
+    ]
+    for (const text of told) expect(text).toContain("Enmax …")
+    expect(told.join(" ")).not.toMatch(/4021|7788/)
+  })
   it("says why it can't", () => {
     expect(whyNot(start, "mark_paid", {})).toBe("It needs an `id` from get_calendar, or the item's `name`. Nothing was changed.")
     expect(whyNot(start, "mark_paid", { name: "Bell" })).toBe("Nothing expected is called “Bell”. Use the name as it is in the app's Scheduled list. Nothing was changed.")

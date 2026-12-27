@@ -7,7 +7,7 @@ import { type NotDealt, refuse } from "../../dealing.ts"
 import { day, type Given, text } from "../arguments.ts"
 import { howOften } from "../how-often.ts"
 import { type Asked, dollars, shows, tool } from "../tool.ts"
-import { iso, withoutNumbers } from "../words.ts"
+import { iso, keysOf, withoutNumbers } from "../words.ts"
 
 /* What each bill was made of, as the Bills screen shows it. */
 
@@ -27,8 +27,6 @@ const takes = {
 // ── Which biller ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const quoted = (names: ReadonlyArray<string>): string => names.map((n) => `“${withoutNumbers(n)}”`).join(", ")
-/** A name fits as it is, and without its long number. */
-const keysOf = (name: string): ReadonlyArray<string> => [name, withoutNumbers(name)].map(nameKey).filter((k) => k !== "")
 
 /** Every biller called that, or else the only one whose name has it in it or is in it. */
 const billersNamed = (h: Household, all: ReadonlyArray<BillerHere>, sent: string): Result.Result<ReadonlyArray<BillerHere>, NotDealt> => {
