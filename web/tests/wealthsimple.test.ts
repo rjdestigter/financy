@@ -511,11 +511,16 @@ describe("the year's figures for tax", () => {
   })
   it("keep what a file from before has in all, for an account that's gone", async () => {
     const both = [typed("rA", "SELF_DIRECTED_RRSP"), typed("rB", "MANAGED_RRSP")], feed = [happened("a", "rA", "DEPOSIT/EFT", 3000, "2026-02-03"), happened("b", "rB", "DEPOSIT/EFT", 2000, "2026-02-03")]
-    const { h } = await sync(start(), both, feed, "2026-06-10"), link = h.investments.wealthsimple!, old: Household = { ...h, investments: { ...h.investments, wealthsimple: { ...link, seen: link.seen!.map(({ id, type }) => ({ id, type })) } } }
+    const { h } = await sync(start(), both, feed, "2026-06-10"), link = h.investments.wealthsimple!, { whose: _, ...withoutWhose } = link, old: Household = { ...h, investments: { ...h.investments, wealthsimple: { ...withoutWhose, seen: link.seen!.map(({ id, type }) => ({ id, type })) } } }
     const later = [...feed, happened("c", "rB", "DEPOSIT/EFT", 100, "2026-07-20")], after = await inOrder(old, [[both[1]!], feed, "2026-07-10"], [[both[1]!], later, "2026-08-10"])
     expect(figures(after)?.rrsp).toBe(5100)
     // Somebody else's accounts say nothing of what was in these.
     expect(figures(await inOrder(old, [[typed("rC", "SELF_DIRECTED_RRSP")], [], "2026-07-10"]))?.rrsp).toBe(0)
+  })
+  it("don't count what somebody else paid in, also with an account of the two", async () => {
+    const joint = typed("joint", "CASH"), mine = await inOrder(start(), [[typed("rA", "SELF_DIRECTED_RRSP"), joint], [happened("a", "rA", "DEPOSIT/EFT", 3000, "2026-02-03")], "2026-06-10"])
+    const again = await sync(mine, [joint], [], "2026-07-10"), theirs = await sync(mine, [joint], [], "2026-07-10", { whose: "identity-2" })
+    expect([figures(again.h)?.rrsp, figures(theirs.h)?.rrsp]).toEqual([3000, 0])
   })
   it("fill in the accounts seen, for a file from before they were kept (RI-95)", async () => {
     const { h } = await sync(start(), three, [], "2026-06-10"), { seen: _, ...link } = h.investments.wealthsimple!, old: Household = { ...h, investments: { ...h.investments, wealthsimple: link } }

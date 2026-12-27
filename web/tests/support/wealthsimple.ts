@@ -34,6 +34,8 @@ export interface World {
   holdings?: Readonly<Record<string, ReadonlyArray<unknown>>>
   /** Asked for after a password. */
   code?: string
+  /** Who signs in. */
+  whose?: string
   password?: string
   /** What a sign-in gives, when that isn't what was asked for. */
   grants?: unknown
@@ -90,7 +92,7 @@ export const standIn = (world: World) => {
     const { hostname, pathname } = new URL(address)
     if (hostname === "my.wealthsimple.com" && pathname === "/app/login") return reply(`<script src="https://cdn.wealthsimple.com/app-0a1b.js"></script>`)
     if (pathname === "/app-0a1b.js") return reply(`{"production":{x:1,clientId:"abc123"}}`)
-    if (pathname.endsWith("/token/info")) return reply({ identity_canonical_id: "identity-1" })
+    if (pathname.endsWith("/token/info")) return reply({ identity_canonical_id: world.whose ?? "identity-1" })
     if (pathname.endsWith("/authentication/options")) return reply({ options: { challenge: "sign-this", allowCredentials: [{ type: "public-key", id: "a" }], rpId: "wealthsimple.com" }, challenge_key: "key-1" })
     if (pathname.endsWith("/login_challenge")) return reply({ status: (world.approvals?.length ?? 0) > 1 ? world.approvals!.shift() : world.approvals?.[0] })
     if (pathname.endsWith("/token")) {
