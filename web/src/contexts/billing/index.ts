@@ -1,6 +1,6 @@
 export { Bill, Biller, BillLine, BillTemplate, BillTemplateLine, hasTemplate, Meter, totalOfBill } from "./bill.ts"
 export { asBill, BillFile, BillRefusal, checkedBill, isBillFile, readBill } from "./bill-file.ts"
-export { type Billing, type BillingCommand, type BillingFacts, handleBilling, withoutBillers } from "./billing.ts"
+export { type Billing, type BillingCommand, type BillingFacts, billsInto, handleBilling, refiledBilling, withoutBillers } from "./billing.ts"
 export { type Charge, chargesOn, estimate, isMetered, totalOfCharges, typicalBill } from "./estimate.ts"
 export { type ExpectedBill, expectedBills } from "./expected.ts"
 export { billFrom, type FiledBill, type Named } from "./filing.ts"

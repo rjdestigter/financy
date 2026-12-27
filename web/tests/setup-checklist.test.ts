@@ -63,7 +63,7 @@ describe("finishing it", () => {
     expect([done.preferences.setupPending, done.preferences.nextSteps]).toEqual([undefined, true])
   })
   it("the province is changed there", () => {
-    const moved = Result.getOrThrow(change(empty(), { domain: "daysOff", command: { kind: "setProvince", province: "QC" } }))
+    const moved = Result.getOrThrow(change(empty(), { domain: "daysOff", command: { kind: "setProvince", province: "QC", today } }))
     expect(moved.daysOff).toEqual({ ...empty().daysOff, province: "QC" })
   })
 })

@@ -32,12 +32,20 @@ interface YearOff {
   readonly byDay: ReadonlyMap<Day, Holiday>
 }
 
+/** A year's holidays with who has them off, as the household says. */
+export const holidaysOf = (year: number, { holidayOverrides, province }: DaysOff): ReadonlyArray<Holiday> =>
+  holidaysIn(year, province).map((h) => ({ ...h, bank: holidayOverrides[h.id]?.bank ?? h.bank, payroll: holidayOverrides[h.id]?.payroll ?? h.payroll }))
+
+/** Says who has a holiday off. What's usual where the household lives isn't kept. */
+export const withHoliday = (off: DaysOff, id: string, who: CalendarKind, isOff: boolean): DaysOff => {
+  // Who usually has it off is the same every year.
+  const anyYear = 2026, { [id]: was = {}, ...others } = off.holidayOverrides, { [who]: _, ...rest } = was, usual = holidaysIn(anyYear, off.province).find((h) => h.id === id)?.[who]
+  const now = isOff === usual ? rest : { ...rest, [who]: isOff }
+  return { ...off, holidayOverrides: Object.keys(now).length === 0 ? others : { ...others, [id]: now } }
+}
+
 const yearOff = (year: number, off: DaysOff): YearOff => {
-  const all = holidaysIn(year, off.province).map((h) => ({
-    ...h,
-    bank: off.holidayOverrides[h.id]?.bank ?? h.bank,
-    payroll: off.holidayOverrides[h.id]?.payroll ?? h.payroll
-  }))
+  const all = holidaysOf(year, off)
   return {
     bank: new Set(all.filter((h) => h.bank).map((h) => h.observed)),
     payroll: new Set(all.filter((h) => h.payroll).flatMap((h) => (h.payrollDay === undefined ? [] : [h.payrollDay]))),

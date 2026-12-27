@@ -1,7 +1,7 @@
 import { Match, Schema } from "effect"
 import { CsvLayout } from "./csv-layout.ts"
 import { PayeeRule } from "./payee-rule.ts"
-import { AccountId, Day, Moment, PartId } from "../../shared-kernel/index.ts"
+import { AccountId, type CategoryId, Day, Moment, PartId } from "../../shared-kernel/index.ts"
 
 export * from "./bank-file.ts"
 export { CsvLayout } from "./csv-layout.ts"
@@ -65,6 +65,10 @@ export type ImportingCommand =
   | { readonly kind: "link"; readonly link: BankLink }
   /** The page its statements are downloaded from, or that there's none. */
   | { readonly kind: "setDownloadPage"; readonly account: AccountId; readonly page: string | undefined }
+  /** The text its files know an account by, or that there's none. */
+  | { readonly kind: "setImportKey"; readonly account: AccountId; readonly importKey: string | undefined }
+  /** The endings of the cards that pay from an account, all of them. */
+  | { readonly kind: "setCardNumbers"; readonly account: AccountId; readonly cardNumbers: ReadonlyArray<string> }
   | { readonly kind: "keepRecord"; readonly record: ImportRecord }
   /** Rules are looked at from the first to the last. */
   | { readonly kind: "addRule"; readonly rule: PayeeRule; readonly at: "first" | "last" }
@@ -76,6 +80,8 @@ const linked = (links: ReadonlyArray<BankLink>, link: BankLink): ReadonlyArray<B
   return links.some(isIts) ? links.map((l) => (isIts(l) ? { ...l, ...link } : l)) : [...links, link]
 }
 
+const withoutKey = ({ importKey: _, ...link }: BankLink): BankLink => link
+const withoutCards = ({ cardNumbers: _, ...link }: BankLink): BankLink => link
 const withoutPage = ({ downloadPage: _, ...link }: BankLink): BankLink => link
 
 export const handleImporting = (importing: Importing, command: ImportingCommand): Importing => {
@@ -83,9 +89,20 @@ export const handleImporting = (importing: Importing, command: ImportingCommand)
   return Match.value(command).pipe(Match.discriminatorsExhaustive("kind")({
     keepRecord: ({ record }) => ({ ...importing, history: [record, ...history] }),
     setDownloadPage: ({ account, page }) => ({ ...importing, links: page === undefined ? links.map((l) => (l.account === account ? withoutPage(l) : l)) : linked(links, { account, downloadPage: page }) }),
+    setImportKey: ({ account, importKey }) => ({
+      ...importing, links: importKey === undefined ? links.map((l) => (l.account === account ? withoutKey(l) : l)) : linked(links, { account, importKey })
+    }),
+    setCardNumbers: ({ account, cardNumbers }) => ({ ...importing, links: linked(links, { account, cardNumbers }).map((l) => (l.account === account && cardNumbers.length === 0 ? withoutCards(l) : l)) }),
     link: ({ link }) => ({ ...importing, links: linked(links, link) }),
     addRule: ({ at, rule }) => ruled(at === "first" ? [rule, ...payeeRules] : [...payeeRules, rule]),
     changeRule: ({ rule }) => ruled(payeeRules.map((r) => (r.id === rule.id ? rule : r))),
     removeRule: ({ rule }) => ruled(payeeRules.filter((r) => r.id !== rule))
   }))
 }
+
+/** Payees that rules file under one category, under another. */
+export const refiledRules = (importing: Importing, from: CategoryId, into: CategoryId): Importing => ({
+  ...importing, payeeRules: importing.payeeRules.map((r) => (r.categoryID === from ? { ...r, categoryID: into } : r))
+})
+/** What it knew an account's files by goes with the account. */
+export const withoutLinkOf = (importing: Importing, account: AccountId): Importing => ({ ...importing, links: importing.links.filter((l) => l.account !== account) })

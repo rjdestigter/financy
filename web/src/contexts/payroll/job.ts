@@ -122,3 +122,9 @@ export const nextYearlyRaise = (job: Job, after: Day, startsOn: Day): Day => {
   const from = Days.latest(after, startsOn), first = Days.day(Days.civil(from).year, raiseMonthOf(job), 1)
   return first > from ? first : Days.addMonths(first, 12)
 }
+
+/** The payroll without an account that isn't there any more, where contributions went. */
+export const withoutRrspAccount = ({ main, others }: Payroll, account: AccountId): Payroll => {
+  const without = ({ rrspAccountID, ...job }: Job): Job => ({ ...job, ...(rrspAccountID === undefined || rrspAccountID === account ? {} : { rrspAccountID }) })
+  return { ...(main && { main: without(main) }), ...(others && { others: others.map(without) }) }
+}

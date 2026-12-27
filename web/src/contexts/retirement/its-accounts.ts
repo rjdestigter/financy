@@ -39,3 +39,16 @@ export const extraChoices = (plan: Pick<RetirementPlan, "moves">, accounts: Read
   const everyday = everydayAccountOf(plan, accounts)?.id
   return accounts.filter((a) => (a.kind === "savings" || a.kind === "investment") && a.registration === undefined && a.id !== everyday)
 }
+
+/** Whether the plan sells what's in an account: it can't do without. */
+export const sellsFrom = ({ homeSale }: Pick<RetirementPlan, "homeSale">, account: AccountId): boolean => homeSale?.homeAccountID === account
+
+/** The plan without an account that isn't there any more: where it was picked, the app picks again. */
+export const planWithoutAccount = ({ accounts, homeSale, moves, ...plan }: RetirementPlan, account: AccountId): RetirementPlan => {
+  const left = (all: ReadonlyArray<AccountId>): ReadonlyArray<AccountId> => all.filter((id) => id !== account), isIts = (id: AccountId | undefined): boolean => id === undefined || id === account
+  const sale = ({ intoAccountID, ...s }: NonNullable<RetirementPlan["homeSale"]>) => ({ ...s, ...(isIts(intoAccountID) ? {} : { intoAccountID: intoAccountID! }) })
+  const moved = ({ accountID, extraInto, order, ...m }: NonNullable<RetirementPlan["moves"]>) => ({
+    ...m, ...(isIts(accountID) ? {} : { accountID: accountID! }), ...(isIts(extraInto) ? {} : { extraInto: extraInto! }), ...(order && { order: left(order) })
+  })
+  return { ...plan, ...(accounts && { accounts: left(accounts) }), ...(homeSale && { homeSale: sale(homeSale) }), ...(moves && { moves: moved(moves) }) }
+}

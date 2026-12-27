@@ -4,7 +4,7 @@ import { type Catalogue, CatalogueItem } from "./catalogue.ts"
 import { type CatalogueCommand, type CatalogueRefusal, editCatalogue } from "./editing.ts"
 import { Receipt } from "./receipt-file.ts"
 
-export { type Catalogue, CatalogueItem, itemCalled, withItem } from "./catalogue.ts"
+export { type Catalogue, CatalogueItem, itemCalled, refiledCatalogue, withItem } from "./catalogue.ts"
 export { type CatalogueCommand, CatalogueRefusal } from "./editing.ts"
 export * from "./history.ts"
 export * from "./item-list.ts"

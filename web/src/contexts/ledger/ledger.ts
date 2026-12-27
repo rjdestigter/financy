@@ -2,13 +2,18 @@ import { Match, Result, Schema } from "effect"
 import {
   type AccountId, type CatalogueItemId, type CategoryId, type Cents, Day, Days, type EntryId, type LineId, type Moment, Money, remembered, type RowId, type ScheduledItemId
 } from "../../shared-kernel/index.ts"
-import { Account, type CardPaymentKey, type CardPaymentMove, groupOf, type KnownBalance, type CardHabit, isCash } from "./account.ts"
-import { Category, type CategoryRole, type NewCategory, problemWithMoving, problemWithNewCategory, problemWithRenaming, withCategory, withCategoryMoved } from "./category.ts"
+import {
+  Account, type AccountDetails, type CardHabit, type CardPaymentKey, type CardPaymentMove, describedAs, groupOf, isCash, type KnownBalance, problemWithDetails
+} from "./account.ts"
+import {
+  Category, type CategoryRole, type GroupDetails, neighbourOf, type NewCategory, problemWithMerging, problemWithMoving, problemWithNewCategory, problemWithRemoving,
+  problemWithRenaming, withArchived, withCategory, withCategoryMerged, withCategoryMoved, withGroup, withPlacesTraded
+} from "./category.ts"
 import {
   accountPostings, areLinesChanged, type AccountPosting, type AdjustmentEntry, Entry, isBalanced, movements, type OpeningEntry,
-  partsAddUp, type Posting, postingFor, type RecordedEntry, type RowPart, type Settles
+  partsAddUp, type Posting, postingFor, type RecordedEntry, refiledEntry, type RowPart, type Settles
 } from "./entry.ts"
-import { registerRows } from "./register.ts"
+import { register, registerRows } from "./register.ts"
 import { type ReviewChoice, reviewed, saidToMove } from "./review.ts"
 import { billedAs, type BillSplit, type LineLink, type ReceiptSplit, relinked, splitBy, unsplit, withLinesCalled, withLinks, withoutReceipt } from "./splitting.ts"
 
@@ -135,6 +140,16 @@ export type LedgerCommand =
   | { readonly kind: "renameCategory"; readonly category: CategoryId; readonly name: string }
   /** `parent` undefined makes it a group of its own. */
   | { readonly kind: "moveCategory"; readonly category: CategoryId; readonly parent: CategoryId | undefined }
+  /** What a group is: everything inside it is too. */
+  | { readonly kind: "describeGroup"; readonly category: CategoryId; readonly details: GroupDetails }
+  /** Puts one away with everything inside it, or brings it back with what it's in. What's filed there stays. */
+  | { readonly kind: "archiveCategory"; readonly category: CategoryId; readonly isArchived: boolean }
+  /** Trades places with the one above (-1) or below (1) it. */
+  | { readonly kind: "nudgeCategory"; readonly category: CategoryId; readonly by: -1 | 1 }
+  /** Everything under one goes under another, with what's inside it, and the first is gone. */
+  | { readonly kind: "mergeCategory"; readonly category: CategoryId; readonly into: CategoryId }
+  /** Only one that nothing is filed under. */
+  | { readonly kind: "removeCategory"; readonly category: CategoryId }
   /** Files what the app works out under one that's here. No other has that job by then. */
   | { readonly kind: "giveRole"; readonly category: CategoryId; readonly role: CategoryRole }
   | { readonly kind: "recordEntry"; readonly entry: RecordedEntry; readonly adjustments: ReadonlyArray<EntryId> }
@@ -193,6 +208,9 @@ export type LedgerCommand =
   | { readonly kind: "settleAgain"; readonly settled: ReadonlyArray<SettledRow> }
   /** Takes another account's place in the list, within its group. */
   | { readonly kind: "moveAccount"; readonly account: AccountId; readonly onto: AccountId }
+  | { readonly kind: "describeAccount"; readonly account: AccountId; readonly details: AccountDetails }
+  /** Only one that nothing went through. */
+  | { readonly kind: "removeAccount"; readonly account: AccountId }
   /** How a card is paid, and from where. Without either, its payments aren't forecast. */
   | { readonly kind: "setCardPayment"; readonly card: AccountId; readonly habit: CardHabit | undefined; readonly from: AccountId | undefined }
   /** Whether the day fits is for whoever works the card's payments out. No day puts the payment back on its own. */
@@ -210,6 +228,11 @@ export type LedgerEvent =
   | { readonly kind: "categoryAdded"; readonly category: NewCategory }
   | { readonly kind: "categoryRenamed"; readonly category: CategoryId; readonly name: string }
   | { readonly kind: "categoryMoved"; readonly category: CategoryId; readonly parent: CategoryId | undefined }
+  | { readonly kind: "groupDescribed"; readonly category: CategoryId; readonly details: GroupDetails }
+  | { readonly kind: "categoryArchived"; readonly category: CategoryId; readonly isArchived: boolean }
+  | { readonly kind: "placesTraded"; readonly category: CategoryId; readonly with: CategoryId }
+  | { readonly kind: "categoryMerged"; readonly category: CategoryId; readonly into: CategoryId }
+  | { readonly kind: "categoryRemoved"; readonly category: CategoryId }
   | { readonly kind: "roleGiven"; readonly category: CategoryId; readonly role: CategoryRole }
   | { readonly kind: "entryRecorded"; readonly entry: RecordedEntry }
   | { readonly kind: "entryRemoved"; readonly entry: EntryId }
@@ -221,6 +244,8 @@ export type LedgerEvent =
   /** The account's adjustment for that day is this now. */
   | { readonly kind: "balanceAdjusted"; readonly adjustment: AdjustmentEntry }
   | { readonly kind: "adjustmentsDropped"; readonly account: AccountId; readonly after: Day }
+  | { readonly kind: "accountDescribed"; readonly account: AccountId; readonly details: AccountDetails }
+  | { readonly kind: "accountRemoved"; readonly account: AccountId }
   | { readonly kind: "accountsOrdered"; readonly accounts: ReadonlyArray<AccountId> }
   | { readonly kind: "cardPaymentSet"; readonly card: AccountId; readonly pays: { readonly habit: CardHabit; readonly from: AccountId } | undefined }
   /** The card's moved payments are these now. */
@@ -229,7 +254,7 @@ export type LedgerEvent =
 export class LedgerRefusal extends Schema.TaggedError<LedgerRefusal>()("LedgerRefusal", {
   reason: Schema.Literals([
     "unbalanced", "tooManyAccounts", "noAccount", "unknownRow", "isMove", "unknownAccount", "unknownCategory", "alreadyThere", "missingId", "sameAccount", "otherGroup",
-    "notYet", "isImported", "badName", "cannotMove", "notEstimated"
+    "notYet", "isImported", "badName", "cannotMove", "notEstimated", "badDetails", "inUse"
   ]),
   message: Schema.String
 }) {}
@@ -638,6 +663,46 @@ const decideMoveCategory = (ledger: Ledger, { category, parent }: Extract<Ledger
   return problem === undefined ? Result.succeed([{ kind: "categoryMoved", category, parent }]) : refuse("cannotMove", problem)
 }
 
+const decideDescribeGroup = (ledger: Ledger, { category, details }: Extract<LedgerCommand, { kind: "describeGroup" }>): Decision =>
+  ledger.categories.some((c) => c.id === category && c.kind === "top") ? Result.succeed([{ kind: "groupDescribed", category, details }])
+    : refuse("unknownCategory", "That group isn't there any more.")
+
+const decideArchiveCategory = (ledger: Ledger, { category, isArchived }: Extract<LedgerCommand, { kind: "archiveCategory" }>): Decision =>
+  ledger.categories.some((c) => c.id === category) ? Result.succeed([{ kind: "categoryArchived", category, isArchived }]) : refuse("unknownCategory", "That category isn't there any more.")
+
+const decideNudgeCategory = (ledger: Ledger, { by, category }: Extract<LedgerCommand, { kind: "nudgeCategory" }>): Decision => {
+  const other = neighbourOf(ledger.categories, category, by)
+  return Result.succeed(other === undefined ? [] : [{ kind: "placesTraded", category, with: other }])
+}
+
+const decideMergeCategory = (ledger: Ledger, { category, into }: Extract<LedgerCommand, { kind: "mergeCategory" }>): Decision => {
+  const problem = problemWithMerging(ledger.categories, category, into)
+  return problem === undefined ? Result.succeed([{ kind: "categoryMerged", category, into }]) : refuse("cannotMove", problem)
+}
+
+/** How many transactions have something under a category. One counts once, whatever of it is there. */
+export const filedUnder = (ledger: Ledger, category: CategoryId): number =>
+  register(ledger).filter((r) => r.posting.filedUnder === category || r.parts.some((p) => p.category === category)).length
+
+const decideRemoveCategory = (ledger: Ledger, { category }: Extract<LedgerCommand, { kind: "removeCategory" }>): Decision => {
+  const problem = problemWithRemoving(ledger.categories, category)
+  return problem !== undefined ? refuse("inUse", problem)
+    : filedUnder(ledger, category) > 0 ? refuse("inUse", "Something is filed under it: merge or archive it instead.") : Result.succeed([{ kind: "categoryRemoved", category }])
+}
+
+const decideDescribeAccount = (ledger: Ledger, { account, details }: Extract<LedgerCommand, { kind: "describeAccount" }>): Decision => {
+  if (!findAccount(ledger, account)) return refuse("unknownAccount", "That account isn't there any more.")
+  const problem = problemWithDetails(ledger.accounts, account, details), { name } = details
+  return problem === undefined ? Result.succeed([{ kind: "accountDescribed", account, details: name === undefined ? details : { ...details, name: name.trim() } }]) : refuse("badDetails", problem)
+}
+
+const decideRemoveAccount = (ledger: Ledger, { account }: Extract<LedgerCommand, { kind: "removeAccount" }>): Decision => {
+  const pays = ledger.accounts.find((a) => a.paidFrom === account)
+  return !findAccount(ledger, account) ? refuse("unknownAccount", "That account isn't there any more.")
+    : register(ledger).some((r) => r.account === account) ? refuse("inUse", "This account has transactions.")
+    : pays ? refuse("inUse", `${pays.name} is paid from this account.`) : Result.succeed([{ kind: "accountRemoved", account }])
+}
+
 const decideGiveRole = (ledger: Ledger, { category, role }: Extract<LedgerCommand, { kind: "giveRole" }>): Decision =>
   !ledger.categories.some((c) => c.id === category) ? refuse("unknownCategory", "That category isn't there any more.")
     : ledger.categories.some((c) => c.role === role) ? refuse("alreadyThere", "Another category does that already.")
@@ -651,6 +716,11 @@ export const decide = (ledger: Ledger, command: LedgerCommand): Decision =>
       addCategory: (c) => decideAddCategory(ledger, c),
       renameCategory: (c) => decideRenameCategory(ledger, c),
       moveCategory: (c) => decideMoveCategory(ledger, c),
+      describeGroup: (c) => decideDescribeGroup(ledger, c),
+      archiveCategory: (c) => decideArchiveCategory(ledger, c),
+      nudgeCategory: (c) => decideNudgeCategory(ledger, c),
+      mergeCategory: (c) => decideMergeCategory(ledger, c),
+      removeCategory: (c) => decideRemoveCategory(ledger, c),
       giveRole: (c) => decideGiveRole(ledger, c),
       recordEntry: (c) => decideRecordEntry(ledger, c),
       recordStatement: (c) => decideRecordStatement(ledger, c),
@@ -672,6 +742,8 @@ export const decide = (ledger: Ledger, command: LedgerCommand): Decision =>
       settleAgain: (c) => decideSettleAgain(ledger, c),
       setKnownBalance: (c) => decideSetKnownBalance(ledger, c),
       moveAccount: (c) => decideMoveAccount(ledger, c),
+      describeAccount: (c) => decideDescribeAccount(ledger, c),
+      removeAccount: (c) => decideRemoveAccount(ledger, c),
       setCardPayment: (c) => decideSetCardPayment(ledger, c),
       moveCardPayment: (c) => decideMoveCardPayment(ledger, c)
     })
@@ -689,6 +761,13 @@ const evolve = (ledger: Ledger, event: LedgerEvent): Ledger =>
       categoryAdded: (e) => ({ ...ledger, categories: withCategory(ledger.categories, e.category) }),
       categoryRenamed: ({ category, name }) => ({ ...ledger, categories: ledger.categories.map((c) => (c.id === category ? { ...c, name } : c)) }),
       categoryMoved: ({ category, parent }) => ({ ...ledger, categories: withCategoryMoved(ledger.categories, category, parent) }),
+      groupDescribed: ({ category, details }) => ({ ...ledger, categories: withGroup(ledger.categories, category, details) }),
+      categoryArchived: ({ category, isArchived }) => ({ ...ledger, categories: withArchived(ledger.categories, category, isArchived) }),
+      placesTraded: (e) => ({ ...ledger, categories: withPlacesTraded(ledger.categories, e.category, e.with) }),
+      categoryMerged: ({ category, into }) => ({
+        ...ledger, categories: withCategoryMerged(ledger.categories, category, into), entries: ledger.entries.map((e) => (e.kind === "recorded" ? refiledEntry(e, category, into) : e))
+      }),
+      categoryRemoved: ({ category }) => ({ ...ledger, categories: ledger.categories.filter((c) => c.id !== category) }),
       roleGiven: ({ category, role }) => ({ ...ledger, categories: ledger.categories.map((c) => (c.id === category ? { ...c, role } : c)) }),
       entryRecorded: (e) => ({ ...ledger, entries: [...ledger.entries, e.entry] }),
       entryRemoved: (e) => ({ ...ledger, entries: ledger.entries.filter((x) => x.id !== e.entry) }),
@@ -712,6 +791,11 @@ const evolve = (ledger: Ledger, event: LedgerEvent): Ledger =>
       adjustmentsDropped: (e) => ({
         ...ledger,
         entries: ledger.entries.filter((x) => !(x.kind === "adjustment" && x.account === e.account && x.day > e.after))
+      }),
+      accountDescribed: ({ account, details }) => ({ ...ledger, accounts: ledger.accounts.map((a) => (a.id === account ? describedAs(a, details) : a)) }),
+      accountRemoved: ({ account }) => ({
+        ...ledger, accounts: ledger.accounts.filter((a) => a.id !== account),
+        entries: ledger.entries.filter((e) => e.kind === "recorded" || e.account !== account)
       }),
       accountsOrdered: (e) => ({ ...ledger, accounts: ledger.accounts.toSorted((a, b) => e.accounts.indexOf(a.id) - e.accounts.indexOf(b.id)) }),
       cardPaymentSet: (e) => ({

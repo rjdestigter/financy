@@ -247,8 +247,8 @@ export const editScheduled = (h: Household, item: ScheduledItemId, edit: Edit, t
 const doneWord = { income: "received", expense: "paid", transfer: "done" } as const
 
 /** "December's payment stays paid: the one recorded for Dec 1, 2026 now counts for Dec 5, 2026." */
-const carriedWords = ({ flow }: ScheduledItem) => ({ from, kind, to }: Carried): string => {
-  const what = `${Days.monthName(from)}'s payment`, was = Days.mediumDate(from), now = Days.mediumDate(to)
+export const carriedWords = ({ flow }: ScheduledItem, called = "payment") => ({ from, kind, to }: Carried): string => {
+  const what = `${Days.monthName(from)}'s ${called}`, was = Days.mediumDate(from), now = Days.mediumDate(to)
   return Match.value(kind).pipe(
     Match.when("recorded", () => `${what} stays ${doneWord[flow.kind]}: the one recorded for ${was} now counts for ${now}.`),
     Match.when("skipped", () => `${what} stays skipped: the skip on ${was} moved to ${now}.`),

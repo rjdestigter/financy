@@ -80,4 +80,20 @@ export const handleBilling = (billing: Billing, command: BillingCommand, { calen
 }
 
 /** Without the bills of items that aren't there any more. */
+/** What bills and their breakdowns file under one category, under another, or under none. */
+export const refiledBilling = (billing: Billing, from: CategoryId, into: CategoryId | undefined): Billing => {
+  const refiled = <L extends { readonly categoryID?: CategoryId }>(lines: ReadonlyArray<L>): ReadonlyArray<L> => lines.map((l) => {
+    if (l.categoryID !== from) return l
+    const { categoryID: _, ...line } = l
+    return { ...line, ...(into === undefined ? {} : { categoryID: into }) } as L
+  })
+  return billing.map(({ received, template, ...b }) => ({
+    ...b,
+    ...(template && { template: { ...template, lines: refiled(template.lines), ...(template.setAside ? { setAside: refiled(template.setAside) } : {}) } }),
+    ...(received && { received: received.map((bill) => ({ ...bill, lines: refiled(bill.lines) })) })
+  }))
+}
+/** Whether a utility's bills, or how they're made up, have something under a category. */
+export const billsInto = ({ received = [], template }: Biller, category: CategoryId): boolean => [...(template?.lines ?? []), ...received.flatMap((b) => b.lines)].some((l) => l.categoryID === category)
+
 export const withoutBillers = (billing: Billing, items: ReadonlyArray<ScheduledItemId>): Billing => billing.filter((b) => !items.includes(b.item))
