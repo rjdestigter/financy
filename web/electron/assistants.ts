@@ -15,7 +15,12 @@ import { keyFile, socketPath } from "../src/infrastructure/connector/places.ts"
  * it's given.
  */
 export const handleConnecting = (isForChecks: boolean, today: () => string, fromPage: <A>(work: (...asked: ReadonlyArray<unknown>) => Promise<A>) => (event: IpcMainInvokeEvent, ...asked: ReadonlyArray<unknown>) => Promise<A>): void => {
-  const { env, execPath, platform } = process, started: Started = { command: execPath, args: [join(import.meta.dirname, "financy-mcp.js")], env: { ELECTRON_RUN_AS_NODE: "1" } }
+  const { env, execPath, platform } = process
+  const started: Started = {
+    command: execPath, args: [join(import.meta.dirname, "financy-mcp.js")], env: { ELECTRON_RUN_AS_NODE: "1" },
+    // An AppImage says where it unpacked itself, to what it starts as well.
+    ...(env.APPIMAGE && env.APPDIR ? { mountedAt: env.APPDIR } : {})
+  }
   const file = isForChecks ? env.FINANCES_CLAUDE_CONFIG || undefined : claudeSettingsPath({ platform, home: homedir(), env })
   ipcMain.handle("connecting:look", fromPage(() => toConnect(file, started, platform)))
   ipcMain.handle("connecting:claude", fromPage(async (shown) => {
