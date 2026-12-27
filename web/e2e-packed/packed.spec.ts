@@ -8,7 +8,8 @@ import { connector } from "../e2e/support/connector.ts"
 import { householdFolder } from "../src/infrastructure/connector/places.ts"
 
 const { env, platform } = process
-const program = {
+// The installed one if it says where, and otherwise the one that was packed here.
+const program = env["FINANCY_PROGRAM"] ?? {
   darwin: "dist/packed/mac-universal/Financy Desktop.app/Contents/MacOS/Financy Desktop",
   win32: "dist/packed/win-unpacked/Financy Desktop.exe",
   linux: "dist/packed/linux-unpacked/financy-desktop"
@@ -28,7 +29,7 @@ test("the packed app keeps a household, and its own program lets an assistant in
   const page = await app.firstWindow()
   await page.getByRole("button", { name: "Try a sample household" }).click()
   await expect(page.locator(".account", { hasText: "Everyday Chequing" })).toBeVisible()
-  await expect(page.locator(".page")).not.toContainText("January 1")
+  expect(new URL(page.url()).searchParams.has("today"), "a day for checks is not listened to").toBe(false)
   await page.locator(".screens").getByRole("button", { name: "Settings" }).click()
   await page.getByRole("button", { name: "About Financy" }).click()
   await expect(page.locator(".version")).toHaveText(`Version ${packed.version}`)

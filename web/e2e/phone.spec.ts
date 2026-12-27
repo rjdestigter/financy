@@ -47,6 +47,8 @@ test("the sidebar stays in reach, and gets out of the way of what was chosen in 
   // Beside it is a way out.
   await page.touchscreen.tap(380, 500)
   await expect(sidebar).toHaveCount(0)
+  await (await openSidebar(page)).getByRole("button", { name: "Close", exact: true }).tap()
+  await expect(sidebar).toHaveCount(0)
   // Turned on its side with it open, and back.
   await openSidebar(page)
   await page.setViewportSize({ width: 844, height: 390 })
@@ -55,4 +57,16 @@ test("the sidebar stays in reach, and gets out of the way of what was chosen in 
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.getByRole("button", { name: "Screens and accounts" })).toBeVisible()
   await expect(sidebar).toHaveCount(0)
+})
+
+test("today's row stays clear of what's fixed at the top, also on a very low screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 320 })
+  await goTo(page, "Cash flow")
+  const today = page.locator("tr.today")
+  await expect(today).toBeInViewport()
+  const { row, over } = await today.evaluate((r) => ({
+    row: r.getBoundingClientRect().top,
+    over: Math.max(...[...document.querySelectorAll(".toolbar, .flow .month")].map((e) => e.getBoundingClientRect()).filter((b) => b.top < r.getBoundingClientRect().top).map((b) => b.bottom))
+  }))
+  expect(row).toBeGreaterThanOrEqual(over - 1)
 })

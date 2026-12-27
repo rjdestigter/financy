@@ -626,6 +626,8 @@ main:focus { outline: none; }
   .sidebar-over .sidebar { width: min(320px, 100vw - 56px); height: 100%; box-shadow: 0 0 24px rgb(0 0 0 / 0.2); }
   .react-aria-ModalOverlay:has(> .sidebar-over) { place-items: stretch start; }
   .sidebar-over :is(.screens :is(.place, .settled) > :first-child, .account) { height: 40px; }
+  .sidebar-over .react-aria-Dialog { position: relative; }
+  .sidebar-over .close { position: absolute; top: 4px; right: 8px; z-index: 1; width: 40px; height: 40px; }
   .sidebar-over .place { padding-right: 40px; }
   .sidebar-over .place-menu { right: 0; padding: 12px; }
   .window > main { overflow: visible; }

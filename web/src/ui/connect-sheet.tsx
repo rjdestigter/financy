@@ -87,7 +87,8 @@ export const ConnectSheet = ({ connecting, desk, onClose }: { readonly connectin
             : to && <Claude at={to.claude} entry={to.entry} onConnect={(shown) => void connect(shown)} />}
           {problem !== undefined && <p className="hint warn" role="alert">{problem}</p>}
         </section>
-        {to && (
+        {/* Every one of these names the place the app runs from, so there's nothing to copy while that's a temporary one. */}
+        {to && to.claude.kind !== "temporary" && (
           <>
             <section>
               <h3>Claude Code</h3>
