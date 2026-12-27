@@ -21,11 +21,12 @@ const set = ({ account: name, balance }: Given<typeof takes>, asked: Asked) => R
   const now = groupsToday(h, today).flatMap((g) => g.accounts).find((x) => x.account.id === a.id)?.balance
   const shown = (c: Cents): string => (owes ? `${formatMoney(Money.negate(c))} owed` : formatMoney(c))
   // One that nobody gave a balance yet shows zero without having it: zero, said, is a balance.
-  if (amount === now && !a.waitingForBalance && a.known.setAt !== undefined) return yield* answers(`${a.name} already shows ${shown(amount)}. Nothing changed.`)
+  // One that's known from before today is known for today now, so an older statement doesn't take its place.
+  if (amount === now && !a.waitingForBalance && a.known.setAt !== undefined && a.known.day === today && a.known.amount === amount) return yield* answers(`${a.name} already shows ${shown(amount)}. Nothing changed.`)
   return yield* did(
     { domain: "ledger", command: { kind: "setKnownBalance", account: a.id, known: { amount, day: today, setAt: fresh.now }, adjustment: fresh.id() as EntryId, today } },
     [
-      `${a.name} now shows ${shown(amount)}, as of today (${mediumDate(today)}).`, ...(now !== undefined && mayRead(asked) ? [`It showed ${shown(now)}.`] : []),
+      `${a.name} ${amount === now ? "still" : "now"} shows ${shown(amount)}, as of today (${mediumDate(today)}).`, ...(now !== undefined && amount !== now && mayRead(asked) ? [`It showed ${shown(now)}.`] : []),
       ...(h.investments.links.some((l) => l.account === a.id) ? ["It's linked to Wealthsimple, so the next sync will replace this."] : [])
     ].join(" "), `set ${a.name} to ${shown(amount)}.`)
 })
