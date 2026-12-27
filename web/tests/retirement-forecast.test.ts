@@ -329,6 +329,11 @@ describe("which accounts a plan's figures are about", () => {
     expect(was!.work).toBeGreaterThan(0)
     expect([now!.work, now!.tax]).toEqual([was!.work, was!.tax])
   })
+  it("a contribution into a registered account is never taxed as income, whichever accounts are chosen", () => {
+    const a = chequing(), rrsp = pot("RRSP", 10_000, "rrsp"), saving = income("Group plan", 500, monthly(20), rrsp)
+    const tax = (accounts: ReadonlyArray<Account> | undefined) => yearsOf(home([a, rrsp], [saving], plan("1980-01-01", { lifeExpectancy: 50, ...(accounts ? { accounts: accounts.map((x) => x.id) } : {}) }))).map((y) => [y.work, y.tax])
+    expect(tax([a])).toEqual(tax(undefined))
+  })
   it("takes savings below zero off all your money", () => {
     const a = chequing(1000), savings = pot("Savings", -600, undefined, "savings"), [first] = yearsOf(home([a, savings], [], plan("1960-01-01")))
     expect([first!.saved, first!.everyday]).toEqual([$(-600), $(1000)])

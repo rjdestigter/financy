@@ -78,6 +78,13 @@ describe("the plan's words", () => {
     expect(transfers).toHaveLength(9)
     expect(doneWords(plan, view.river, transfers, today)).toMatchObject({ isDry: false, text: expect.stringContaining("92") })
   })
+  it("says every account is empty only when each of them is", () => {
+    const short = (left: number) => doneWords(plan, { ages: [70.2, 70.3], isShort: [false, true], totals: [0, 0], bands: [-500_00, left].map((amount, i) => ({ account: h.ledger.accounts[i]!.id, amounts: [0, amount] })) }, [], today)
+    expect([short(0), short(200_000_00)]).toEqual([
+      { isDry: true, text: expect.stringContaining("From 70 there's nothing left to take from: every account is empty.") },
+      { isDry: true, text: expect.stringContaining("From 70 your everyday account runs short, and what's left elsewhere can't cover it then.") }
+    ])
+  })
   it("says what everything rests on, and finds nothing counted twice in the sample", () => {
     const basis = basisOf(h, plan, view, today)
     expect(basis.map((b) => b.title)).toEqual(expect.arrayContaining(["Your accounts", "Your pay"]))
@@ -150,5 +157,11 @@ describe("working it out away from the window", () => {
     made[1]!.onerror?.({ message: "Gone." })
     await expect(second).rejects.toThrow("Gone.")
     expect(made.map((w) => w.ended)).toEqual([true, true])
+  })
+  it("says so when a worker can't be started, and goes on with the rest", async () => {
+    let tries = 0
+    const planner = workerPlanner(() => { tries += 1; throw new Error("Workers are blocked.") }, 1), both = [planner.ask(about("expected"), never), planner.ask(about("optimistic"), never)]
+    expect((await Promise.allSettled(both)).map((r) => r.status === "rejected" && (r.reason as Error).message)).toEqual(["Workers are blocked.", "Workers are blocked."])
+    expect(tries).toBe(2)
   })
 })
