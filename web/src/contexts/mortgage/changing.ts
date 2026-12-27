@@ -1,8 +1,9 @@
 import { Match, Result, Schema } from "effect"
 import { type Cents, type Day, Days, type EntryId, type Moment, Money, type PartId, type ScheduledItemId } from "../../shared-kernel/index.ts"
 import type { BusinessCalendar } from "../calendar/index.ts"
-import { occurrences, problemWithAmount, problemWithDates, timesAYear } from "../scheduling/index.ts"
+import { problemWithAmount, problemWithDates, timesAYear } from "../scheduling/index.ts"
 import { type HeldBalance, heldDay, knownDay, withBalance } from "./balance.ts"
+import { payoffSchedule } from "./payoff-schedule.ts"
 import { dailyRate, type ExtraPlan, type Mortgage, paymentOn, type RegularPayment } from "./terms.ts"
 
 /* What can be changed of a mortgage: a balance, its terms, the regular payment from a day on, and the extra payments. */
@@ -44,19 +45,17 @@ export const interestPerPayment = (m: Mortgage): Cents | undefined => {
   return times === undefined ? undefined : Money.rounded(m.balance * dailyRate(m) * 365 / times)
 }
 
-/** How far ahead the next regular payment is looked for: a yearly one, moved for a holiday. */
-const nextPaymentMonths = 13
-
-/** The regular payments still to be made. The one the balance counts already, and a change that no payment day uses, aren't among them. */
-const paymentsAhead = (m: Mortgage, calendar: BusinessCalendar): ReadonlyArray<RegularPayment> => {
-  const last = Days.addMonths(m.payments.map((p) => p.from).reduce(Days.latest, m.balanceDate), nextPaymentMonths)
-  return [...new Set(occurrences(m.paymentSchedule, Days.addDays(m.balanceDate, 1), last, calendar).flatMap((o) => paymentOn(m, o.actual) ?? []))]
-}
-
-/** A payment ahead that pays off nothing, since it doesn't cover its own interest. A figure was misread, or it never ends. */
-export const uncoveredPayment = (m: Mortgage, calendar: BusinessCalendar): RegularPayment | undefined => {
-  const interest = interestPerPayment(m)
-  return interest === undefined || m.balance <= 0 ? undefined : paymentsAhead(m, calendar).find((p) => p.amount - p.taxPortion <= interest)
+/**
+ * A payment ahead that pays off nothing, since it doesn't cover its own interest on what's owed by the time it starts. A figure was
+ * misread, or it never ends. The one the balance counts already, and a change that no payment day before the payoff uses, don't matter.
+ */
+export const uncoveredPayment = (m: Mortgage, calendar: BusinessCalendar): { readonly payment: RegularPayment; readonly interest: Cents } | undefined => {
+  const { rows } = payoffSchedule(m, calendar)
+  const started = rows.flatMap((r, i) => {
+    const payment = r.kind === "regular" ? paymentOn(m, r.day) : undefined, interest = interestPerPayment({ ...m, balance: rows[i - 1]?.balance ?? m.balance })
+    return payment && interest !== undefined ? [{ payment, interest }] : []
+  }).filter(({ payment }, i, all) => all[i - 1]?.payment !== payment)
+  return started.find(({ interest, payment }) => payment.amount - payment.taxPortion <= interest)
 }
 
 /**
@@ -118,7 +117,7 @@ export const handle = (m: Mortgage | undefined, command: MortgageCommand, calend
   if (!m) return refuse("noMortgage", "There's no mortgage set up.")
   return Match.value(command).pipe(Match.discriminatorsExhaustive("kind")({
     setBalance: ({ isCorrection, known, owed, since, today }): Decided<Mortgage> => {
-      const newest = knownDay(m, calendar)
+      const newest = knownDay(m)
       return owed < 0 ? refuse("badFigure", "What's owed can't be less than zero.")
         : known > today ? refuse("badDates", "Pick today or an earlier day: a balance is one the mortgage has had.")
         : known < newest && !isCorrection ? refuse("newerBalance", `There's a newer balance already, from ${Days.mediumDate(newest)}. Pick that day or a later one.`)
