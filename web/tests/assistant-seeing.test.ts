@@ -10,7 +10,7 @@ import { outByPayee, whereItWent } from "../src/application/where-it-went.ts"
 import { monthWith } from "../src/contexts/budgeting/index.ts"
 import { change, type Household, jobsOf } from "../src/contexts/household/index.ts"
 import { type Category, type Entry, type RecordedEntry, register } from "../src/contexts/ledger/index.ts"
-import type { CategoryId, Cents } from "../src/shared-kernel/index.ts"
+import type { CategoryId, Cents, ScheduledItemId } from "../src/shared-kernel/index.ts"
 import { allowing, call, shown } from "./support/assistant.ts"
 import { d, row } from "./support/build.ts"
 import { demo } from "./support/fixtures.ts"
@@ -133,5 +133,22 @@ describe("the other screens", () => {
     const row = register(h.ledger).findLast((r) => r.parts.filter((p) => p.line).length > 2)!, told = shown(h, "get_transaction", { id: row.row.toLowerCase() })
     expect(told).toMatchObject({ id: row.row, amount: dollars(row.amount), from: "statement", isTransfer: false })
     expect(cents([...told.lines.map((l: { readonly amount: number }) => l.amount), told.notCoveredByLines])).toBe(Math.abs(row.amount))
+  })
+})
+
+describe("scheduling what repeats", () => {
+  const paid = (payee: string, dollars: number, day: number): ReadonlyArray<Entry> => ["2026-08", "2026-09", "2026-10", "2026-11"].map((m) => ({ ...row(h.ledger.accounts[0]!, dollars, `${m}-${day}`) as RecordedEntry, payee }))
+  const nothingYet: Household = { ...h, scheduling: { ...h.scheduling, items: [] }, ledger: { ...h.ledger, entries: [...h.ledger.entries, ...paid("Gym", -45, 11), ...paid("Magazine", -12, 17), ...paid("Storage", -80, 23)] } }
+  it("schedules every one that was picked, and finds none of those again", () => {
+    const { did, h: after, ok } = call(nothingYet, "schedule_regular_items", { everySureOne: true }), names = after.scheduling.items.map((i) => i.name)
+    expect([ok, names.length > 1, did?.startsWith(`scheduled ${names.length} regular items`)]).toEqual([true, true, true])
+    expect(call(after, "schedule_regular_items", { everySureOne: true }).ok).toBe(false)
+  })
+  it("schedules none when one of them is refused, and says which", () => {
+    // The first id handed out is free, and the next ones are taken already.
+    const taken = { ...h.scheduling.items[0]!, name: "Something else", isActive: false }, items = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ ...taken, id: `00000000-0000-4000-8000-${String(n + 1).padStart(12, "0")}` as ScheduledItemId }))
+    const { h: after, ok, text } = call({ ...nothingYet, scheduling: { ...h.scheduling, items } }, "schedule_regular_items", { everySureOne: true })
+    expect([ok, after.scheduling.items]).toEqual([false, items])
+    expect(text).toMatch(/can't be scheduled, so nothing was: /)
   })
 })
