@@ -61,6 +61,7 @@ export interface PaidThroughWork {
 }
 const names = (employers: ReadonlyArray<string>) => { const keys = employers.map(nameKey).filter((k) => k !== ""); return (text: string): boolean => keys.some((k) => nameKey(text).includes(k)) }
 
+const hasAny = ({ year: _, ...figures }: TaxFigures): boolean => Object.values(figures).some((v) => v !== 0)
 /** The years that are read from their first day. */
 const yearsRead = (from: Day, through: Day): ReadonlyArray<number> => {
   const { day, month, year } = Days.civil(from), first = month === 1 && day === 1 ? year : year + 1
@@ -87,7 +88,7 @@ const figuresByAccount = ({ accounts, feed }: Pick<SyncRead, "accounts" | "feed"
       year, rrspContributions: sum(intoRrsp), interest: sum(paid("INTEREST")), dividends: sum(paid("DIVIDEND")),
       ...(its.some(intoTfsa) ? { tfsaContributions: sum(intoTfsa) } : {}), ...(its.some(outOfTfsa) ? { tfsaWithdrawals: Money.negate(sum(outOfTfsa)) } : {})
     }
-    return Object.entries(figures).some(([k, v]) => k !== "year" && v !== 0) ? [figures] : []
+    return hasAny(figures) ? [figures] : []
   })]))
 }
 
@@ -118,6 +119,26 @@ const withNewer = (known: ReadonlyArray<AccountHistory>, read: ReadonlyArray<Acc
   return [...ids].map((accountID) => ({ accountID, points: [...new Map([...pointsOf(known, accountID), ...pointsOf(read, accountID)].map((p) => [p.date, p])).values()].toSorted((a, b) => a.date - b.date) }))
 }
 
+/**
+ * A file from before each account's figures were kept has only their total. What that has more than what's listed comes to was in
+ * an account that's gone, so one of those takes it. With none of the accounts from before listed, it's somebody else's sign-in,
+ * and the total wasn't theirs.
+ */
+const withOlderTotals = ({ accounts, seen = [], tax }: WealthsimpleLink, known: Seen, figures: ReadonlyMap<string, ReadonlyArray<TaxFigures>>): Seen => {
+  const gone = known.find((s) => !figures.has(s.id))
+  if (gone === undefined || seen.some((s) => s.tax) || ![...seen, ...accounts].some((a) => figures.has(a.id))) return known
+  const read = [...figures.values()].flat(), more = (was: Cents | undefined, now: Cents | undefined): Cents => Money.cents(Math.max(0, (was ?? 0) - (now ?? 0)))
+  const rest = tax.flatMap((was): ReadonlyArray<TaxFigures> => {
+    const now = together(was.year, read), tfsaContributions = more(was.tfsaContributions, now.tfsaContributions), tfsaWithdrawals = more(was.tfsaWithdrawals, now.tfsaWithdrawals)
+    const left: TaxFigures = {
+      year: was.year, rrspContributions: more(was.rrspContributions, now.rrspContributions), interest: more(was.interest, now.interest), dividends: more(was.dividends, now.dividends),
+      ...(tfsaContributions > 0 ? { tfsaContributions } : {}), ...(tfsaWithdrawals > 0 ? { tfsaWithdrawals } : {})
+    }
+    return hasAny(left) ? [left] : []
+  })
+  return rest.length === 0 ? known : known.map((s) => (s === gone ? { ...s, tax: rest } : s))
+}
+
 export const newLink: WealthsimpleLink = { accounts: [], throughPayroll: [], tax: [] }
 
 /** What's known once a sync has been read. */
@@ -128,7 +149,8 @@ export const afterSync = (link: WealthsimpleLink, read: SyncRead, { employers, n
     : [...new Set([...link.throughPayroll, ...read.accounts.filter((a) => a.type.includes("RRSP") && (isGroup(a) || isEmployer(a.name))).map((a) => a.id)])]
   // Activity is only read in what's listed. What was in one that isn't any more was kept while it was, and still counts.
   const years = yearsRead(read.from, today), figures = figuresByAccount(read, known, { employers, throughPayroll }, years)
-  const seen = known.map(({ tax: before = [], ...s }): Seen[number] => {
+  const kept = withOlderTotals(link, known, figures)
+  const seen = kept.map(({ tax: before = [], ...s }): Seen[number] => {
     const now = figures.get(s.id), tax = now ? [...before.filter((t) => !years.includes(t.year)), ...now] : before
     return tax.length === 0 ? s : { ...s, tax }
   })

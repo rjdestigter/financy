@@ -1,4 +1,4 @@
-import { type FeedItem, type HeldAccount, type HistoryPoint, type Holding, describe, isDropped, isUsuallyOut, typeName, unknownType } from "../../contexts/investments/index.ts"
+import { type FeedItem, type HeldAccount, type HistoryPoint, type Holding, describe, isUsuallyOut, typeName, unknownType } from "../../contexts/investments/index.ts"
 import { type Cents, type Day, Days, Money } from "../../shared-kernel/index.ts"
 
 /* From Wealthsimple's words to Financy's. What can't be made out is left out, never guessed. */
@@ -52,11 +52,11 @@ export const readAccount = (a: unknown): HeldAccount | undefined => {
 }
 
 const others = ["spendMerchant", "billPayCompanyName", "eTransferName", "counterPartyName", "p2pHandle", "aftOriginatorName", "institutionName"]
-/** Undefined for one that never happened. */
+/** One that never happened too, as it can have looked otherwise before. */
 export const readFeedItem = (accounts: ReadonlyArray<HeldAccount>, localDay: LocalDay) => (a: unknown): FeedItem | undefined => {
   const id = textAt(a, "canonicalId") ?? textAt(a, "externalCanonicalId"), accountID = textAt(a, "accountId"), type = textAt(a, "type"), day = dayOf(at(a, "occurredAt"), localDay)
   const status = (textAt(a, "status") ?? "").toLowerCase(), subType = textAt(a, "subType") ?? ""
-  if (id === undefined || accountID === undefined || type === undefined || day === undefined || isDropped({ type, status })) return undefined
+  if (id === undefined || accountID === undefined || type === undefined || day === undefined) return undefined
   const size = Money.cents(Math.abs(money(at(a, "amount")) ?? 0)), sign = textAt(a, "amountSign")?.toLowerCase()
   const otherAccountID = textAt(a, "opposingAccountId"), sender = textAt(a, "aftOriginatorName")
   return {
