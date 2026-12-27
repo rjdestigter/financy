@@ -1,7 +1,7 @@
 import { Array as Arr } from "effect"
 import { type Cents, type Day, Days, Money, nameKey } from "../../shared-kernel/index.ts"
 import type { BusinessCalendar, Province } from "../calendar/index.ts"
-import { occurrences, type Schedule } from "../scheduling/index.ts"
+import { itemOccurrences, type PaymentMove, type Schedule } from "../scheduling/index.ts"
 import { inDollars, toCents } from "./income-tax.ts"
 import { employmentIn, type ExpectedSalary, expectedSalary, type Job, paydayStatement, regularPaydays } from "./job.ts"
 import {
@@ -17,6 +17,12 @@ export interface PaidBy {
   readonly calendar: BusinessCalendar
   /** Where the household is. */
   readonly home: Province
+  /** Paydays that were moved by hand, before the item was a job's. */
+  readonly moved?: ReadonlyArray<PaymentMove>
+  /** Days on the schedule whose pay isn't coming. */
+  readonly skipped?: ReadonlySet<Day>
+  /** Nothing is deposited any more: only what the statements say was paid, and the paydays between them. */
+  readonly isPaused?: boolean
 }
 
 /** How a pay with no statement was worked out. */
@@ -38,6 +44,8 @@ export interface JobPay {
   readonly payday: Day | undefined
   /** Missing when the pay is from its statement. */
   readonly working: PayWorking | undefined
+  /** It isn't coming, so nothing after it or in its year counts it. This is what it would have been. */
+  readonly isSkipped?: true
 }
 
 // ── The year so far ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -132,33 +140,35 @@ interface DayPaid {
   readonly day: Day
   readonly payday: Day | undefined
   readonly statement: PayStatement | undefined
+  readonly isSkipped: boolean
 }
 
 /** Each payday with its statement, and the statements that are no payday's on days of their own, in order. */
-const daysPaid = (job: Job, { calendar, schedule }: PaidBy, from: Day, through: Day): ReadonlyArray<DayPaid> => {
-  const [taken, paydays] = Arr.mapAccum(occurrences(schedule, from, through, calendar), new Set<PayStatement>() as ReadonlySet<PayStatement>, (used, o) => {
+const daysPaid = (job: Job, { calendar, isPaused = false, moved = [], schedule, skipped }: PaidBy, from: Day, through: Day): ReadonlyArray<DayPaid> => {
+  const [taken, paydays] = Arr.mapAccum(itemOccurrences({ schedule, moved }, from, through, calendar), new Set<PayStatement>() as ReadonlySet<PayStatement>, (used, o) => {
     const statement = paydayStatement(job, o.actual, used)
-    return [statement ? new Set([...used, statement]) : used, { day: statement?.payDate ?? o.actual, payday: o.nominal, statement }]
+    return [statement ? new Set([...used, statement]) : used, { day: statement?.payDate ?? o.actual, payday: o.nominal, statement, isSkipped: !statement && skipped?.has(o.nominal) === true }]
   })
-  const between = job.statements.filter((s) => !taken.has(s) && s.payDate <= through).map((s) => ({ day: s.payDate, payday: undefined, statement: s }))
-  return [...paydays, ...between].toSorted((a, b) => a.day - b.day)
+  const between = job.statements.filter((s) => !taken.has(s) && s.payDate <= through).map((s) => ({ day: s.payDate, payday: undefined, statement: s, isSkipped: false }))
+  const last = isPaused ? job.statements.reduce((d, s) => Math.max(d, s.payDate), -Infinity) : Infinity
+  return [...paydays.filter((p) => p.day <= last), ...between].toSorted((a, b) => a.day - b.day)
 }
 
 /**
  * Every pay of a job from the January of its first statement, or of its start, through a day: its statement where there is
  * one, else worked out. They're worked out in order, because CPP and EI follow from everything paid before in the year, and
- * that has the paydays before a statement in it too.
+ * that has the paydays before a statement in it too. One that's skipped is marked, and nothing after it follows from it.
  */
 export const paysOf = (job: Job, by: PaidBy, through: Day): ReadonlyArray<JobPay> => {
   if (job.statements.length === 0 && job.salary.length === 0) return []
   const firstYear = Math.min(...(job.statements.length > 0 ? job.statements.map((s) => s.payDate) : [by.schedule.start]).map((d) => Days.civil(d).year))
   const past = pastOf(job)
-  return Arr.mapAccum(daysPaid(job, by, Days.day(firstYear, 1, 1), through), { year: firstYear, soFar: newYear }, (at, { day, payday, statement }) => {
+  return Arr.mapAccum(daysPaid(job, by, Days.day(firstYear, 1, 1), through), { year: firstYear, soFar: newYear }, (at, { day, isSkipped, payday, statement }) => {
     const { year } = Days.civil(day), soFar = year === at.year ? at.soFar : newYear
     // A job with only a bonus on its statements has no salary to go by.
     if (!statement && job.salary.length === 0) return [{ year, soFar }, undefined]
     const { pay, working } = statement ? { pay: statement, working: undefined } : payAhead(job, past, by, day, soFar)
-    return [{ year, soFar: afterPay(soFar, pay) }, { pay, payday, working }]
+    return isSkipped ? [{ year, soFar }, { pay, payday, working, isSkipped }] : [{ year, soFar: afterPay(soFar, pay) }, { pay, payday, working }]
   })[1].filter((p) => p !== undefined)
 }
 
