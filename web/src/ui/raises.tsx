@@ -41,6 +41,8 @@ const Recording = ({ at, household, job, onClose, session, starts }: Of & { read
   const save = () => {
     if (day === null) return setProblem("Fill in the whole date.")
     if ("problem" in read) return setProblem(read.problem)
+    // The gross only follows a percentage that can be read.
+    if (more.trim() !== "" && readNumber(more, { thousands: false }) === undefined) return setProblem("Type a percentage, such as 2.5.")
     const why = send(session, recordRaise(household, at, { from: fromDateValue(day), gross: read.amount }))
     if (why === undefined) onClose()
     else setProblem(why)
