@@ -141,6 +141,11 @@ describe.skipIf(process.platform === "win32")("over the socket", () => {
     await expect(ask("nobody")).rejects.toThrow("The Financy app closed the connection without answering.")
     expect(process.umask()).not.toBe(0o077)
   })
+  it("doesn't wait forever for an app that hangs", async () => {
+    const hangs = join(folder, "household", "hangs.sock")
+    listening = [...listening, await listenAt(hangs, process.platform, () => new Promise(() => undefined))]
+    await expect(askApp(hangs, process.platform, "x", 50)).rejects.toThrow("The Financy app isn't answering.")
+  })
   it("goes on after a client that leaves without asking, or asks for too much", async () => {
     await new Promise<void>((resolve) => {
       const one = connect(path, () => {

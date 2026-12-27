@@ -7,15 +7,12 @@ import { type NotDealt, refuse } from "../../dealing.ts"
 import { day, type Given, text } from "../arguments.ts"
 import { howOften } from "../how-often.ts"
 import { type Asked, dollars, shows, tool } from "../tool.ts"
-import { iso } from "../words.ts"
+import { iso, withoutNumbers } from "../words.ts"
 
 /* What each bill was made of, as the Bills screen shows it. */
 
 /** The most listed line by line: a year of monthly ones, and the same month a year earlier. */
 const mostBills = 13
-
-/** Without a long number in it, together or in groups: an account number typed into a name isn't passed on. */
-const clean = (name: string): string => name.replace(/\d(?:[\s.\p{Pd}/()_]*\d){5,}/gu, "…")
 
 const wholePercent = (share: number): number => Math.sign(share) * Math.round(Math.abs(share) * 100)
 /** Cents for one unit, in dollars, to the thousandth of a cent. */
@@ -29,9 +26,9 @@ const takes = {
 
 // ── Which biller ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const quoted = (names: ReadonlyArray<string>): string => names.map((n) => `“${clean(n)}”`).join(", ")
+const quoted = (names: ReadonlyArray<string>): string => names.map((n) => `“${withoutNumbers(n)}”`).join(", ")
 /** A name fits as it is, and without its long number. */
-const keysOf = (name: string): ReadonlyArray<string> => [name, clean(name)].map(nameKey).filter((k) => k !== "")
+const keysOf = (name: string): ReadonlyArray<string> => [name, withoutNumbers(name)].map(nameKey).filter((k) => k !== "")
 
 /** Every biller called that, or else the only one whose name has it in it or is in it. */
 const billersNamed = (h: Household, all: ReadonlyArray<BillerHere>, sent: string): Result.Result<ReadonlyArray<BillerHere>, NotDealt> => {
@@ -39,11 +36,11 @@ const billersNamed = (h: Household, all: ReadonlyArray<BillerHere>, sent: string
   if (same.length > 0) return Result.succeed(same)
   // Before a part of a name: “Enmax” without a breakdown isn't “Enmax Home”.
   const without = h.scheduling.items.find((i) => keysOf(i.name).includes(key))
-  if (without) return refuse(`${clean(without.name)} is scheduled but has no bill breakdown, so there are no bills to show. get_calendar shows its payments. Billers with one: ${quoted(names)}.`)
+  if (without) return refuse(`${withoutNumbers(without.name)} is scheduled but has no bill breakdown, so there are no bills to show. get_calendar shows its payments. Billers with one: ${quoted(names)}.`)
   const near = key === "" ? [] : all.filter((b) => keysOf(b.item.name).some((k) => k.includes(key) || key.includes(k)))
   if (near.length === 1) return Result.succeed(near)
-  return refuse(near.length > 1 ? `\`biller\` “${clean(sent)}” could be ${quoted(near.map((b) => b.item.name))}. Give the whole name.`
-    : `No biller is called “${clean(sent)}”. The billers are ${quoted(names)}.`)
+  return refuse(near.length > 1 ? `\`biller\` “${withoutNumbers(sent)}” could be ${quoted(near.map((b) => b.item.name))}. Give the whole name.`
+    : `No biller is called “${withoutNumbers(sent)}”. The billers are ${quoted(names)}.`)
 }
 
 // ── One biller ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -51,13 +48,13 @@ const billersNamed = (h: Household, all: ReadonlyArray<BillerHere>, sent: string
 const inShort = (h: Household, b: BillerHere, { average, bills, changes, recent, useShare }: BillHistory, today: Day) => {
   const last = bills.at(-1), next = nextOf(h, b, today), { biller: { template: { meters } }, item } = b
   return {
-    biller: clean(item.name), howOften: howOften(item.schedule), bills: bills.length, meters: meters.length > 0 ? meters.map((m) => clean(m.name)) : undefined,
+    biller: withoutNumbers(item.name), howOften: howOften(item.schedule), bills: bills.length, meters: meters.length > 0 ? meters.map((m) => withoutNumbers(m.name)) : undefined,
     lastBill: last && { date: iso(last.bill.date), total: dollars(last.total) },
     averageBill: average === undefined ? undefined : { amount: dollars(average), ofLastBills: recent.length },
     shareForUsePercent: useShare === undefined ? undefined : wholePercent(useShare),
     nextPayment: next && { due: iso(next.day), amount: dollars(Money.negate(next.amount)), estimated: !next.isBilled },
     priceChanges: changes.length === 0 ? undefined : changes.slice(0, changesShown).map((c) => ({
-      line: clean(c.line), per: c.per, before: perUnit(c.from), now: perUnit(c.to), changePercent: wholePercent(changeOf(c)), fromBillDated: iso(c.day)
+      line: withoutNumbers(c.line), per: c.per, before: perUnit(c.from), now: perUnit(c.to), changePercent: wholePercent(changeOf(c)), fromBillDated: iso(c.day)
     }))
   }
 }
@@ -69,10 +66,10 @@ const oneBill = ({ biller: { template: { meters } } }: BillerHere) => ({ bill, f
     ...(from === undefined || to === undefined ? {} : { from: iso(from), to: iso(to), days: to - from + 1 }),
     readings: used.length === 0 ? undefined : used.map((u) => {
       const meter = meters.find((m) => m.id === u.meter)
-      return { meter: clean(meter?.name ?? ""), unit: meter?.unit, used: quantity(u.used), pricePerUnit: u.price === undefined ? undefined : perUnit(u.price) }
+      return { meter: withoutNumbers(meter?.name ?? ""), unit: meter?.unit, used: quantity(u.used), pricePerUnit: u.price === undefined ? undefined : perUnit(u.price) }
     }),
     lines: lines.map((l) => ({
-      name: clean(l.name), amount: dollars(l.amount), quantity: l.quantity === undefined ? undefined : quantity(l.quantity),
+      name: withoutNumbers(l.name), amount: dollars(l.amount), quantity: l.quantity === undefined ? undefined : quantity(l.quantity),
       unit: l.quantity === undefined ? undefined : l.unit || undefined, pricePerUnit: l.quantity === undefined || l.quantity <= 0 ? undefined : perUnit(l.amount / l.quantity)
     }))
   }
@@ -91,7 +88,7 @@ const inFull = (h: Household, b: BillerHere, { bills, meters }: BillHistory, thr
   const used = meters.filter((m) => m.points.length > 0)
   return {
     useOverLastBills: used.length === 0 ? undefined : used.map(({ meter, points, prices, total }) => ({
-      meter: clean(meter.name), unit: meter.unit, used: quantity(total), ofLastBills: points.length,
+      meter: withoutNumbers(meter.name), unit: meter.unit, used: quantity(total), ofLastBills: points.length,
       firstPricePerUnit: prices && perUnit(prices.first), lastPricePerUnit: prices && perUnit(prices.last)
     })),
     billsNewestFirst: shown.toReversed().map(oneBill(b)),
@@ -100,9 +97,9 @@ const inFull = (h: Household, b: BillerHere, { bills, meters }: BillHistory, thr
       total: dollars(estimate.total), forPaymentOn: iso(estimate.day), ratesAndUseFrom: template.followsBills && bills.length > 0 ? "the bills received" : "what's set on the Bills screen",
       lines: estimate.lines.map(({ amount, line, rate }) => {
         const meter = template.meters.find((m) => m.id === line.meterID)
-        return { name: clean(line.name), charged: charged[line.basis], rate, amount: dollars(amount), meter: meter && clean(meter.name), ends: line.ends === undefined ? undefined : iso(line.ends) }
+        return { name: withoutNumbers(line.name), charged: charged[line.basis], rate, amount: dollars(amount), meter: meter && withoutNumbers(meter.name), ends: line.ends === undefined ? undefined : iso(line.ends) }
       }),
-      typicalUseJanuaryToDecember: template.meters.length === 0 ? undefined : template.meters.map((m) => ({ meter: clean(m.name), unit: m.unit, used: Array.from({ length: 12 }, (_, i) => quantity(m.usage[i] ?? 0)) }))
+      typicalUseJanuaryToDecember: template.meters.length === 0 ? undefined : template.meters.map((m) => ({ meter: withoutNumbers(m.name), unit: m.unit, used: Array.from({ length: 12 }, (_, i) => quantity(m.usage[i] ?? 0)) }))
     }
   }
 }

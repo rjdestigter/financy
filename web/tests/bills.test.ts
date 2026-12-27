@@ -373,6 +373,19 @@ describe("a bill paid from an RRSP, which the bank keeps tax from", () => {
     expect([paidRow(again.h).amount, partsOf(again.h)]).toEqual([$(-116.67), partsOf(after)])
     expect(balanceOn(again.h.ledger, paidRow(again.h).account, d("2026-12-16"))).toBe($(4883.33))
   })
+  it.each(both)("knows the tax in a file from before that was a line, %s", (_, category) => {
+    const { h } = bringIn(recorded(category), powerBill(100, 5), "2026-12-16"), row = paidRow(h).row
+    const older: Household = { ...h, ledger: { ...h.ledger, entries: h.ledger.entries.map((e) => (e.kind !== "recorded" || !e.postings.some((p) => p.to === "account" && p.row === row) ? e : {
+      ...e, postings: e.postings.map((p) => {
+        if (p.to !== "category" || p.line?.name !== "Tax withheld") return p
+        const { line: _line, ...plain } = p
+        return plain
+      })
+    })) } }
+    expect(partsOf(older).at(-1)).toEqual([undefined, -11.67, "Income tax"])
+    const { h: after } = bringIn(older, powerBill(90, 15), "2026-12-17"), under = category === undefined ? undefined : "Utilities"
+    expect(partsOf(after)).toEqual([["Energy", -90, under], ["GST", -15, under], ["Tax withheld", -11.67, "Income tax"]])
+  })
   it.each(both)("takes another bill's amount and the tax that goes with it, %s", (_, category) => {
     const { h: after, says } = bringIn(recorded(category), powerBill(171, 9), "2026-12-16")
     expect(says).toContain("$116.67 → $200.00 with the tax kept from it, split into the bill's lines.")
