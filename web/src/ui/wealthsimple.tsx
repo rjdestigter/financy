@@ -35,7 +35,7 @@ const Connection = ({ at, household, session }: Of) => {
         <div className="buttons">
           {!signedIn ? <Button className="button prominent" onPress={() => setSigning(true)}>Sign in to Wealthsimple…</Button>
             : <>
-                {isOurs ? <Button className="button" onPress={at.onSync} isDisabled={isSyncing}>Sync now</Button> : <Button className="button" onPress={() => at.onSignedIn(signedIn)}>Use it here</Button>}
+                {isOurs ? <Button className="button" onPress={at.onSync} isDisabled={isSyncing}>Sync now</Button> : <Button className="button" onPress={() => at.onSignedIn(signedIn)} isDisabled={isSyncing}>Use it here</Button>}
                 <Button className="button" onPress={at.onSignOut} isDisabled={isSyncing}>Sign out</Button>
               </>}
         </div>
