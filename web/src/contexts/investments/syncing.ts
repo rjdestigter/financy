@@ -146,9 +146,16 @@ const withOlderTotals = ({ seen = [], tax }: WealthsimpleLink, known: Seen, figu
 
 export const newLink: WealthsimpleLink = { accounts: [], throughPayroll: [], tax: [] }
 
+export interface SyncedBy {
+  readonly employers: ReadonlyArray<string>
+  readonly now: Moment
+  readonly today: Day
+  /** The day here of the sync before this one. */
+  readonly lastSyncedOn?: Day | undefined
+}
 /** What's known once a sync has been read. */
-export const afterSync = (link: WealthsimpleLink, read: SyncRead, { employers, now, today }: { readonly employers: ReadonlyArray<string>; readonly now: Moment; readonly today: Day }): WealthsimpleLink => {
-  const every = [...read.accounts, ...link.accounts.filter((a) => !read.accounts.some((r) => r.id === a.id))], known = everSeen(link.seen ?? [], every)
+export const afterSync = (link: WealthsimpleLink, read: SyncRead, { employers, lastSyncedOn, now, today }: SyncedBy): WealthsimpleLink => {
+  const known = everSeen(everSeen(link.seen ?? [], link.accounts), read.accounts)
   const isFirst = link.lastSync === undefined, isEmployer = names(employers)
   const throughPayroll = !isFirst ? link.throughPayroll
     : [...new Set([...link.throughPayroll, ...read.accounts.filter((a) => a.type.includes("RRSP") && (isGroup(a) || isEmployer(a.name))).map((a) => a.id)])]
@@ -156,9 +163,7 @@ export const afterSync = (link: WealthsimpleLink, read: SyncRead, { employers, n
   const years = yearsRead(read.from, today), figures = figuresByAccount(read, known, { employers, throughPayroll }, years)
   // What somebody else paid in isn't added to this person's.
   const isSame = isSamePerson(link, read), isTheirs = (h: { readonly accountID: string }): boolean => isSame || read.accounts.some((a) => a.id === h.accountID)
-  // The day of the last sync, give or take the hour.
-  const last = Days.addDays(today, -Math.round((now - (link.lastSync ?? now)) / (24 * 60 * 60)))
-  const byThen = () => figuresByAccount({ accounts: read.accounts, feed: read.feed.filter((f) => f.day <= last) }, known, { employers, throughPayroll }, years)
+  const byThen = () => figuresByAccount({ accounts: read.accounts, feed: read.feed.filter((f) => f.day <= (lastSyncedOn ?? today)) }, known, { employers, throughPayroll }, years)
   const kept: Seen = isSame ? withOlderTotals(link, known, byThen()) : known.map(({ id, type }) => ({ id, type }))
   const seen = kept.map(({ tax: before = [], ...s }): Seen[number] => {
     const now = figures.get(s.id), tax = now ? [...before.filter((t) => !years.includes(t.year)), ...now] : before
