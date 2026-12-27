@@ -168,3 +168,68 @@ test("what was set up is still there when it can't be saved", async ({ page }) =
   await press(page, "Open Financy")
   await expect(heading(page)).toHaveText("Overview")
 })
+
+/** Holds back reading a file with this name until it's let go. */
+const holdFile = (page: Page, name: string) => page.evaluate((name) => {
+  const own = Blob.prototype.arrayBuffer
+  let letGo = () => {}
+  const held = new Promise<void>((done) => (letGo = done))
+  Blob.prototype.arrayBuffer = async function() {
+    if (this instanceof File && this.name === name) await held
+    return own.call(this)
+  }
+  Object.assign(window, { letGo })
+}, name)
+const letFileGo = (page: Page) => page.evaluate(() => (window as unknown as { letGo: () => void }).letGo())
+
+test("a sample that's still loading doesn't win from files that are being read", async ({ page }) => {
+  let letGo = () => {}
+  const held = new Promise<void>((done) => (letGo = done))
+  await page.route(/household-/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto("/?today=2026-12-07")
+  await holdFile(page, "chequing.qfx")
+  const asked = page.waitForRequest(/household-/)
+  await press(page, "Try a sample household")
+  const got = (await asked).response()
+  await add(page, /Drop your bank downloads here/, file("chequing.qfx", halfAYear))
+  letGo()
+  await got
+  await expect(page.getByRole("button", { name: "Try a sample household" })).toBeEnabled()
+  await letFileGo(page)
+  await expect(page.getByRole("list", { name: "Accounts" })).toBeVisible()
+})
+
+test("what's turned off while another download is read stays off", async ({ page }) => {
+  await start(page, file("chequing.qfx", halfAYear))
+  await press(page, "Continue")
+  await holdFile(page, "late.csv")
+  await page.evaluate((text) => {
+    const dataTransfer = new DataTransfer()
+    dataTransfer.items.add(new File([text], "late.csv"))
+    for (const type of ["dragenter", "dragover", "drop"]) window.dispatchEvent(new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }))
+  }, bareCard)
+  const all = page.locator("label.regular"), name = (await all.first().innerText()).split("\n")[0]!, first = all.filter({ hasText: name })
+  await expect(first.getByRole("checkbox")).toBeChecked()
+  await first.click()
+  await expect(first.getByRole("checkbox")).not.toBeChecked()
+  await letFileGo(page)
+  await expect(page.getByRole("list", { name: "Accounts" })).toBeVisible()
+  await page.getByRole("button", { name: /^Step 2/ }).click()
+  await expect(first.getByRole("checkbox")).not.toBeChecked()
+})
+
+test("nothing can be changed while it's being saved", async ({ page }) => {
+  await start(page, file("chequing.qfx", halfAYear))
+  await press(page, "Continue")
+  await press(page, "Show my forecast")
+  await page.evaluate(() => {
+    IDBObjectStore.prototype.put = () => ({ addEventListener: () => {} }) as unknown as IDBRequest<IDBValidKey>
+  })
+  await press(page, "Open Financy")
+  await expect(page.getByRole("button", { name: "Back" })).toBeDisabled()
+  await expect(page.getByRole("button", { name: /^Step 1/ })).toBeDisabled()
+  await expect(page.locator(".setup-page")).toHaveAttribute("inert", "")
+})
