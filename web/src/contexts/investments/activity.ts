@@ -13,6 +13,8 @@ export type PaidOrCharged =
   | { readonly kind: "reimbursement"; readonly of?: string }
 
 const alone = { interest: "Interest", stockLending: "Stock lending earnings", managementFee: "Management fee", otherFee: "Fee", nonResidentTax: "Non-resident tax" } as const
+/** What a reimbursement is of, when moving an account here is paid back. */
+export const transferFee = "account transfer fee"
 /** The words it's filed under. */
 export const wordsOf = (a: PaidOrCharged): string =>
   a.kind === "dividend" ? `Dividend${a.fund === undefined ? "" : `: ${a.fund}`}` : a.kind === "reimbursement" ? `Reimbursement${a.of === undefined ? "" : `: ${a.of}`}` : alone[a.kind]
@@ -61,12 +63,13 @@ export const yearsIncome = (rows: ReadonlyArray<ActivityRow>, year: number): Yea
 }
 
 /**
- * Management fees less what was paid back over the last year, against what the account was worth on average: a yearly
+ * Management fees less what was paid back of them over the last year, against what the account was worth on average: a yearly
  * rate, also for one that hasn't been open that long. Other fees don't count. Missing when nothing was charged.
  */
 export const yearlyFeeRate = (account: HeldAccount, history: AccountHistory | undefined, rows: ReadonlyArray<ActivityRow>, today: Day): number | undefined => {
   const from = Days.addDays(today, -reportYear), points = history?.points ?? [], lately = points.filter((p) => p.date > from)
-  const net = Money.sum(rows.filter((r) => { const was = readWords(r.words)?.kind; return r.day > from && r.day <= today && (was === "managementFee" || (was === "reimbursement" && r.amount > 0)) }).map((r) => r.amount))
+  const counts = ({ amount, words }: ActivityRow): boolean => { const was = readWords(words); return was?.kind === "managementFee" || (was?.kind === "reimbursement" && was.of !== transferFee && amount > 0) }
+  const net = Money.sum(rows.filter((r) => r.day > from && r.day <= today && counts(r)).map((r) => r.amount))
   const average = lately.length === 0 ? account.value ?? 0 : Money.sum(lately.map((p) => p.value)) / lately.length
   if (net >= 0 || average <= 0) return undefined
   const opened = [...points.map((p) => p.date), ...rows.map((r) => r.day)].reduce<Day | undefined>((so, d) => (so === undefined ? d : Days.earliest(so, d)), undefined) ?? from
