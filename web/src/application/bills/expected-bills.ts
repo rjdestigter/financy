@@ -35,7 +35,7 @@ const used = new Intl.NumberFormat("en", { maximumFractionDigits: 1 })
 /** "Bill of Nov 27, 2026", or before that "Estimate · 244 kWh, 4 GJ". */
 export const sizeOfBill = (h: Household, inflation: number): SizeOf => {
   const bills = byItem(h)
-  return (item, nominal) => {
+  return (item, { nominal }) => {
     const of = bills.get(item.id)
     if (!of) return undefined
     const rises = riseOf(h, item)

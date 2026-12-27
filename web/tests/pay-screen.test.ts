@@ -52,7 +52,7 @@ describe("a pay that isn't coming", () => {
     expect(payStory(without, job, skipped)).toBeUndefined()
   })
   it("still says what it would have been, so it can be put back", () => {
-    const of = (it: Household) => sizeOfPay(it, d("2026-12-31"))(item, skipped)
+    const of = (it: Household) => sizeOfPay(it, d("2026-12-31"))(item, { nominal: skipped, turn: 1 })
     expect(of(given({ skipped: [skipped] }))).toEqual(of(h))
   })
   it("counts when its deposit is recorded after all, or its statement is there", () => {
@@ -60,6 +60,14 @@ describe("a pay that isn't coming", () => {
     expect(yearsTax({ ...without, payroll: { main: filed(job, paid) } }, 2026)?.employment).toBe($(72_000))
     const settled = ledger([chequing], [row(chequing, 2400, "2026-11-13", settling(item, "2026-11-15"))])
     expect(yearsTax({ ...without, ledger: settled }, 2026)?.employment).toBe($(72_000))
+  })
+  it("is one of two on a day, when only one is skipped", () => {
+    const nov30 = d("2026-11-30"), both = { schedule: { ...twiceMonthly(30, "last"), start: d("2026-01-01") } }, on = (of: Household) => paysThrough(of, mainOf(of), d("2026-12-31")).filter((p) => p.payday === nov30).map((p) => p.turn)
+    const without = given({ ...both, skipped: [nov30] })
+    expect([on(given(both)), on(without), on(given({ ...both, skipped: [nov30, nov30] }))]).toEqual([[1, 2], [2], []])
+    const paid = ledger([chequing], [row(chequing, 2400, "2026-11-30", settling(item, "2026-11-30"))])
+    expect([on({ ...without, ledger: paid }), on({ ...given({ ...both, skipped: [nov30, nov30] }), ledger: paid })]).toEqual([[1], [1]])
+    expect(Money.subtract(yearsTax(given(both), 2026)!.employment, yearsTax(without, 2026)!.employment)).toBe($(3000))
   })
   it("is in the year it was moved to", () => {
     const moved = given({ moved: [{ from: d("2026-12-31"), to: d("2027-01-04") }] })
@@ -88,6 +96,16 @@ describe("coming pays", () => {
     expect([first.shown.length, first.more, first.year]).toEqual([10, 16, 2027])
     expect([all.shown.length, Days.toIso(all.shown.at(-1)!.pay.payDate)]).toEqual([26, "2027-12-31"])
     expect(listedOf([], false)).toEqual({ shown: [], more: 0, year: undefined })
+  })
+  it("on one day are each their own, when something stops between them", () => {
+    const h = homeWith({ salary: [{ from: d("2026-01-01"), gross: $(3200) }] }), nov30 = d("2026-11-30"), same: Household = { ...h, scheduling: { items: h.scheduling.items.map((i) => ({ ...i, schedule: { ...twiceMonthly(30, "last"), shift: "keep", start: d("2026-01-01") } })) } }
+    const two = paysThrough(same, mainOf(same), d("2026-12-31")).filter((p) => p.payday === nov30).map((p) => p.pay.net)
+    expect(two).toHaveLength(2)
+    const item = depositOf(same, mainOf(same))!, size = sizeOfPay(same, d("2026-12-31"))
+    expect([1, 2].map((turn) => size(item, { nominal: nov30, turn })?.amount)).toEqual(two)
+    expect([1, 2].map((turn) => payStory(same, mainOf(same), nov30, turn)?.it.pay.net)).toEqual(two)
+    expect(comingPays(same, mainOf(same), nov30).slice(0, 2).map((p) => [p.payday, p.turn])).toEqual([[nov30, 1], [nov30, 2]])
+    expect(two[0]).not.toBe(two[1])
   })
   it("say nothing's maxed out when it's only less pay", () => {
     const h = homeWith({ salary: [{ from: d("2026-01-01"), gross: $(4000) }, { from: d("2027-03-01"), gross: $(100) }, { from: d("2027-04-01"), gross: $(4000) }] })

@@ -1,5 +1,5 @@
 import type { Day, ScheduledItemId } from "../../shared-kernel/index.ts"
-import type { Occurrence } from "./schedule.ts"
+import type { PaymentOn } from "./schedule.ts"
 import type { ScheduledItem } from "./scheduled-item.ts"
 
 /*
@@ -7,13 +7,11 @@ import type { ScheduledItem } from "./scheduled-item.ts"
  * it was: payments on one date are alike, and their turns are counted fresh on every read. Matches come first, then skips.
  */
 
-type Payment = Pick<Occurrence, "nominal" | "turn">
-
 export interface Settlements {
   /** A recorded entry stands for it. */
-  readonly isMatched: (item: ScheduledItemId, payment: Payment) => boolean
+  readonly isMatched: (item: ScheduledItemId, payment: PaymentOn) => boolean
   /** A skip falls on it. A match beats a skip, which then slides on to the date's next payment. */
-  readonly isSkipped: (item: ScheduledItemId, payment: Payment) => boolean
+  readonly isSkipped: (item: ScheduledItemId, payment: PaymentOn) => boolean
   /** Whether the date has a skip at all: a transfer worked out on its day moves once a day, whatever its turn. */
   readonly isSkippedOn: (item: ScheduledItemId, nominal: Day) => boolean
 }
