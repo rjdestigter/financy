@@ -267,7 +267,12 @@ test("nothing can be changed while it's being saved", async ({ page }) => {
   await press(page, "Continue")
   await press(page, "Show my forecast")
   await page.evaluate(() => {
-    IDBObjectStore.prototype.put = () => ({ addEventListener: () => {} }) as unknown as IDBRequest<IDBValidKey>
+    // A save isn't done while something is still asked of its store.
+    const keepBusy = (store: IDBObjectStore) => store.count().addEventListener("success", () => keepBusy(store))
+    IDBObjectStore.prototype.put = function(this: IDBObjectStore) {
+      keepBusy(this)
+      return { addEventListener: () => {} } as unknown as IDBRequest<IDBValidKey>
+    }
   })
   await press(page, "Open Financy")
   await expect(page.getByRole("button", { name: "Back" })).toBeDisabled()
