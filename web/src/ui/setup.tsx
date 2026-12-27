@@ -186,7 +186,7 @@ export const Setup = ({ isOpening, problem, session }: {
     <div className="setup">
       <Rail step={step} isOpening={isOpening} onStep={go} />
       <main ref={page}>
-        <div className="setup-page" inert={isOpening && step !== "welcome"}>
+        <div className="setup-page" inert={isOpening}>
           {step !== "welcome" && problem && <Problem text={problem} />}
           {step === "welcome" ? <Welcome stillWanted={stillWanted} session={session} problem={problem} onFiles={(some) => void add(some)} onStart={() => go("accounts")} />
             : step === "accounts" ? <SetupAccounts draft={draft} built={{ accounts, files, household }} onChange={setDraft} onFiles={(some) => void add(some)} />
