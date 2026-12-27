@@ -7,6 +7,8 @@ import type { AccountHistory, HeldAccount, Holding, TaxFigures, WealthsimpleLink
 
 /** What was read at Wealthsimple. */
 export interface SyncRead {
+  /** Who it's of, by Wealthsimple's own id. */
+  readonly whose: string
   /** Every one that's listed, also closed. */
   readonly accounts: ReadonlyArray<HeldAccount>
   readonly feed: ReadonlyArray<FeedItem>
@@ -119,14 +121,17 @@ const withNewer = (known: ReadonlyArray<AccountHistory>, read: ReadonlyArray<Acc
   return [...ids].map((accountID) => ({ accountID, points: [...new Map([...pointsOf(known, accountID), ...pointsOf(read, accountID)].map((p) => [p.date, p])).values()].toSorted((a, b) => a.date - b.date) }))
 }
 
+/** Whether it's of the same person as before. A file that doesn't say whose it was goes by whether any account from then is listed. */
+const isSamePerson = ({ accounts, seen = [], whose }: WealthsimpleLink, read: SyncRead): boolean =>
+  whose === undefined ? [...seen, ...accounts].some((a) => read.accounts.some((r) => r.id === a.id)) : whose === read.whose
+
 /**
  * A file from before each account's figures were kept has only their total. What that has more than what's listed comes to was in
- * an account that's gone, so one of those takes it. With none of the accounts from before listed, it's somebody else's sign-in,
- * and the total wasn't theirs.
+ * an account that's gone, so one of those takes it.
  */
-const withOlderTotals = ({ accounts, seen = [], tax }: WealthsimpleLink, known: Seen, figures: ReadonlyMap<string, ReadonlyArray<TaxFigures>>): Seen => {
+const withOlderTotals = ({ seen = [], tax }: WealthsimpleLink, known: Seen, figures: ReadonlyMap<string, ReadonlyArray<TaxFigures>>): Seen => {
   const gone = known.find((s) => !figures.has(s.id))
-  if (gone === undefined || seen.some((s) => s.tax) || ![...seen, ...accounts].some((a) => figures.has(a.id))) return known
+  if (gone === undefined || seen.some((s) => s.tax)) return known
   const read = [...figures.values()].flat(), more = (was: Cents | undefined, now: Cents | undefined): Cents => Money.cents(Math.max(0, (was ?? 0) - (now ?? 0)))
   const rest = tax.flatMap((was): ReadonlyArray<TaxFigures> => {
     const now = together(was.year, read), tfsaContributions = more(was.tfsaContributions, now.tfsaContributions), tfsaWithdrawals = more(was.tfsaWithdrawals, now.tfsaWithdrawals)
@@ -149,14 +154,15 @@ export const afterSync = (link: WealthsimpleLink, read: SyncRead, { employers, n
     : [...new Set([...link.throughPayroll, ...read.accounts.filter((a) => a.type.includes("RRSP") && (isGroup(a) || isEmployer(a.name))).map((a) => a.id)])]
   // Activity is only read in what's listed. What was in one that isn't any more was kept while it was, and still counts.
   const years = yearsRead(read.from, today), figures = figuresByAccount(read, known, { employers, throughPayroll }, years)
-  const kept = withOlderTotals(link, known, figures)
+  // What somebody else paid in isn't added to this person's.
+  const kept: Seen = isSamePerson(link, read) ? withOlderTotals(link, known, figures) : known.map(({ id, type }) => ({ id, type }))
   const seen = kept.map(({ tax: before = [], ...s }): Seen[number] => {
     const now = figures.get(s.id), tax = now ? [...before.filter((t) => !years.includes(t.year)), ...now] : before
     return tax.length === 0 ? s : { ...s, tax }
   })
   const { month, year } = Days.civil(today)
   return {
-    ...link, accounts: read.accounts.filter(isShown), seen, throughPayroll, lastSync: now, importFrom: link.importFrom ?? Days.day(year, month, 1),
+    ...link, whose: read.whose, accounts: read.accounts.filter(isShown), seen, throughPayroll, lastSync: now, importFrom: link.importFrom ?? Days.day(year, month, 1),
     tax: [...link.tax.filter((t) => !years.includes(t.year)), ...years.map((y) => together(y, seen.flatMap((s) => s.tax ?? [])))].toSorted((a, b) => a.year - b.year),
     ...(read.history ? { history: withNewer(link.history ?? [], read.history) } : {}), ...(read.holdings ? { holdings: read.holdings, holdingsAsOf: now } : {})
   }
