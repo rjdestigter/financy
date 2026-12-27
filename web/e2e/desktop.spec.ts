@@ -241,6 +241,7 @@ test("DM-32, DM-34, UB-52, UB-66: the file goes to a folder someone picks, is as
   await page.getByRole("button", { name: "Keep it in a folder…" }).click()
   await expect(says).toHaveText(`This household's file is in “${name}” now.`)
   await expect(page.locator(".path")).toHaveText(join(there, "household.json"))
+  await expect(page.getByRole("heading", { name: "Where it's kept" })).toBeFocused()
   expect((await readdir(own)).toSorted()).toEqual(expect.arrayContaining(["household (before move).json", "kept-in.json"]))
   // Changes are saved there from now on.
   await page.getByRole("button", { name: "Alerts and forecast" }).click()
@@ -250,6 +251,10 @@ test("DM-32, DM-34, UB-52, UB-66: the file goes to a folder someone picks, is as
   await page.getByRole("button", { name: "Keep it on this computer again…" }).click()
   await page.getByRole("alertdialog").getByRole("button", { name: "Keep it on this computer" }).click()
   await expect(says).toHaveText("This household's file is on this computer again.")
+  // The copy that's still in the folder is one to delete too.
+  await page.getByRole("button", { name: "See what each one can do" }).click()
+  await expect(page.locator(".path").last()).toHaveText(there)
+  await toData()
   // One that's there already is never saved over.
   const theirs = JSON.parse(await readFile(join(own, "household.json"), "utf8")) as { ledger: { accounts: Array<{ name: string }> } }
   theirs.ledger.accounts[0]!.name = "From elsewhere"

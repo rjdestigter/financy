@@ -11,6 +11,8 @@ export interface Place {
   readonly folder?: string
   /** That folder, or the file in it, isn't there. */
   readonly isMissing: boolean
+  /** Other folders it was in, which have an older copy of it. */
+  readonly before: ReadonlyArray<string>
   /** When the copy that was left in Financy's own folder was last saved. Missing when none was. */
   readonly copyLeft?: Moment
 }

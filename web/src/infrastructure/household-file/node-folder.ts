@@ -7,7 +7,7 @@ import type { RawFolder } from "./folder.ts"
 export const isCode = (e: unknown, code: string): boolean => e instanceof Error && "code" in e && e.code === code
 
 /** Gives a file a second name, or the same text under it where a disk has no second names: a synced folder often doesn't. Fails when the name is taken. */
-const alsoCalled = async (from: string, to: string, hardLink: typeof link): Promise<void> => {
+export const alsoCalled = async (from: string, to: string, hardLink: typeof link = link): Promise<void> => {
   try {
     await hardLink(from, to)
   } catch (e) {
@@ -29,10 +29,10 @@ const linked = (from: string, to: string, hardLink: typeof link): Promise<boolea
   })
 
 /** Makes a file, and has it on the disk before going on. Fails when there's one. */
-export const writeNew = async (name: string, text: string): Promise<void> => {
+export const writeNew = async (name: string, holds: string | Uint8Array): Promise<void> => {
   const file = await open(name, "wx", 0o600)
   try {
-    await file.writeFile(text, "utf8")
+    await file.writeFile(holds)
     await file.sync()
   } finally {
     await file.close()

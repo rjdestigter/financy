@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto"
-import { readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
+import { link, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
 import { join, sep } from "node:path"
 import { Result } from "effect"
 import type { Moving, Place } from "../../application/where-kept.ts"
 import { momentFromDate, type Moment } from "../../shared-kernel/index.ts"
 import { read as readText } from "./codec.ts"
 import type { RawFolder } from "./folder.ts"
-import { isCode, isFolder, nodeFolder, writeNew } from "./node-folder.ts"
+import { alsoCalled, isCode, isFolder, nodeFolder, writeNew } from "./node-folder.ts"
 import { backupName, fileName } from "./repository.ts"
 
 /*
@@ -15,12 +15,12 @@ import { backupName, fileName } from "./repository.ts"
  * then gives the old file another name.
  */
 
-/** In Financy's own folder: where the file is, when it isn't there. */
+/** In Financy's own folder: where the file is when it isn't there, and which folders it has been in. */
 const placeName = "kept-in.json"
 const noteName = "Where your data went.txt"
 const mostNames = 1_000
 
-const present = (path: string): Promise<string | undefined> => readFile(path, "utf8").catch((e: unknown) => {
+const present = (path: string): Promise<Buffer | undefined> => readFile(path).catch((e: unknown) => {
   if (isCode(e, "ENOENT")) return undefined
   throw e
 })
@@ -36,15 +36,20 @@ class Refused extends Error {
 
 interface Copied {
   readonly from: string
-  readonly text: string
+  readonly holds: Buffer
   readonly made: ReadonlyArray<string>
 }
 
-/** Makes a file where there's none, and reads it back. */
-const make = async (folder: string, name: string, text: string): Promise<string> => {
-  const at = join(folder, name)
-  await writeNew(at, text)
-  if ((await present(at)) === text) return at
+/** Makes a file where there's none, whole or not at all, and reads it back. */
+const make = async (folder: string, name: string, holds: Buffer, hardLink: typeof link): Promise<string> => {
+  const at = join(folder, name), temporary = join(folder, `.${randomUUID()}.tmp`)
+  try {
+    await writeNew(temporary, holds)
+    await alsoCalled(temporary, at, hardLink)
+  } finally {
+    await rm(temporary, { force: true })
+  }
+  if ((await present(at))?.equals(holds)) return at
   await rm(at, { force: true })
   throw new Refused(`The copy in ${folder} didn't read back the same, so it was taken away and nothing moved.`)
 }
@@ -52,24 +57,24 @@ const takeAway = async (made: ReadonlyArray<string>): Promise<void> => {
   await Promise.all(made.map((f) => rm(f, { force: true })))
 }
 
-const refuseUnreadable = (text: string): void => {
-  const household = readText(text)
+const refuseUnreadable = (holds: Buffer): void => {
+  const household = readText(holds.toString("utf8"))
   if (Result.isFailure(household)) throw new Refused(household.failure.message)
 }
 
 /** Copies the file and its backup from one folder to another that has neither. */
-const copied = async (from: string, to: string): Promise<Copied> => {
-  const text = await present(join(from, fileName))
-  if (text === undefined) throw new Refused(`There's no Financy file at ${join(from, fileName)}.`)
-  refuseUnreadable(text)
-  if ((await present(join(to, fileName))) !== undefined) throw new Refused(`There's already a Financy file in ${to}.`, await savedAt(join(to, fileName)))
+const copied = async (from: string, to: string, hardLink: typeof link): Promise<Copied> => {
+  const holds = await present(join(from, fileName))
+  if (holds === undefined) throw new Refused(`There's no Financy file at ${join(from, fileName)}.`)
+  refuseUnreadable(holds)
+  if ((await savedAt(join(to, fileName))) !== undefined) throw new Refused(`There's already a Financy file in ${to}.`, await savedAt(join(to, fileName)))
   if ((await savedAt(join(to, backupName))) !== undefined) throw new Refused(`There's already a ${backupName} in ${to}. Financy won't save over it: move it away or pick another folder.`)
   const backup = await present(join(from, backupName)).catch(() => {
     throw new Refused(`Financy couldn't read ${join(from, backupName)}, so nothing moved.`)
   })
-  const file = await make(to, fileName, text)
+  const file = await make(to, fileName, holds, hardLink)
   try {
-    return { from: join(from, fileName), text, made: [file, ...(backup === undefined ? [] : [await make(to, backupName, backup)])] }
+    return { from: join(from, fileName), holds, made: [file, ...(backup === undefined ? [] : [await make(to, backupName, backup, hardLink)])] }
   } catch (e) {
     await takeAway([file])
     throw e
@@ -78,13 +83,38 @@ const copied = async (from: string, to: string): Promise<Copied> => {
 
 /** Gives a file the name "household (before move).json", numbered when that's taken. */
 const setAside = async (folder: string, name: string, why: string): Promise<string> => {
-  const stem = name.replace(/\.json$/, ""), taken = new Set(await readdir(folder))
-  const free = Array.from({ length: mostNames }, (_, i) => `${stem} (${why}${i === 0 ? "" : ` ${i + 1}`}).json`).find((n) => !taken.has(n))
-  if (free === undefined) throw new Error("there are too many copies in it")
-  await rename(join(folder, name), join(folder, free))
-  return free
+  const stem = name.replace(/\.json$/, "")
+  for (let n = 1; n <= mostNames; n++) {
+    const free = `${stem} (${why}${n === 1 ? "" : ` ${n}`}).json`, to = join(folder, free)
+    if ((await savedAt(to)) !== undefined) continue
+    try {
+      // Unlike a rename, this never takes the place of one that came in between.
+      await alsoCalled(join(folder, name), to)
+    } catch (e) {
+      if (isCode(e, "EEXIST")) continue
+      throw e
+    }
+    await rm(join(folder, name))
+    return free
+  }
+  throw new Error("there are too many copies in it")
+}
+const nothing = (at: string): never => {
+  throw new Refused(`There's no Financy file at ${at}.`)
+}
+/** A folder the file was in, as long as something of it may still be there. */
+const hasLeftovers = async (folder: string): Promise<ReadonlyArray<string>> => {
+  const names = await readdir(folder).catch(() => undefined)
+  return names?.some((n) => n.startsWith("household")) === false ? [] : [folder]
 }
 const leftBehind = /^household \(before move(?: \d+)?\)\.json$/
+
+interface Noted {
+  /** Missing when the file is in Financy's own. */
+  readonly folder?: string
+  /** The others it has been in, where a copy was left. */
+  readonly before: ReadonlyArray<string>
+}
 
 export interface MovableFolder {
   /** The folder the file is in now, one thing after another, so nothing is saved halfway through a move. */
@@ -96,7 +126,8 @@ export interface MovableFolder {
   readonly useCopyLeft: () => Promise<Moving>
 }
 
-export const movableFolder = (own: string, saysWhen: () => string): MovableFolder => {
+/** `hardLink` is there for tests: a disk that fills up. */
+export const movableFolder = (own: string, saysWhen: () => string, hardLink: typeof link = link): MovableFolder => {
   let last: Promise<unknown> = Promise.resolve()
   const inTurn = <A>(work: () => Promise<A>): Promise<A> => {
     const run = last.then(work, work)
@@ -104,15 +135,16 @@ export const movableFolder = (own: string, saysWhen: () => string): MovableFolde
     return run
   }
 
-  /** Until the file in a picked folder has been read once, that it isn't there says something is wrong with the folder, not that there's no household. */
-  let hasRead = false
-  const picked = async (): Promise<string | undefined> => {
+  const noted = async (): Promise<Noted> => {
     const text = await present(join(own, placeName))
-    if (text === undefined) return undefined
-    const { folder } = JSON.parse(text) as { readonly folder?: unknown }
-    if (typeof folder !== "string" || folder === "") throw new Error(`${join(own, placeName)} doesn't say which folder the file is in`)
-    return folder
+    if (text === undefined) return { before: [] }
+    const { before, folder } = JSON.parse(text.toString("utf8")) as { readonly folder?: unknown; readonly before?: unknown }
+    const been = Array.isArray(before) ? before.filter((f) => typeof f === "string") : undefined
+    if (typeof folder === "string" && folder !== "") return { folder, before: been ?? [] }
+    if (folder !== undefined || !been) throw new Error(`${join(own, placeName)} doesn't say which folder the file is in`)
+    return { before: been }
   }
+  const picked = async (): Promise<string | undefined> => (await noted()).folder
   const now = async (): Promise<RawFolder> => {
     const folder = await picked()
     return folder === undefined ? nodeFolder(own) : nodeFolder(folder, { isPicked: true })
@@ -120,12 +152,14 @@ export const movableFolder = (own: string, saysWhen: () => string): MovableFolde
   /** Notes the new place, as long as what was copied is still what's in the file. */
   const pointAt = async (folder: string | undefined, copy?: Copied): Promise<void> => {
     try {
-      if (copy && (await present(copy.from)) !== copy.text) throw new Refused(`${fileName} was changed somewhere else while Financy was copying it, so nothing moved. Try again.`)
-      if (folder === undefined) await rm(join(own, placeName), { force: true })
-      else {
-        const fresh = join(own, `.${randomUUID()}.tmp`)
-        await writeNew(fresh, JSON.stringify({ folder }))
+      if (copy && !(await present(copy.from))?.equals(copy.holds)) throw new Refused(`${fileName} was changed somewhere else while Financy was copying it, so nothing moved. Try again.`)
+      const was = await noted(), before = [...new Set([...was.before, ...(was.folder === undefined ? [] : [was.folder])])].filter((f) => f !== folder)
+      const fresh = join(own, `.${randomUUID()}.tmp`)
+      try {
+        await writeNew(fresh, JSON.stringify({ folder, before }))
         await rename(fresh, join(own, placeName))
+      } finally {
+        await rm(fresh, { force: true })
       }
     } catch (e) {
       await takeAway(copy?.made ?? [])
@@ -154,6 +188,10 @@ export const movableFolder = (own: string, saysWhen: () => string): MovableFolde
     if (here === (await real(current ?? own))) throw new Refused("This household's file is already kept in that folder.")
     if (here === mine || here.startsWith(mine + sep)) throw new Refused("That's where Financy keeps this household's file on this computer. Use “Keep it on this computer again”.")
   }
+  /** What a move that was cut off left in Financy's own folder would be in the way for good. Nothing reads it, so it's kept under another name. */
+  const clearOwn = async (): Promise<void> => {
+    for (const name of [fileName, backupName]) if ((await savedAt(join(own, name))) !== undefined) await setAside(own, name, "left over")
+  }
   const copyLeft = async (): Promise<{ readonly name: string; readonly at: Moment } | undefined> => {
     const names = (await readdir(own).catch(() => [])).filter((n) => leftBehind.test(n))
     const all = (await Promise.all(names.map(async (name) => ({ name, at: await savedAt(join(own, name)) })))).flatMap(({ at, name }) => (at === undefined ? [] : [{ name, at }]))
@@ -165,27 +203,25 @@ export const movableFolder = (own: string, saysWhen: () => string): MovableFolde
       list: () => inTurn(async () => (await now()).list()),
       read: (name) => inTurn(async () => {
         const text = await (await now()).read(name)
-        if (name !== fileName) return text
-        if (text === null && !hasRead) {
-          const folder = await picked()
-          if (folder !== undefined) throw new Error(`There's no Financy file at ${join(folder, fileName)}.`)
-        }
-        if (text !== null) hasRead = true
-        return text
+        if (name !== fileName || text !== null) return text
+        // A picked folder always had one. It may not be synced yet, or another computer took it out: that's no new household.
+        const folder = await picked()
+        if (folder !== undefined) throw new Error(`There's no Financy file at ${join(folder, fileName)}.`)
+        return null
       }),
       create: (name, text) => inTurn(async () => (await now()).create(name, text)),
       replace: (files) => inTurn(async () => (await now()).replace(files))
     },
     look: () => inTurn(async () => {
-      const folder = await picked()
-      if (folder === undefined) return { file: join(own, fileName), isMissing: false }
+      const { before: been, folder } = await noted(), before = (await Promise.all(been.map(hasLeftovers))).flat()
+      if (folder === undefined) return { file: join(own, fileName), isMissing: false, before }
       const isMissing = (await savedAt(join(folder, fileName))) === undefined, copy = await copyLeft()
-      return { file: join(folder, fileName), folder, isMissing, ...(copy ? { copyLeft: copy.at } : {}) }
+      return { file: join(folder, fileName), folder, isMissing, before, ...(copy ? { copyLeft: copy.at } : {}) }
     }),
     moveTo: (folder) => moving(async () => {
       await refuseFolder(folder)
       const from = (await picked()) ?? own
-      await pointAt(folder, await copied(from, folder))
+      await pointAt(folder, await copied(from, folder, hardLink))
       return leave(from, "before move", folder)
     }),
     useTheOneIn: (folder) => moving(async () => {
@@ -193,9 +229,9 @@ export const movableFolder = (own: string, saysWhen: () => string): MovableFolde
       // The one that was gone is back.
       if (from !== undefined && (await real(from)) === (await real(folder)) && (await savedAt(join(folder, fileName))) !== undefined) return { isDone: true }
       await refuseFolder(folder)
-      const text = await present(join(folder, fileName))
-      if (text === undefined) throw new Refused(`There's no Financy file at ${join(folder, fileName)}.`)
-      refuseUnreadable(text)
+      const holds = await present(join(folder, fileName))
+      if (holds === undefined) throw new Refused(`There's no Financy file at ${join(folder, fileName)}.`)
+      refuseUnreadable(holds)
       await pointAt(folder)
       return leave(from ?? own, "before move", folder)
     }),
@@ -203,16 +239,18 @@ export const movableFolder = (own: string, saysWhen: () => string): MovableFolde
       const from = await picked()
       if (from === undefined) throw new Refused("This household's file is already kept on this computer.")
       if (!(await isFolder(from))) throw new Refused(`Financy can't find the folder ${from}.`)
-      await pointAt(undefined, await copied(from, own))
+      refuseUnreadable((await present(join(from, fileName))) ?? nothing(from))
+      await clearOwn()
+      await pointAt(undefined, await copied(from, own, hardLink))
       return leave(from, "moved back to computer", own)
     }),
     useCopyLeft: () => moving(async () => {
       const copy = await copyLeft()
       if (!copy) throw new Refused("There's no copy left on this computer.")
-      if ((await savedAt(join(own, fileName))) !== undefined) throw new Refused(`There's already a Financy file in ${own}.`)
-      const from = join(own, copy.name), text = (await present(from)) ?? ""
-      refuseUnreadable(text)
-      await pointAt(undefined, { from, text, made: [await make(own, fileName, text)] })
+      const from = join(own, copy.name), holds = (await present(from)) ?? nothing(from)
+      refuseUnreadable(holds)
+      await clearOwn()
+      await pointAt(undefined, { from, holds, made: [await make(own, fileName, holds, hardLink)] })
       return { isDone: true }
     })
   }

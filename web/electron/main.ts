@@ -128,7 +128,11 @@ const handleWhereKept = (kept: MovableFolder): void => {
   const everything = testFolder ? household : app.getPath("userData")
   /** What the person picked last. The page never names a folder. */
   let picked: string | undefined
-  const there = (work: (folder: string) => Promise<Moving>) => async (): Promise<Moving> => (picked === undefined ? { isDone: false, message: "No folder was picked." } : work(picked))
+  const there = (work: (folder: string) => Promise<Moving>) => async (): Promise<Moving> => (picked === undefined ? { isDone: false, message: "No folder was picked." } : work(picked).then((moved) => {
+    // Each move is one the person asked for.
+    if (moved.isDone) picked = undefined
+    return moved
+  }))
   ipcMain.handle("where-kept:look", fromPage(async () => ({ ...await kept.look(), everything })))
   ipcMain.handle("where-kept:show", fromPage(async (which) => {
     const at = which === "everything" ? everything : (await kept.look()).file

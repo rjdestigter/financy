@@ -232,7 +232,7 @@ export const Window = ({ household, session, state }: {
         {services.assistants && <AssistantQuestions desk={services.assistants.desk} household={household} />}
         <Banner session={session} state={state} />
         <OpenSettings value={openSettings}>
-        <OpenPrivacy value={() => open("privacy")}>
+        <OpenPrivacy value={() => { open("privacy"); whenFocusIsLost(() => document.getElementById("privacy-title")) }}>
         <OpenScheduled value={openScheduled}>
         <div className="page">
           {screen === "overview"

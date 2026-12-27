@@ -30,7 +30,7 @@ const Assistants = ({ open }: { readonly open: Open | undefined }) => (
         <WhatTheyDid household={open.household} session={open.session} />
       </>
     )}
-    <p className="hint">Even with both switches off, it can see what's set up, and the receipts and bills you've added with their totals, but not your balances or your other transactions. It can also add what you hand it:</p>
+    <p className="hint">Even with both switches off, it can see what's set up, the receipts and bills you've added with their totals, and the names and dates of what repeats in your statements, but not your balances, those amounts or your other transactions. It can also add what you hand it:</p>
     <WhatTools may={alwaysAllowed} />
     {open && <WhatTheyMay household={open.household} session={open.session} listed />}
   </>
@@ -46,15 +46,17 @@ const Wealthsimple = ({ at }: { readonly at: AtWealthsimpleNow }) => {
   )
 }
 
-const DeleteOnDesktop = ({ folder }: { readonly folder: string | undefined }) => (
+const DeleteOnDesktop = ({ folders }: { readonly folders: ReadonlyArray<string> }) => (
   <>
     <ol className="points">
       <li>Sign out of Wealthsimple above, if you've signed in. That takes the sign-in off this computer.</li>
       <li>Remove Financy from your AI app's connectors or MCP servers, if you've connected one.</li>
       <li>Quit Financy.</li>
-      <li>Move this folder to the trash, {folder !== undefined && <>and from {folder} every file whose name starts with “household”, and from any folder it was in before, </>}then empty the trash.</li>
+      <li>Move this folder to the trash{folders.length > 0 && ", and the files whose names start with “household” in each folder below it"}. Then empty the trash.</li>
     </ol>
     <PathHere which="everything" />
+    {folders.map((f) => <p key={f} className="path">{f}</p>)}
+    <p className="hint">Copies and spreadsheets you saved from here are where you put them.{folders.length > 0 && " An app that syncs a folder can keep older versions, so empty its trash too."}</p>
   </>
 )
 const DeleteInBrowser = () => (
@@ -68,15 +70,15 @@ const DeleteInBrowser = () => (
 
 /** `open` is missing before there's a household, when it's opened from the setup. */
 export const Privacy = ({ open, title }: { readonly open: Open | undefined; readonly title: ReactNode }) => {
-  const { assistants, sayWhen, wealthsimple, whereKept } = useServices(), isDesktop = whereKept !== undefined, folder = usePlace()?.folder, lastSync = open?.household.investments.wealthsimple?.lastSync
+  const { assistants, sayWhen, wealthsimple, whereKept } = useServices(), isDesktop = whereKept !== undefined, { before = [], folder } = usePlace() ?? {}, lastSync = open?.household.investments.wealthsimple?.lastSync
   return (
     <div className="privacy">
       {title}
       <p className="subtitle">
-        {isDesktop ? "Only you, unless you connect an AI assistant or Wealthsimple. Both are off until you turn them on, and this page says what each can do."
+        {isDesktop ? `Only you${folder === undefined ? "" : ", and whatever syncs the folder you keep it in"}, unless you connect an AI assistant or Wealthsimple. Both are off until you turn them on, and this page says what each can do.`
           : "Only you, and anyone else who uses this browser on this computer. AI assistants and Wealthsimple can only be connected to the desktop app."}
       </p>
-      <Part id="kept" title="Where it's kept" about={`${isDesktop ? "On this computer, in one file." : "In this browser, on this computer."} Financy has no account or server of its own, and never sends your data anywhere.`}>
+      <Part id="kept" title="Where it's kept" about={`${isDesktop ? (folder === undefined ? "On this computer, in one file." : `In one file, in “${folderName(folder)}”, a folder you chose.`) : "In this browser, on this computer."} Financy has no account or server of its own, and never sends your data anywhere.`}>
         <PathHere which="file" />
         <Points
           of={[
@@ -84,7 +86,7 @@ export const Privacy = ({ open, title }: { readonly open: Open | undefined; read
             "The version before your last change is kept beside it, as household.backup.json. A copy is also kept when you open another household, or when the file changes somewhere else.",
             isDesktop && (folder === undefined ? "Bills and pay statements you've attached are in the Documents folder beside it."
               : `It's in “${folderName(folder)}”, a folder you chose, so whatever syncs that folder has a copy. Bills and pay statements you've attached stay in Financy's own folder on this computer.`),
-            isDesktop && "Your Wealthsimple sign-in, when you've signed in, is locked with your computer's own key and kept apart from the file. Sign-ins and syncs are noted in a log, without passwords, codes or account details.",
+            isDesktop && "Your Wealthsimple sign-in, when you've signed in, is kept apart from the file, locked with your computer's own key. A computer without one doesn't keep it. Sign-ins and syncs are noted in a log, without passwords, codes or account details.",
             !isDesktop && "Clearing your browser's data for this site deletes it. Save a copy now and then."
           ]}
         />
@@ -104,13 +106,13 @@ export const Privacy = ({ open, title }: { readonly open: Open | undefined; read
         <p>Bank statements come in only when you import them yourself{isDesktop ? ", or from your Downloads folder when you've turned that on" : ""}. Financy never signs in to your bank.</p>
       </Part>
       {open && (
-        <Part id="take-out" title="Take it all out" about="Files you save go where you choose, on this computer. Nothing is sent anywhere.">
+        <Part id="take-out" title="Take it all out" about={`Files you save go ${isDesktop ? "where you choose" : "to your browser's downloads"}, on this computer. Nothing is sent anywhere.`}>
           <TakeOut household={open.household} session={open.session} />
           {isDesktop && <p className="hint">Attached bills and pay statements stay in the Documents folder of Financy's own folder.</p>}
         </Part>
       )}
       <Part id="delete" title="Delete it all" about="Four steps remove everything Financy keeps.">
-        {isDesktop ? <DeleteOnDesktop folder={folder} /> : <DeleteInBrowser />}
+        {isDesktop ? <DeleteOnDesktop folders={[...(folder === undefined ? [] : [folder]), ...before]} /> : <DeleteInBrowser />}
         {isDesktop && <p className="hint">What an assistant has already seen stays with the company that makes it; ask them to delete it.</p>}
       </Part>
     </div>
@@ -122,7 +124,7 @@ export const PrivacyScreen = (open: Open) => {
   return (
     <>
       <div className="buttons-row start"><Button className="link" onPress={() => openSettings("privacyBack")}>‹ Settings</Button></div>
-      <Privacy open={open} title={<h1>{privacyTitle}</h1>} />
+      <Privacy open={open} title={<h1 id="privacy-title" tabIndex={-1}>{privacyTitle}</h1>} />
     </>
   )
 }

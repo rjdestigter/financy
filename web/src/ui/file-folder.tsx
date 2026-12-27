@@ -3,8 +3,10 @@ import { Button, Dialog, Heading, Modal } from "react-aria-components"
 import { finishSaving } from "../application/session.ts"
 import { folderName, type Moving, type Place, type WhereKept } from "../application/where-kept.ts"
 import type { Moment } from "../shared-kernel/index.ts"
+import { whenFocusIsLost } from "./focus.ts"
 import { Problem } from "./problem.tsx"
 import { type Session, useServices } from "./services.ts"
+import { headingOf } from "./settings-parts.tsx"
 import { useSheet } from "./use-sheet.ts"
 import { usePlace } from "./where-kept.tsx"
 
@@ -58,6 +60,8 @@ const Kept = ({ onMoved, place: { folder }, session, whereKept }: { readonly pla
       return { isDone: false, message: e instanceof Error ? e.message : String(e) }
     } finally {
       setMoving(false)
+      // The button can't be pressed while it moves, and what it says can differ after.
+      whenFocusIsLost(() => document.getElementById(headingOf("dataFile")))
     }
   }
   const say = (moved: Moving | undefined) => {

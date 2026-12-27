@@ -1,5 +1,5 @@
 import { Effect } from "effect"
-import { access, chmod, mkdir, mkdtemp, readdir, readFile, rename, stat, symlink, utimes, writeFile } from "node:fs/promises"
+import { access, chmod, link, mkdir, mkdtemp, readdir, readFile, rename, stat, symlink, utimes, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
@@ -41,7 +41,7 @@ describe("the household's file in a folder someone picked", () => {
     expect(await kept.look()).toMatchObject({ folder: there, file: join(there, "household.json"), isMissing: false })
 
     expect(await kept.moveBack()).toEqual({ isDone: true })
-    expect([await open().folder.read("household.json"), await open().look()]).toEqual([theirs, { file: join(own, "household.json"), isMissing: false }])
+    expect([await open().folder.read("household.json"), await open().look()]).toEqual([theirs, { file: join(own, "household.json"), isMissing: false, before: [there] }])
     expect(await names(there)).toEqual(["Where your data went.txt", "household (moved back to computer).json", "household.backup (moved back to computer).json"])
     await kept.moveTo(there)
     expect(await names(own)).toContain("household (before move 2).json")
@@ -113,6 +113,44 @@ describe("the household's file in a folder someone picked", () => {
     await utimes(join(own, "household (before move 2).json"), new Date("2020-01-01"), new Date("2020-01-01"))
     await kept.useCopyLeft()
     expect(await text(join(own, "household.json"))).toBe(saved)
+  })
+  it("a move that fails halfway leaves nothing there, and can be done again", async () => {
+    const { own, there } = await start(), all = await names(own)
+    let links = 0
+    const failing = movableFolder(own, () => "", (from, to) => (++links === 2 ? Promise.reject(Object.assign(new Error("no room left"), { code: "EEXIST" })) : link(from, to)))
+    expect(refusal(await failing.moveTo(there))).toBe("Nothing moved. no room left")
+    expect([await names(there), await names(own)]).toEqual([[], all])
+    expect(await failing.moveTo(there)).toEqual({ isDone: true })
+  })
+  it("a file that's taken out of the folder while Financy runs is missed, and never made again", async () => {
+    const { kept, there } = await start()
+    await kept.moveTo(there)
+    expect(await kept.folder.read("household.json")).toBe(saved)
+    await rename(join(there, "household.json"), join(there, "household (moved back to computer).json"))
+    await expect(kept.folder.read("household.json")).rejects.toThrow("There's no Financy file at")
+  })
+  it("what a move that was cut off left in Financy's own folder isn't in the way, and is kept", async () => {
+    const { kept, own, there } = await start()
+    await kept.moveTo(there)
+    await writeFile(join(own, "household.json"), theirs)
+    expect(await kept.moveBack()).toEqual({ isDone: true })
+    expect([await kept.folder.read("household.json"), await text(join(own, "household (left over).json"))]).toEqual([saved, theirs])
+  })
+  it("names every folder that still has an older copy", async () => {
+    const { kept, there } = await start(), second = await temp()
+    await kept.moveTo(there)
+    await kept.moveTo(second)
+    expect((await kept.look()).before).toEqual([there])
+    await kept.moveBack()
+    expect((await kept.look()).before).toEqual([there, second])
+    for (const n of await names(there)) await rename(join(there, n), join(there, `x ${n}`))
+    expect((await kept.look()).before).toEqual([second])
+  })
+  it("copies a backup byte for byte, also one that isn't text", async () => {
+    const { kept, own, there } = await start(), bytes = Buffer.from([0x7b, 0xe9, 0x7d])
+    await writeFile(join(own, "household.backup.json"), bytes)
+    await kept.moveTo(there)
+    expect(await readFile(join(there, "household.backup.json"))).toEqual(bytes)
   })
   it("a note of the place that can't be read isn't taken for no place", async () => {
     const { kept, own } = await start()

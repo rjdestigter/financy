@@ -39,6 +39,7 @@ test("the privacy page says who can see what, highlights Settings, and goes back
   await start(page, "Privacy and data")
   await page.getByRole("button", { name: "See what each one can do, and how to delete your data" }).click()
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your data and who can see it")
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused()
   await expect(page.locator(".screens [aria-current=page]")).toHaveText("Settings")
   // What only the desktop app can do isn't offered here.
   await expect(page.locator(".privacy h2")).toHaveText(["Where it's kept", "Nothing else", "Take it all out", "Delete it all"])
