@@ -29,7 +29,7 @@ const Row = ({ isPaid, row: r }: { readonly row: PaymentRow; readonly isPaid: bo
 const usuallyShown = 10
 
 const PaymentSchedule = ({ household, payoff, today }: Omit<Of, "session"> & { readonly payoff: Payoff }) => {
-  const [all, setAll] = useState(false), paid = useMemo(() => paidLately(household, payoff.mortgage, today), [household, payoff, today]), ahead = paidAhead(payoff)
+  const [all, setAll] = useState(false), paid = useMemo(() => paidLately(household, payoff.mortgage, today), [household, payoff, today]), ahead = paidAhead(payoff, today)
   return (
     <section aria-labelledby="payment-schedule">
       <h2 id="payment-schedule">Payment schedule</h2>

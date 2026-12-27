@@ -1,6 +1,5 @@
 import { Result } from "effect"
 import { isBillFile, readBill } from "../contexts/billing/index.ts"
-import { businessCalendar } from "../contexts/calendar/index.ts"
 import { change, type Household, type HouseholdCommand } from "../contexts/household/index.ts"
 import {
   type AccountHere, accountsMatched, type BankFile, couldBeA, couldBeSameNumber, FileRefusal, type FileRow, type FileToPlace, type Found, type Here, type ImportRecord, kindNamed, lookUp, newsOfBalance, ownersAmong, placeFile,
@@ -74,7 +73,7 @@ const oldestFirst = (a: FileRow, b: FileRow): number => a.day - b.day || b.index
 
 /** The day an account's balance is known for. A mortgage's can be known for a later day than its account's. */
 const knownDay = (h: Household, { id, known }: Account): Day =>
-  h.mortgage?.accountID === id ? Days.latest(known.day, mortgageKnownDay(h.mortgage, businessCalendar(h.daysOff))) : known.day
+  h.mortgage?.accountID === id ? Days.latest(known.day, mortgageKnownDay(h.mortgage)) : known.day
 
 const newBalance = (h: Household, account: Account, rows: ReadonlyArray<FileRow>, hasNews: boolean, today: Day): Pick<KnownBalance, "amount" | "day"> | undefined => {
   const given = newsOfBalance(rows, { hasNews, today, known: knownDay(h, account), isWaiting: account.waitingForBalance === true && account.known.setAt === undefined })

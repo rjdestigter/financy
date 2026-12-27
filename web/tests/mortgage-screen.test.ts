@@ -2,14 +2,14 @@ import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import type { Dealing } from "../src/application/dealing.ts"
 import { importFile } from "../src/application/import-file.ts"
-import { addExtra, addPayment, editExtra, editPayment, editTerms, heldWords, nextExtras, paymentsOf, removeExtra, removePayment, setOwed, setOwedOn } from "../src/application/mortgage/changing.ts"
+import { addExtra, addPayment, editExtra, editPayment, editTerms, heldWords, nextExtras, paymentsOf, removeExtra, removePayment, setOwed, setOwedOn, setPrepaymentLimit } from "../src/application/mortgage/changing.ts"
 import { balanceOverTime, extraNextYear, figures, headline, paidAhead, paidLately, payoffOf, rateRows, subtitleOf, yearsAndMonths } from "../src/application/mortgage/payoff.ts"
 import { change, type Household } from "../src/contexts/household/index.ts"
 import { balancesOn, findAccount, register, unsound } from "../src/contexts/ledger/index.ts"
 import { dailyRate, heldBalance, interestOwedAtBalance, interestPerPayment, knownDay, type Mortgage, owedOn, payoffSchedule, uncoveredPayment, withBalance } from "../src/contexts/mortgage/index.ts"
 import { read, writeHousehold } from "../src/infrastructure/household-file/codec.ts"
 import { Days, type EntryId, type Moment, Money, type PartId } from "../src/shared-kernel/index.ts"
-import { $, account, alberta, d, extra, mortgageOf, on, paymentTerms } from "./support/build.ts"
+import { $, account, alberta, d, extra, mortgageOf, on, paymentTerms, row } from "./support/build.ts"
 import { demo } from "./support/fixtures.ts"
 
 /* Changing the mortgage, and what its screen tells. The sample household owes $318,642.77 as of Dec 1, 2026 at 4.29%. */
@@ -42,7 +42,7 @@ describe("what's owed", () => {
   })
   it("is held as of the last payment day, and keeps the day it was known", () => {
     const h = owe(demo(), 310_000, "2026-12-05")
-    expect([iso(of(h).balanceDate), iso(of(h).balanceKnown!), iso(knownDay(of(h), alberta))]).toEqual(["2026-12-01", "2026-12-05", "2026-12-05"])
+    expect([iso(of(h).balanceDate), iso(of(h).balanceKnown!), iso(knownDay(of(h)))]).toEqual(["2026-12-01", "2026-12-05", "2026-12-05"])
     expect(heldWords(of(h).balanceDate)).toBe("Dated Dec 1, 2026, your last payment day. Your balance hasn't changed since then.")
     // Another amount alone corrects that day's.
     expect(iso(of(does(h, setOwed(h, $(309_500), undefined, today, fresh)).h).balanceKnown!)).toBe("2026-12-05")
@@ -61,8 +61,15 @@ describe("what's owed", () => {
     const h = owe(demo(), 310_000, "2026-12-05"), older = given(h, 320_000, "2026-12-03")
     expect(Result.isFailure(older) && older.failure.message).toBe("There's a newer balance already, from Dec 5, 2026. Pick that day or a later one.")
     expect([given(h, 312_000, "2026-12-05"), given(h, 312_000, "2026-12-08")].map((r) => of(Result.getOrThrow(r)).balance)).toEqual([$(312_000), $(312_000)])
-    expect(iso(knownDay(of(does(h, setOwedOn(h, d("2026-11-20"), undefined, today, fresh)).h), alberta))).toBe("2026-11-20")
+    expect(iso(knownDay(of(does(h, setOwedOn(h, d("2026-11-20"), undefined, today, fresh)).h)))).toBe("2026-11-20")
     expect(whyNot(setOwedOn(h, d("2026-12-11"), undefined, today, fresh))).toMatch(/^Pick today or an earlier day/)
+  })
+  it("keeps the day it was known when the extra payment it's held after is switched off or deleted", () => {
+    const h = Result.getOrThrow(given(demo(), 305_000, "2026-12-20", d("2026-12-20"))), plan = of(h).extras.find((x) => x.enabled)!
+    for (const after of [does(h, editExtra(h, plan, { enabled: false }, fresh)).h, does(h, removeExtra(h, plan, fresh)).h]) {
+      expect([iso(of(after).balanceDate), iso(knownDay(of(after)))]).toEqual(["2026-12-18", "2026-12-20"])
+      expect(Result.isFailure(given(after, 306_000, "2026-12-19", d("2026-12-20")))).toBe(true)
+    }
   })
   it("UB-17: a bank's file from an earlier day leaves it, and one from a later day replaces it", () => {
     const m = of(demo()), linked = { ...owe(demo(), 310_000, "2026-12-05"), importing: { ...demo().importing, links: [{ account: m.accountID, importKey: "loan-1" }] } }
@@ -72,7 +79,7 @@ describe("what's owed", () => {
     }
     expect(of(file("20261203", 320_000)).balance).toBe($(310_000))
     const after = file("20261208", 309_000)
-    expect([of(after).balance, iso(knownDay(of(after), alberta)), accountOf(after).known.amount]).toEqual([$(309_000), "2026-12-08", $(-309_000)])
+    expect([of(after).balance, iso(knownDay(of(after))), accountOf(after).known.amount]).toEqual([$(309_000), "2026-12-08", $(-309_000)])
   })
   it("PT-65: the interest an extra payment settled is remembered from what was expected", () => {
     const home = account("Mortgage", -200_000, "2027-01-01", { kind: "mortgage" }), chequing = account("Chequing", 0, "2027-01-01")
@@ -107,7 +114,8 @@ describe("its terms, its payment and the extra ones", () => {
     ])
     expect(of(does(h, edit({ termName: " 3-year " })).h).termName).toBe("3-year")
     expect(of(does(h, edit({ prepaymentLimitPerYear: undefined })).h).prepaymentLimitPerYear).toBeUndefined()
-    expect([edit({ annualRate: 0.3 }), edit({ daysPerYear: 300 })].map(whyNot)).toEqual(["A mortgage's rate is between 0% and 25%.", "A year has 360 to 366 days here."])
+    expect([edit({ annualRate: 0.3 }), edit({ daysPerYear: 300 }), setPrepaymentLimit(h, $(-1), fresh)].map(whyNot)).toEqual(["A mortgage's rate is between 0% and 25%.", "A year has 360 to 366 days here.", "The amount can't be less than zero."])
+    expect(of(does(h, setPrepaymentLimit(h, Money.zero, fresh)).h).prepaymentLimitPerYear).toBeUndefined()
     const { mortgage: _, ...none } = h
     expect(whyNot(editTerms(none, { termName: "x" }, fresh))).toBe("There's no mortgage set up.")
   })
@@ -144,7 +152,7 @@ describe("its terms, its payment and the extra ones", () => {
     expect([off.says, of(off.h).extras.length]).toEqual(["“Year-end lump sum” is left out of the projection.", 1])
     expect([before.early === undefined, after.early === undefined, before.month === after.month]).toEqual([false, true, false])
     expect([balanceOverTime(h, payoffOf(h)!).regularOnly.length > 0, balanceOverTime(off.h, payoffOf(off.h)!).regularOnly]).toEqual([true, []])
-    expect([paidAhead(payoffOf(h)!), paidAhead(payoffOf(off.h)!)].map((rows) => rows.some((r) => r.isExtra))).toEqual([true, false])
+    expect([paidAhead(payoffOf(h)!, today), paidAhead(payoffOf(off.h)!, today)].map((rows) => rows.some((r) => r.isExtra))).toEqual([true, false])
   })
   it("a new one is $1,000 on the 15th from next month, changed and deleted", () => {
     const { dealt, id: added } = addExtra(demo(), today, fresh), h = does(demo(), dealt).h, x = of(h).extras.find((e) => e.id === added)!
@@ -212,9 +220,15 @@ describe("what the screen tells", () => {
   })
   it("PT-82: warns of a payment that doesn't cover its interest, but not of one that's counted already (PT-85)", () => {
     const high = does(h, editTerms(h, { annualRate: 0.09 }, fresh)).h, told = headline(high, payoffOf(high)!)
-    expect([told.month, told.warning]).toEqual([undefined, `The payment of $2,148.60 doesn't cover its interest, about ${Money.formatMoney(interestPerPayment(of(high))!)} each time, so nothing gets paid off. Check the rate, the balance and the payment.`])
+    expect([told.month, told.warning]).toEqual([undefined, "The payment of $2,148.60 doesn't cover its interest, about $2,319.55 each time, so nothing gets paid off. Check the rate, the balance and the payment."])
     const more = does(high, editPayment(high, { ...paymentTerms("2027-01-01", 3000, 310) }, fresh)).h
     expect(uncoveredPayment(of(more), alberta)).toBeUndefined()
+    // A lower payment years from now is held against what's still owed then, and one from after the payoff against nothing.
+    const until = (dollars: number, from: string) => uncoveredPayment({ ...of(h), extras: [], payments: [...of(h).payments, paymentTerms(from, dollars, 310)] }, alberta)
+    expect(interestPerPayment(of(h))).toBeGreaterThan($(1000))
+    expect([until(1310, "2042-01-01"), until(400, "2055-01-01")]).toEqual([undefined, undefined])
+    const low = until(1310, "2028-01-01")!
+    expect([iso(low.payment.from), low.interest > $(1000), low.interest < interestPerPayment(of(h))!]).toEqual(["2028-01-01", true, true])
   })
   it("holds the extra payments to the limit, or to a fifth of what was borrowed", () => {
     expect(extraNextYear(it_, today)).toMatchObject({ year: 2027, planned: $(2500), isUsual: false, says: "Within your prepayment limit", of: "$2,500 of $74,400 in 2027" })
@@ -227,12 +241,23 @@ describe("what the screen tells", () => {
     const rows = it_.planned.rows, last = rows.at(-1)!
     for (const r of rows) expect(r.payment).toBe(r.principal + r.interest + r.tax)
     expect([last.balance, last.payment < $(2148.6)]).toEqual([0, true])
-    expect(paidAhead(it_).length).toBe(Math.min(rows.length, 400))
+    expect(paidAhead(it_, today).length).toBe(Math.min(rows.length, 400))
+    // What's owed on a day has that day's payment in it.
+    expect(iso(paidAhead(it_, d("2027-02-01"))[0]!.day) > "2027-02-01").toBe(true)
   })
   it("payments made lately are there once, with what they were made of", () => {
     const rows = paidLately(h, of(h), today)
     expect(rows.map((r) => [iso(r.day), r.isExtra, r.payment])).toEqual([["2026-10-01", false, $(2148.6)], ["2026-11-01", false, $(2148.6)], ["2026-12-01", false, $(2148.6)]])
     for (const r of rows) expect(r.interest! + r.principal! + $(310)).toBe(r.payment)
+  })
+  it("the interest by the loan's terms is there beside what the bank charged", () => {
+    const before = paidLately(h, of(h), today), paidTo = accountOf(h)
+    const printed = [["2026-11-01", 320_300], ["2026-12-01", 319_600]] as const
+    const entries = [...h.ledger.entries, ...printed.map(([day, owed]) => row(paidTo, 2148.6, day, undefined, undefined, { bank: { balance: $(-owed) } }))]
+    const last = paidLately({ ...h, ledger: { ...h.ledger, entries } }, of(h), today).at(-1)!
+    expect(last.charged).toBe(Money.cents($(2148.6 - 310) - $(700)))
+    expect(last.interest).toBe(before.at(-1)!.interest)
+    expect(last.interest).not.toBe(last.charged)
   })
   it("one that owes nothing says so, and one that never ends too", () => {
     const paid = does(h, setOwed(h, Money.zero, undefined, today, fresh)).h, slow = does(h, editPayment(h, { ...paymentsOf(of(h), today)[0]!.payment, amount: $(1460) }, fresh)).h
