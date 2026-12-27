@@ -77,8 +77,9 @@ export const App = ({ services, session }: { readonly session: Session; readonly
         ? <Refused session={session} problem={problem} />
         : household
         ? <Window household={household} session={session} state={state} />
-        : state.matches("welcome")
-        ? <Setup session={session} problem={problem} />
+        // While what was set up is put in place too: if that fails, all of it is still here.
+        : state.matches("welcome") || state.matches("adopting")
+        ? <Setup session={session} problem={problem} isOpening={state.matches("adopting")} />
         : null}
     </ServicesContext>
   )
