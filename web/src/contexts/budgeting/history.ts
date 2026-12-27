@@ -82,13 +82,16 @@ export interface Suggestion {
   readonly covers: ReadonlyArray<CategoryId>
 }
 
-/** Down to day-to-day categories only: what's under a bill or a pot isn't planned here. */
-const reachedFrom = (n: BudgetNode): ReadonlyArray<CategoryId> => [n.category.id, ...n.inside.filter((c) => c.section === "dayToDay").flatMap(reachedFrom)]
-const highest = (n: BudgetNode): ReadonlyArray<BudgetNode> => (n.section === "dayToDay" ? [n, ...n.inside.filter((c) => c.section !== "dayToDay").flatMap(highest)] : n.inside.flatMap(highest))
+/** Day to day, and planned by a person: what bills plan stays theirs, wherever it's shown. */
+const isTheirsToPlan = ({ section, setBy }: BudgetNode): boolean => section === "dayToDay" && setBy === undefined
+/** Down to those only: what's under a bill or a pot isn't planned here. */
+const reachedFrom = (n: BudgetNode): ReadonlyArray<CategoryId> => [n.category.id, ...n.inside.filter(isTheirsToPlan).flatMap(reachedFrom)]
+const highest = (n: BudgetNode): ReadonlyArray<BudgetNode> =>
+  n.category.archived ? [] : isTheirsToPlan(n) ? [n, ...n.inside.filter((c) => !isTheirsToPlan(c)).flatMap(highest)] : n.inside.flatMap(highest)
 
-const cushionName = "Cushion"
-/** The category for what nobody saw coming. */
-export const cushionOf = (categories: ReadonlyArray<Category>): Category | undefined => categories.find((c) => c.kind === "top" && c.name === cushionName)
+const cushionName = "cushion"
+/** The category for what nobody saw coming, however its name is written: no other group can have that name. */
+export const cushionOf = (categories: ReadonlyArray<Category>): Category | undefined => categories.find((c) => c.kind === "top" && c.name.trim().toLowerCase() === cushionName)
 
 /** The middle of the last three months for each, the larger of two. */
 export const suggestionsFor = (b: BudgetMonth, past: PastSpending, today: Day): ReadonlyArray<Suggestion> =>

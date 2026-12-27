@@ -19,12 +19,12 @@ export const aMonthOf = (h: Household, item: ScheduledItem, day: Day): Cents => 
   return Money.cents(Math.trunc(each * (timesAYear(item.schedule) ?? 0) / 12))
 }
 
-/** Everyday spending somebody guessed at that's going on today. */
+/** Everyday spending somebody guessed at that's going on today, but for what they chose to count on top of the budget. */
 export const estimatesOf = (h: Household, today: Day, inflation: number): ReadonlyArray<Estimate> => {
   const { calendar } = schedulingFacts(h)
   return h.scheduling.items.flatMap((item): ReadonlyArray<Estimate> => {
-    const { category, flow, id, isEstimate } = item, rises = riseOf(h, item)
-    if (!isEstimate || flow.kind !== "expense" || !canBePlanned(item) || !isRunning(item, today, calendar)) return []
+    const { category, flow, id, isEstimate, keptWithBudget } = item, rises = riseOf(h, item)
+    if (!isEstimate || keptWithBudget || flow.kind !== "expense" || !canBePlanned(item) || !isRunning(item, today, calendar)) return []
     const on = (day: Day): Cents => Money.rounded(aMonthOf(h, item, day) * (rises ? riseFactor(rises, day, inflation) : 1))
     return [{ item: id, account: flow.account, category, now: on(today), inMonth: (month) => (isRunning(item, month, calendar) ? on(month) : Money.zero) }]
   })
@@ -40,7 +40,8 @@ export const spendingAccount = (h: Household, replaced: ReadonlyArray<Estimate>)
 
 /** How a forecast spends day to day, given what's scheduled in it. Undefined when nothing is planned: the estimates are spent. */
 export const followedBy = (h: Household, today: Day, through: Day, inflation: number) => (expected: ReadonlyArray<ForecastItem>): DayToDay | undefined => {
-  if (h.budget.plans.length === 0) return undefined
+  // Covering or closing a month can plan a category that has no plan of its own.
+  if (h.budget.plans.length === 0 && h.budget.book === undefined) return undefined
   const estimates = estimatesOf(h, today, inflation), without = (gone: ReadonlySet<ScheduledItemId>) => expected.filter((i) => i.source.kind !== "scheduled" || !gone.has(i.source.item))
   const about = { budget: h.budget, facts: budgetFacts(h), today, recordedIn: recordedIn(h), setIn: setIn(h, today) }
   // Without them, or one that's filed under a plan would count against it twice.
