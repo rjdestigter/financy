@@ -56,11 +56,15 @@ const emptiedBy = (items: ReadonlyArray<ScheduledItem>, day: Day): ReadonlySet<A
 
 const isTopUp = (i: ScheduledItem, everyday: AccountId): boolean => i.isActive && i.sizing === "asNeeded" && i.flow.kind === "transfer" && i.flow.to === everyday
 
+/** LIFs already topping the everyday account up on a day it's short anyway: they've given all they may that year. */
+const usedUpLifs = (items: ReadonlyArray<ScheduledItem>, everyday: AccountId, day: Day): ReadonlySet<AccountId> =>
+  new Set(items.flatMap((i) => (isTopUp(i, everyday) && i.flow.kind === "transfer" && i.schedule.start <= day && !(i.schedule.end.kind === "on" && i.schedule.end.day < day) ? [i.flow.from] : [])))
+
 const shortQuestion = ({ accounts, forecast: f, items, plan }: Asked, everyday: Account): Question | undefined => {
   const { today } = f, day = firstShort(f, plan, everyday.id, today)
   if (day === undefined) return undefined
-  const holds = (id: AccountId, on = day): number => balanceAt(f, id, on) ?? 0, emptied = emptiedBy(items, day)
-  const sources = topUpAccounts(plan, accounts).filter((a) => holds(a.id) > worthTaking && !emptied.has(a.id))
+  const holds = (id: AccountId, on = day): number => balanceAt(f, id, on) ?? 0, emptied = emptiedBy(items, day), used = usedUpLifs(items, everyday.id, day)
+  const sources = topUpAccounts(plan, accounts).filter((a) => holds(a.id) > worthTaking && !emptied.has(a.id) && !(a.registration === "lif" && used.has(a.id)))
   if (sources.length === 0) return undefined
   // How far it falls behind over the next year.
   const ahead = Days.earliest(Days.addMonths(day, 12), Days.addDays(planEnd(f, plan), -1)), months = Math.max(1, Days.daysBetween(day, ahead) / 30.4)
