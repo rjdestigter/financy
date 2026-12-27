@@ -38,6 +38,12 @@ describe("how the investments did", () => {
     expect([together?.value, together?.netDeposits, together?.growth]).toEqual([$(40_700), $(37_000), $(3700)])
     expect(together?.growthRate).toBeCloseTo(0.1, 10)
   })
+  it("doesn't take money for growth when nobody said what was put in", () => {
+    const untold = account("untold", "SELF_DIRECTED_TFSA", 10_000), { each: [one], together } = performances(linkOf([untold]), today, today)
+    expect([one?.value, one?.netDeposits, one?.growth, one?.growthRate, together]).toEqual([$(10_000), undefined, undefined, undefined, undefined])
+    const { together: whole } = performances({ ...three, accounts: [...three.accounts, untold] }, today, today)
+    expect([whole?.value, whole?.netDeposits, whole?.growth]).toEqual([$(50_700), undefined, undefined])
+  })
   it("weighs money that went in during a period by half (RI-68)", () => {
     const over = (years: number) => returnOver(rrsp.points, Days.addDays(today, -365 * years), today)!
     expect([over(1).from, over(1).to, over(1).gain]).toEqual([d("2025-12-05"), d("2026-12-04"), $(1000)])
@@ -133,6 +139,8 @@ describe("what was paid and charged", () => {
     const one = account("managed", "MANAGED_TFSA", 10_000), points = history("managed", at("2025-11-07", 9000, 9000), at("2026-03-06", 9500, 9000), at("2026-12-04", 10_500, 9000))
     expect(yearlyFeeRate(one, points, [row("2026-03-31", "Management fee", -30), row("2026-04-30", "Reimbursement: fee", 6), row("2026-05-01", "Fee", -100), row("2025-12-05", "Management fee", -50)], today)).toBeCloseTo(0.0024, 10)
     expect(yearlyFeeRate(one, points, [row("2026-05-01", "Fee", -100)], today)).toBeUndefined()
+    // What moving the account here cost isn't a yearly fee, and nor is getting it back.
+    expect(yearlyFeeRate(one, points, [row("2025-12-06", "Management fee", -24), row("2026-02-20", "Reimbursement: account transfer fee", 100)], today)).toBeCloseTo(0.0024, 10)
   })
   it("scales the fees of an account that isn't a year old (RI-74, UB-27)", () => {
     const fees = ["2026-06-30", "2026-07-31", "2026-08-31", "2026-09-30", "2026-10-30", "2026-11-30"].map((on) => row(on, "Management fee", -4))
@@ -202,6 +210,8 @@ describe("the household's investments", () => {
     expect(income.allInterest + income.allDividends).toBeGreaterThan(0)
     const typed = { ...h, ledger: { ...h.ledger, entries: h.ledger.entries.map((e) => ({ ...e, postings: "postings" in e ? e.postings.map((p) => { if (p.to !== "account" || !p.bank) return p; const { bank: _, ...own } = p; return own }) : [] })) } } as Household
     expect(investmentIncome(typed, 2026).allInterest).toBe(0)
+    const { holdings, rows } = investmentReport(typed, on, dayOf)!
+    expect([rows.map((x) => x.fees), holdings.managed.map((m) => m.funds)]).toEqual([rows.map(() => undefined), [[]]])
     expect(incomeYears(h, on)).toEqual([2025, 2026])
     // An account that nothing links is somebody's own business.
     expect(investmentIncome({ ...h, investments: { ...h.investments, links: [] } }, 2026).allInterest).toBe(0)
@@ -212,7 +222,8 @@ describe("the household's investments", () => {
     const { payroll: _, ...without } = h
     const figures = { year: 2026, rrspContributions: $(1500), interest: Money.zero, dividends: Money.zero, tfsaContributions: $(3500), tfsaWithdrawals: $(500) }
     const one = given({ tax: [figures], tfsaRoom: $(7000), tfsaRoomYear: 2026 }, { ...without, payroll: { main: { ...h.payroll.main!, statements: [], rrspRate: 0, employerRRSPRate: 0, gross: Money.zero, rrspRoom: $(18_450), rrspRoomYear: 2026 } } } as Household)
-    const r = contributionRoom(one, 2026)
+    const r = contributionRoom(one, 2026), unknown = { ...one, payroll: { main: { ...one.payroll.main!, rrspRoom: Money.zero } } } as Household
+    expect(contributionRoom(unknown, 2026).rrsp).toMatchObject({ room: undefined, left: undefined })
     expect([r.rrsp.left, r.tfsa.left, r.takenOut]).toEqual([$(16_950), $(3500), $(500)])
     // With pays, what comes off them counts as well.
     const paying = contributionRoom(given({ tax: [figures] }), 2026).rrsp
