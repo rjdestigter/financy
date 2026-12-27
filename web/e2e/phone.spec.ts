@@ -22,7 +22,9 @@ test("every screen opens from the sidebar, at its top, and is no wider than the 
   for (const name of [...screens, "Settings"]) {
     await goTo(page, name)
     await expect(page.getByRole("dialog")).toHaveCount(0)
+    // Calendar's title is the day it's open at.
     const title = page.getByRole("heading", { level: 1 })
+    await expect(title).toHaveText(name === "Calendar" ? "Monday, December 7" : name)
     // Cash flow opens at today.
     if (name === "Cash flow") await expect(page.locator("tr.today")).toBeInViewport()
     else await expect(title).toBeInViewport()
@@ -35,6 +37,9 @@ test("every screen opens from the sidebar, at its top, and is no wider than the 
 
 test("the sidebar stays in reach, and gets out of the way of what was chosen in it", async ({ page }) => {
   await page.evaluate(() => scrollTo(0, 1200))
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(500)
+  // A tap would scroll to it by itself.
+  await expect(page.getByRole("button", { name: "Screens and accounts" })).toBeInViewport({ ratio: 1 })
   let sidebar = await openSidebar(page)
   await sidebar.getByRole("button", { name: /^High-Interest Savings/ }).first().tap()
   await expect(sidebar).toHaveCount(0)

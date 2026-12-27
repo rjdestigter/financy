@@ -16,6 +16,8 @@ export interface Started {
   readonly command: string
   readonly args: readonly [string]
   readonly env: Readonly<Record<string, string>>
+  /** Where this copy was unpacked for as long as it runs, when it's an AppImage. */
+  readonly mountedAt?: string
 }
 
 /** What the app's connector has been called: its own script, and the program of the Mac app before it. */
@@ -33,7 +35,8 @@ export const claudeCodeLine = ({ args, command, env }: Started, platform: NodeJS
   `claude mcp add ${Object.entries(env).map(([k, v]) => `--env ${k}=${v}`).join(" ")} --scope user ${usualName} -- ${[command, ...args].map((w) => quoted(w, platform)).join(" ")}`
 
 /** Whether the app will still be here tomorrow. One opened from its disk image, or where a system runs a new download, won't. */
-export const staysPut = (command: string): boolean => !["/Volumes/", "/private/var/folders/", "/tmp/.mount_"].some((p) => command.startsWith(p)) && !command.includes("/AppTranslocation/")
+export const staysPut = ({ command, mountedAt }: Pick<Started, "command" | "mountedAt">): boolean =>
+  !["/Volumes/", "/private/var/folders/", "/tmp/.mount_", ...(mountedAt === undefined ? [] : [`${mountedAt.replace(/\/+$/, "")}/`])].some((p) => command.startsWith(p)) && !command.includes("/AppTranslocation/")
 
 export const claudeSettingsPath = ({ env, home, platform }: Computer): string =>
   platform === "darwin" ? posix.join(home, "Library/Application Support/Claude/claude_desktop_config.json")
@@ -125,7 +128,7 @@ const isThere = (path: string): Promise<boolean> => stat(path).then(() => true, 
 
 /** What there is to do about Claude's settings, for showing first. */
 export const lookAtClaude = async (file: string, started: Started): Promise<AtClaude> => {
-  if (!staysPut(started.command)) return { kind: "temporary" }
+  if (!staysPut(started)) return { kind: "temporary" }
   if (!(await isThere(dirname(file)))) return { kind: "noApp" }
   try {
     const text = await contents(file), at = standingOf(text, started)
@@ -147,6 +150,7 @@ const tries = 3
  * place if it still reads as it did. `beforeReplacing` is there for tests: someone who saves it at the last moment.
  */
 export const connectClaude = async (file: string, started: Started, day: string, shown: ToClaude, beforeReplacing?: () => Promise<void>): Promise<void> => {
+  if (!staysPut(started)) throw new Error("Financy is running from somewhere temporary, where nothing could find it later.")
   if (!(await isThere(dirname(file)))) throw new Error("The app's folder isn't there.")
   for (let n = 0; n < tries; n++) {
     const before = await contents(file), { name, replaces, text } = changed(before, started)

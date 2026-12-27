@@ -246,7 +246,7 @@ export const CashFlowScreen = ({ account, onOpen, onOpenDay, onPickAccount, onUp
     const row = list.current?.querySelector("tr.today"), page = list.current?.closest("main")
     if (row && page) page.scrollTop = Math.max(0, row.getBoundingClientRect().top - page.getBoundingClientRect().top + page.scrollTop - page.clientHeight / 5)
     // On a phone it's the whole page that scrolls, with the toolbar and the month's name staying at its top.
-    const over = [page?.querySelector<HTMLElement>(".toolbar"), list.current?.querySelector<HTMLElement>("tr.month")].reduce((sum, e) => sum + (e?.offsetHeight ?? 0), 0)
+    const over = [page?.querySelector<HTMLElement>(".toolbar"), row?.closest("tbody")?.querySelector<HTMLElement>("tr.month")].reduce((sum, e) => sum + (e?.offsetHeight ?? 0), 0)
     if (row) scrollTo(0, row.getBoundingClientRect().top + scrollY - Math.max(innerHeight / 5, over))
   }, [account])
 
