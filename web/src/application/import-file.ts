@@ -104,7 +104,7 @@ export const calledInFile = ({ accountText }: Pick<UnknownAccount, "accountText"
 const waitingAmong = (h: Household, rows: ReadonlySet<RowId>): number => register(h.ledger).filter((r) => rows.has(r.row) && r.posting.needsReview).length
 
 /** Brings rows in, each to the account it's given or that answers to what the file calls it. */
-export const withRows = (h: Household, { format, rows }: Pick<PlacedFile, "rows"> & { readonly format: From }, file: Pick<FileToImport, "name" | "whose">, made: ReadonlyArray<string>, today: Day, fresh: Fresh): Imported => {
+export const withRows = (h: Household, { format, rows }: Pick<PlacedFile, "rows"> & { readonly format: From }, file: Pick<FileToImport, "name" | "whose">, made: ReadonlyArray<string>, today: Day, fresh: Fresh, saidHere?: ReadonlyMap<RowId, AccountId>): Imported => {
   const accounts = accountsHere(h), owners = new Map([...ownersAmong(accounts)(rows), ...(file.whose ?? [])])
   const own = rows.toSorted(oldestFirst).flatMap((row) => {
     const account = findAccount(h.ledger, (row.account ?? owners.get(row.accountText)) as AccountId)
@@ -116,7 +116,7 @@ export const withRows = (h: Household, { format, rows }: Pick<PlacedFile, "rows"
     const f = found[i]!
     return f.isHere ? [] : [{ ...r, fingerprint: f.fingerprint }]
   })
-  const { needCategory, matched, replaced, ...entries } = statementEntries(h, added, fresh)
+  const { needCategory, matched, replaced, ...entries } = statementEntries(h, added, fresh, saidHere)
   const sides = (some: typeof entries.added): number => some.reduce((n, e) => n + e.postings.filter((p) => p.to === "account").length, 0)
   const recorded: HouseholdCommand = {
     domain: "ledger",
