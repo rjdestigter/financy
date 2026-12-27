@@ -26,9 +26,8 @@ export const heldDay = (m: Mortgage, known: Day, calendar: BusinessCalendar): Da
   return last.length === 0 ? known : last.reduce(Days.latest)
 }
 
-/** The day the balance was known for. Something that dated the balance since, without saying so, makes that its own day. */
-export const knownDay = (m: Mortgage, calendar: BusinessCalendar): Day =>
-  m.balanceKnown !== undefined && heldDay(m, m.balanceKnown, calendar) === m.balanceDate ? m.balanceKnown : m.balanceDate
+/** The day the balance was known for, whatever became since of the extra payments it's held after. One dated later without saying so has that as its own day. */
+export const knownDay = ({ balanceDate, balanceKnown = balanceDate }: Pick<Mortgage, "balanceDate" | "balanceKnown">): Day => Days.latest(balanceKnown, balanceDate)
 
 /** Interest that's this near what the balance alone would say, in cents, isn't kept. */
 const sameAsGuess = 0.000_001
