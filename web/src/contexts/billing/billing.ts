@@ -34,6 +34,7 @@ export interface BillingFacts {
 const problemWithBill = (bill: Bill, { received = [] }: Biller): string | undefined => {
   const was = received.find((b) => b.id === bill.id)
   return bill.lines.length === 0 ? "A bill has at least one line."
+    : bill.readings.some((r) => !Number.isFinite(r.amount)) ? "Type a number for what was used."
     : bill.readings.some((r) => r.amount < 0) ? "Use can't be less than zero."
     : bill.from !== undefined && bill.to !== undefined && bill.to < bill.from ? "Its period ends before it starts."
     : was?.date !== bill.date && received.some((b) => b.date === bill.date) ? `There's a bill from ${Days.mediumDate(bill.date)} already. Change that one instead.` : undefined
@@ -54,10 +55,10 @@ export const handleBilling = (billing: Billing, command: BillingCommand, { calen
   if (!biller || !schedule || command.kind === "setUp") return Result.fail(new BillingRefusal({ message: "That scheduled item has no bills." }))
   if (command.kind === "changeTemplate") {
     if (!biller.template) return Result.fail(new BillingRefusal({ message: "Nothing says how its bills are made up." }))
-    return Result.map(changedTemplate(biller.template, command.change, hasCategory), (template) => {
-      const now: Biller = { ...biller, template }
+    return Result.flatMap(changedTemplate(biller.template, command.change, hasCategory), (template) => {
       // Worked out from all of them again as soon as that's asked for.
-      return billing.map((b) => (b !== biller ? b : command.change.kind === "follow" ? changed(now, now.received ?? [], schedule, calendar) : now))
+      const typed: Biller = { ...biller, template }, now = command.change.kind === "follow" ? changed(typed, typed.received ?? [], schedule, calendar) : typed
+      return now.template && !isEstimable(now.template) ? Result.fail(new BillingRefusal({ message: "That makes a bill more than Financy can keep. Check the figure." })) : Result.succeed(billing.map((b) => (b === biller ? now : b)))
     })
   }
   if (command.kind === "removeBill" && !biller.received?.some((b) => b.id === command.bill)) return Result.fail(new BillingRefusal({ message: "That bill isn't there any more." }))

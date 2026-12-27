@@ -55,6 +55,12 @@ test("a bill is changed and deleted, and one with no lines can't be added", asyn
   await expect(table(page).locator("tbody")).toHaveCount(22)
   await expect(table(page).locator("tbody button").first()).toBeFocused()
   await page.getByRole("button", { name: "Add a bill…" }).click()
+  // Half a date isn't taken for none.
+  await sheet.getByRole("group", { name: "Covers from" }).getByRole("spinbutton").first().focus()
+  await page.keyboard.press("Backspace")
+  await page.keyboard.press("Backspace")
+  await sheet.getByRole("button", { name: "Add bill" }).click()
+  await expect(sheet).toContainText("Fill in the whole date, or none of it.")
   for (let i = 0; i < 9; i++) await sheet.getByRole("button", { name: "Remove line 1", exact: true }).click()
   await expect(sheet.getByRole("button", { name: "Add bill" })).toBeDisabled()
 })

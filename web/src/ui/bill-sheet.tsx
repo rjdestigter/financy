@@ -8,7 +8,7 @@ import type { Bill, BillLine } from "../contexts/billing/index.ts"
 import type { Household } from "../contexts/household/index.ts"
 import type { TypedLine } from "../contexts/ledger/index.ts"
 import { type CatalogueItemId, type Day, Days, type LineId, Money, type PartId } from "../shared-kernel/index.ts"
-import { DayField, fromDateValue, Sheet, toDateValue } from "./amount-and-day.tsx"
+import { DayField, fromDateValue, isEmptyDay, Sheet, toDateValue } from "./amount-and-day.tsx"
 import { readNumber, readOpened, showNumber } from "./field-number.ts"
 import { Close } from "./icons.tsx"
 import { MoneyText } from "./money.tsx"
@@ -40,11 +40,12 @@ export const BillSheet = ({ bill, household, of, onClose, session, today }: {
   readonly bill: Bill | undefined
   readonly household: Household; readonly of: BillerHere; readonly session: Session; readonly today: Day; readonly onClose: () => void
 }) => {
-  const { fresh } = useServices(), [start] = useState(() => bill ?? billToFill(of, today, fresh())), { item, biller: { template } } = of
+  const { fresh } = useServices(), [start] = useState(() => bill ?? billToFill(household, of, today, fresh())), { item, biller: { template } } = of
   const [date, setDate] = useState<DateValue | null>(() => toDateValue(start.date)), [period, setPeriod] = useState<Period>(() => ({ from: shown(start.from), to: shown(start.to) }))
   const [readings, setReadings] = useState<ReadonlyMap<PartId, string>>(() => new Map(start.readings.map((r) => [r.meterID, showNumber(r.amount, decimals)])))
   const [lines, setLines] = useState<ReadonlyArray<LineDraft>>(() => start.lines.map((l) => draftOf(asTyped(l)))), [note, setNote] = useState(start.note)
   const [problem, setProblem] = useState<{ readonly field: string; readonly message: string }>(), add = useRef<HTMLButtonElement>(null), added = useRef<LineId>(undefined)
+  const fromBox = useRef<HTMLDivElement>(null), toBox = useRef<HTMLDivElement>(null)
   const at = (field: string) => (problem?.field === field ? problem.message : undefined), read = readLines(lines), total = "lines" in read ? Money.sum((read.lines ?? []).map((l) => l.amount)) : undefined
 
   /** What a meter read is what the lines that charge by it are for, until they say something else. */
@@ -56,6 +57,9 @@ export const BillSheet = ({ bill, household, of, onClose, session, today }: {
   const save = () => {
     const day = dayIn(date), wrong = (field: string, message: string) => setProblem({ field, message })
     if (day === undefined) return wrong("date", "Fill in the whole date.")
+    const from = dayIn(period.from), to = dayIn(period.to)
+    if (from === undefined && !isEmptyDay(fromBox.current)) return wrong("from", "Fill in the whole date, or none of it.")
+    if (to === undefined && !isEmptyDay(toBox.current)) return wrong("to", "Fill in the whole date, or none of it.")
     if ("field" in read) return setProblem(read)
     const used = template.meters.flatMap((m): ReadonlyArray<{ readonly meterID: PartId; readonly amount: number | undefined }> => {
       const typed = readings.get(m.id) ?? "", had = start.readings.find((r) => r.meterID === m.id)?.amount
@@ -63,7 +67,7 @@ export const BillSheet = ({ bill, household, of, onClose, session, today }: {
     })
     const unread = used.find((r) => r.amount === undefined || r.amount < 0)
     if (unread) return wrong(unread.meterID, unread.amount === undefined ? "Type a number." : "Use can't be less than zero.")
-    const { from: _, to: __, ...rest } = start, from = dayIn(period.from), to = dayIn(period.to)
+    const { from: _, to: __, ...rest } = start
     const kept = start.readings.filter((r) => !template.meters.some((m) => m.id === r.meterID))
     const dealt = saveBill(household, of, {
       ...rest, date: day, ...(from === undefined ? {} : { from }), ...(to === undefined ? {} : { to }), note: note.trim(),
@@ -80,8 +84,8 @@ export const BillSheet = ({ bill, household, of, onClose, session, today }: {
     >
       <div className="fields bill-fields">
         <DayField label="Statement date" value={date} onChange={setDate} problem={at("date")} autoFocus />
-        <DayField label="Covers from" value={period.from} onChange={(from) => setPeriod({ ...period, from })} />
-        <DayField label="To" value={period.to} onChange={(to) => setPeriod({ ...period, to })} />
+        <div ref={fromBox}><DayField label="Covers from" value={period.from} onChange={(from) => setPeriod({ ...period, from })} problem={at("from")} /></div>
+        <div ref={toBox}><DayField label="To" value={period.to} onChange={(to) => setPeriod({ ...period, to })} problem={at("to")} /></div>
         {template.meters.map((m) => (
           <TextField key={m.id} value={readings.get(m.id) ?? ""} onChange={(typed) => readMeter(m.id, typed)} isInvalid={at(m.id) !== undefined}>
             <Label>{m.name} used ({m.unit})</Label>
