@@ -72,12 +72,16 @@ export const readHistoryPoint = (p: unknown): HistoryPoint | undefined => {
   return date === undefined || value === undefined ? undefined : { date, value, netDeposits: money(at(p, "netDepositsV2")) ?? Money.zero }
 }
 
-/** What's in another currency is told in Canadian dollars by its share of the account, which is a percentage. */
+/**
+ * What's in another currency is told in Canadian dollars by its share of the account, which is a percentage. Without one there's
+ * no telling, and leaving it out would count it as cash: then none are read, and the holdings known stay.
+ */
 export const readHolding = (account: HeldAccount) => (p: unknown): Holding | undefined => {
   const security = at(p, "security"), securityID = textAt(security, "id")
   if (securityID === undefined) return undefined
   const currency = textAt(p, "totalValue", "currency") ?? textAt(security, "currency") ?? "CAD", asPriced = money(at(p, "totalValue")) ?? Money.zero, paid = money(at(p, "bookValue"))
   const percentage = number(at(p, "percentageOfAccount")), canTell = currency !== "CAD" && percentage !== undefined && account.value !== undefined && asPriced !== 0
+  if (currency !== "CAD" && asPriced !== 0 && !canTell) throw new Error("A holding in another currency came without its share of the account.")
   const value = canTell ? Money.cents(Math.round((account.value * percentage) / 100)) : asPriced
   const bookValue = paid === undefined || currency === "CAD" ? paid : canTell ? Money.cents(Math.round((paid * value) / asPriced)) : undefined
   return {
