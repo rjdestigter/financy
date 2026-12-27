@@ -2,6 +2,7 @@ import { Effect, Layer, ManagedRuntime, Result } from "effect"
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { createActor } from "xstate"
+import { openDesk } from "./application/assistant/desk.ts"
 import { HouseholdRepository } from "./application/household-repository.ts"
 import { FileUnreadable } from "./application/refusals.ts"
 import { receiptsAfter } from "./application/receipts.ts"
@@ -16,6 +17,7 @@ import { fileRepository } from "./infrastructure/household-file/repository.ts"
 import { browserPlanner } from "./infrastructure/planner/worker-planner.ts"
 import { Days, type EntryId, dateFromMoment, momentFromDate } from "./shared-kernel/index.ts"
 import { App } from "./ui/app.tsx"
+import { learnsRules } from "./ui/learns-rules.ts"
 import type { Services } from "./ui/services.ts"
 import "./ui/styles.css"
 
@@ -66,14 +68,17 @@ const largestStatement = 30_000_000
 
 const localDay = (at: Date): Days.Day => Days.day(at.getFullYear(), at.getMonth() + 1, at.getDate())
 
-const services: Services = {
+const timeOf = (at: Date): string => at.toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit", hour12: true }).replace("a.m.", "AM").replace("p.m.", "PM")
+
+const outside: Omit<Services, "assistants"> = {
   today: () => chosenDay ?? localDay(new Date()),
   dayOf: (at) => localDay(dateFromMoment(at)),
   now: () => momentFromDate(new Date()),
   sayWhen: (at) => {
     const then = dateFromMoment(at)
-    return `${Days.mediumDate(localDay(then))} at ${then.toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit", hour12: true }).replace("a.m.", "AM").replace("p.m.", "PM")}`
+    return `${Days.mediumDate(localDay(then))} at ${timeOf(then)}`
   },
+  sayTime: (at) => timeOf(dateFromMoment(at)),
   newEntryId: () => newId() as EntryId,
   fresh,
   readFile: async (file) => {
@@ -119,6 +124,16 @@ const services: Services = {
   guessedProvince: () => guessProvince(Intl.DateTimeFormat().resolvedOptions().timeZone) ?? "AB",
   keptIn: desktop ? "in Financy's own folder on this computer" : "in this browser, on this computer"
 }
+
+/** Assistants reach the app through a connector on this computer, so only the desktop app has a desk for them. */
+const assistantsAt = ({ assistant, connecting }: NonNullable<typeof desktop>): NonNullable<Services["assistants"]> => {
+  const { dayOf, preferences, today } = outside
+  const desk = openDesk({ session, fresh, today, dayOf, learnsRules: () => learnsRules(preferences), callForAttention: assistant.callForAttention })
+  assistant.onTrouble((text) => session.send({ type: "tell", notice: { kind: "news", text } }))
+  assistant.onAsked(desk.answer)
+  return { desk, connecting }
+}
+const services: Services = { ...outside, ...(desktop ? { assistants: assistantsAt(desktop) } : {}) }
 
 // Asks the browser not to clear the household away when it's short of space, or after weeks without a visit.
 if (!desktop) void navigator.storage?.persist?.().catch(() => false)

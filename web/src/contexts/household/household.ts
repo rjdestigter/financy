@@ -1,6 +1,6 @@
 import { Match, Result, Schema } from "effect"
 import { AccountId, Money, type ScheduledItemId } from "../../shared-kernel/index.ts"
-import { Assistance } from "../assistance/index.ts"
+import { Assistance, type AssistanceCommand, handleAssistance } from "../assistance/index.ts"
 import { Biller, type BillingCommand, type BillingRefusal, handleBilling, renewedBy, withoutBillers } from "../billing/index.ts"
 import { Budget, type BudgetingCommand, type BudgetingRefusal, handleBudgeting } from "../budgeting/index.ts"
 import { businessCalendar, DaysOff } from "../calendar/index.ts"
@@ -87,6 +87,7 @@ export type HouseholdCommand =
   | { readonly domain: "importing"; readonly command: ImportingCommand }
   | { readonly domain: "purchases"; readonly command: PurchasesCommand }
   | { readonly domain: "preferences"; readonly command: PreferencesCommand }
+  | { readonly domain: "assistance"; readonly command: AssistanceCommand }
   /** The plan and everything scheduled, as they were. */
   | { readonly domain: "planned"; readonly was: Planned }
   /** All of them in order, or none. */
@@ -208,6 +209,7 @@ export const change = (h: Household, c: HouseholdCommand): Result.Result<Househo
       mortgage: ({ command }) => changeMortgage(h, command),
       retirement: ({ command }) => changeRetirement(h, command),
       investments: ({ command }) => Result.map(handleInvestments(h.investments, command), (investments) => ({ ...h, investments })),
+      assistance: ({ command }) => Result.succeed({ ...h, assistance: handleAssistance(h.assistance, command) }),
       planned: ({ was }) => backTo(h, was),
       importing: ({ command }) => Result.succeed({ ...h, importing: handleImporting(h.importing, command) }),
       purchases: ({ command }) => changePurchases(h, command),

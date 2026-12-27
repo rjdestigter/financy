@@ -37,6 +37,8 @@ import { PlanScreen } from "./plan.tsx"
 import { ScheduledScreen } from "./scheduled.tsx"
 import { screenName, Sidebar } from "./sidebar.tsx"
 import { DownloadPage, pageChoices } from "./statements.tsx"
+import { AssistantQuestions } from "./assistant-questions.tsx"
+import { type SettingsGroup, SettingsScreen } from "./settings.tsx"
 import { SuggestName } from "./suggest-name.ts"
 import { useTransactions } from "./transaction-sheet.tsx"
 import { useSheet } from "./use-sheet.ts"
@@ -138,7 +140,7 @@ export const Window = ({ household, session, state }: {
   readonly household: Household; readonly session: Session; readonly state: SessionSnapshot
 }) => {
   const services = useServices(), today = useToday(), { dayOf } = services
-  const [screen, setScreen] = useState<Screen>("overview")
+  const [screen, setScreen] = useState<Screen | "settings">("overview"), [settingsGroup, setSettingsGroup] = useState<SettingsGroup>("assistants")
   const [picked, setPicked] = useState<AccountId | "all">()
   const [looking, setLooking] = useState<{ readonly day: Day; readonly span: Span }>({ day: today, span: "day" })
   /** Sent to the budget to build one. */
@@ -179,7 +181,7 @@ export const Window = ({ household, session, state }: {
     setScheduled([id])
     setScreen("scheduled")
   }
-  const open = (to: Screen) => {
+  const open = (to: Screen | "settings") => {
     setScreen(to)
     setBuilds(false)
     setPicked(undefined)
@@ -214,7 +216,8 @@ export const Window = ({ household, session, state }: {
       else session.send({ type: "tell", notice: { kind: "problem", text: "There's no account to update the balance of yet." } })
     }
     else {
-      open(command.slice("open:".length) as Screen)
+      if (command === "assistants") setSettingsGroup("assistants")
+      open(command === "assistants" ? "settings" : command.slice("open:".length) as Screen | "settings")
       whenFocusIsLost(() => page.current)
     }
   }
@@ -250,6 +253,7 @@ export const Window = ({ household, session, state }: {
             }}
           />
         </div>
+        {services.assistants && <AssistantQuestions desk={services.assistants.desk} household={household} />}
         <Banner session={session} state={state} />
         <OpenScheduled value={openScheduled}>
         <div className="page">
@@ -282,6 +286,8 @@ export const Window = ({ household, session, state }: {
             ? <PlanScreen household={household} session={session} today={today} onOpen={open} />
             : screen === "items"
             ? <ItemsScreen household={household} session={session} today={today} onEdit={onEdit} />
+            : screen === "settings"
+            ? <SettingsScreen household={household} session={session} group={settingsGroup} onGroup={setSettingsGroup} />
             : screen === "import"
             ? (
               <ImportScreen

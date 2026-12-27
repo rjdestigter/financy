@@ -20,11 +20,14 @@ const line: MenuItemConstructorOptions = { type: "separator" }
 const build = (shown: ReadonlyArray<Screen>, hidden: ReadonlyArray<Screen>, isOpen: boolean): Menu => {
   const open = (id: Screen, i?: number) =>
     item(screens.find((s) => s.id === id)!.name, `open:${id}`, isOpen, i !== undefined && i < 9 ? `CmdOrCtrl+${i + 1}` : undefined)
+  const settings = [item("Settings…", "open:settings", isOpen, "CmdOrCtrl+,"), item("AI Assistants…", "assistants", isOpen)]
   return Menu.buildFromTemplate([
-    ...(isMac ? [{ role: "appMenu" as const }] : []),
+    ...(isMac ? [{ label: app.name, submenu: [
+      { role: "about" as const }, line, ...settings, line, { role: "services" as const }, line, { role: "hide" as const }, { role: "hideOthers" as const }, { role: "unhide" as const }, line, { role: "quit" as const }
+    ] }] : []),
     { label: "File", submenu: [
       item("Record a Transaction…", "record", isOpen, "CmdOrCtrl+N"), item("Update Balance…", "updateBalance", isOpen, "CmdOrCtrl+Shift+B"), line,
-      item("Import Statements…", "import", isOpen, "CmdOrCtrl+I"), line, { role: isMac ? "close" : "quit" }
+      item("Import Statements…", "import", isOpen, "CmdOrCtrl+I"), line, ...(isMac ? [] : [...settings, line]), { role: isMac ? "close" : "quit" }
     ] },
     { label: "Edit", submenu: [
       item("Find a Transaction…", "find", isOpen, "CmdOrCtrl+F"), line, { role: "undo" }, { role: "redo" }, line,

@@ -44,7 +44,7 @@ const flows = (h: Household, { flows }: PlanView): Basis => {
 
 const statementsOfAYear = 6
 /** The middle of the last six statements' net pay, over a year. */
-const takeHome = (h: Household): Cents | undefined => {
+export const takeHome = (h: Household): Cents | undefined => {
   const { main } = h.payroll, nets = main?.statements.toSorted((a, b) => b.payDate - a.payDate).slice(0, statementsOfAYear).map((s) => s.net).toSorted((a, b) => a - b)
   return main && nets && nets.length > 0 ? Money.cents(nets[Math.floor(nets.length / 2)]! * main.periodsPerYear) : undefined
 }

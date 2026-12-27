@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect } from "react"
 import type { Screen } from "../application/arrangement.ts"
 
 /** What can be asked from the keyboard anywhere, and from the desktop app's menus. */
-export type Command = "find" | "record" | "updateBalance" | "import" | "review" | `open:${Screen}`
+export type Command = "find" | "record" | "updateBalance" | "import" | "review" | "assistants" | `open:${Screen | "settings"}`
 
 /** What a key is, whatever layout it's on: a digit may be elsewhere or take Shift there, and a letter may be of another alphabet. */
 const keyOf = ({ code, key }: KeyboardEvent): string => {
@@ -24,6 +24,7 @@ const commandOf = (e: KeyboardEvent, shown: ReadonlyArray<Screen>): Command | un
   if (key === "f") return "find"
   if (key === "n") return "record"
   if (key === "i") return "import"
+  if (key === ",") return "open:settings"
   const screen = /^[1-9]$/.test(key) ? shown[Number(key) - 1] : undefined
   return screen && `open:${screen}`
 }
@@ -35,7 +36,7 @@ export const useCommands = (shown: ReadonlyArray<Screen>, hidden: ReadonlyArray<
     const runNow = (command: Command) => {
       if (document.querySelector("[role=dialog], [role=alertdialog]")) return
       // What's half typed is saved when its field is left, and a screen that goes away takes the field with it.
-      if ((command === "review" || command.startsWith("open:")) && document.activeElement instanceof HTMLElement) document.activeElement.blur()
+      if ((command === "review" || command === "assistants" || command.startsWith("open:")) && document.activeElement instanceof HTMLElement) document.activeElement.blur()
       run(command)
     }
     const onKey = (e: KeyboardEvent) => {

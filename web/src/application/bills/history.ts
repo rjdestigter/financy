@@ -40,6 +40,12 @@ export const estimatedFor = (h: Household, item: ScheduledItem, today: Day): Day
   return (coming.find((i) => !isBilled(h, item, i)) ?? coming[0])?.nominal ?? today
 }
 
+/** Its next payment, and whether that's from a bill that came rather than an estimate. */
+export const nextOf = (h: Household, { item }: BillerHere, today: Day): { readonly day: Day; readonly amount: Cents; readonly isBilled: boolean } | undefined => {
+  const next = comingOf(h, item, today)[0]
+  return next && { day: next.day, amount: next.amount, isBilled: isBilled(h, item, next) }
+}
+
 const count = (n: number, one: string): string => `${n} ${n === 1 ? one : `${one}s`}`
 const wholePercent = (share: number): number => Math.sign(share) * Math.round(Math.abs(share) * 100)
 
@@ -48,11 +54,11 @@ export interface Figure {
   readonly value: string
   readonly note: string
 }
-export const billFigures = (h: Household, { biller, item }: BillerHere, today: Day): ReadonlyArray<Figure> => {
-  const { average, bills, recent, useShare } = billHistory(biller), last = bills.at(-1), next = comingOf(h, item, today)[0]
+export const billFigures = (h: Household, here: BillerHere, today: Day): ReadonlyArray<Figure> => {
+  const { average, bills, recent, useShare } = billHistory(here.biller), last = bills.at(-1), next = nextOf(h, here, today)
   return [
     ...(last ? [{ label: "Last bill", value: Money.formatMoney(last.total), note: Days.mediumDate(last.bill.date) }] : []),
-    ...(next ? [{ label: isBilled(h, item, next) ? "Next, from the bill" : "Next, estimated", value: Money.formatMoney(Money.negate(next.amount)), note: `Due ${Days.mediumDate(next.day)}` }] : []),
+    ...(next ? [{ label: next.isBilled ? "Next, from the bill" : "Next, estimated", value: Money.formatMoney(Money.negate(next.amount)), note: `Due ${Days.mediumDate(next.day)}` }] : []),
     ...(average === undefined ? [] : [{ label: "Average bill", value: Money.formatMoney(average), note: recent.length === 1 ? "The only bill" : `Last ${count(recent.length, "bill")}` }]),
     ...(useShare === undefined ? [] : [{ label: "Paying for what you use", value: `${wholePercent(useShare)}%`, note: "The rest is delivery, fees and tax" }])
   ]
@@ -69,7 +75,7 @@ export interface ChangeWords {
   readonly by: string
   readonly isUp: boolean
 }
-const changesShown = 4
+export const changesShown = 4
 const wordsOf = (c: PriceChange): ChangeWords => {
   const by = wholePercent(changeOf(c))
   return { what: `${c.line}: ${priceOf(c.from)}/${c.per} → ${priceOf(c.to)}/${c.per}`, by: `${by < 0 ? "−" : "+"}${Math.abs(by)}% · from the ${Days.mediumDate(c.day)} bill`, isUp: c.to > c.from }

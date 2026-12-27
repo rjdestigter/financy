@@ -1,6 +1,6 @@
 import { type CatalogueItemId, type CategoryId, type Cents, type LineId, Money, type ReceiptId, type RowId } from "../../shared-kernel/index.ts"
 import { isFiled, madeUpOf, refiled, withAmount } from "./as-the-bank-has.ts"
-import type { KeptForTax } from "./after-bill.ts"
+import { type KeptForTax, partKept } from "./after-bill.ts"
 import { accountPostings, type AccountPosting, type Line, postingFor, type RecordedEntry, type RowPart, type Settles } from "./entry.ts"
 import { registerRows } from "./register.ts"
 import { filingOf, type TypedLine } from "./typed-in.ts"
@@ -97,7 +97,7 @@ export const billedAs = (written: RecordedEntry, posting: AccountPosting, { amou
   const seen = needsReview && !isFiled(one(now)) ? { ...now, postings: now.postings.map((p) => (p.to === "account" ? { ...p, needsReview } : p)) } : now
   return tax === undefined || tax.amount === 0 ? seen : { ...seen, postings: [
     ...seen.postings.map((p) => (p.to === "account" ? { ...p, amount: Money.subtract(p.amount, tax.amount) } : p)),
-    postingFor({ amount: Money.negate(tax.amount), ...(tax.category === undefined ? {} : { category: tax.category }) })
+    postingFor(partKept(tax))
   ] }
 }
 

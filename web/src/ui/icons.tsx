@@ -39,3 +39,7 @@ export const Sunset = icon(<><path d="M1.5 11.5h13M4 14h8M4.5 11.5a3.5 3.5 0 0 1
 export const Pie = icon(<><circle cx="8" cy="8" r="6" /><path d="M8 2v6l4.2 4.2" /></>)
 export const Repeat = icon(<><path d="M2.5 8a5.5 5.5 0 0 1 9.4-3.9L13.5 6M13.5 2.5V6H10M13.5 8a5.5 5.5 0 0 1-9.4 3.9L2.5 10M2.5 13.5V10H6" /></>)
 export const Bars = icon(<path d="M2.5 3.5h11M2.5 8h7.5M2.5 12.5h4" strokeWidth="2.2" />)
+export const Pencil = icon(<path d="M10.8 2.7 13.3 5.2 5.4 13.1 2.3 13.7 2.9 10.6zM9.2 4.3l2.5 2.5" />)
+export const Trash = icon(<path d="M2.5 4.5h11M6 4.5V2.5h4v2M4 4.5l.7 9h6.6l.7-9M6.8 7v4M9.2 7v4" />)
+export const Hand = icon(<path d="M5.5 8.5V4a1 1 0 0 1 2 0v3.5V2.7a1 1 0 0 1 2 0v4.8V4a1 1 0 0 1 2 0v6a4.2 4.2 0 0 1-4.2 4.2c-1.7 0-2.7-.8-3.5-2.2L2.4 9.4a1 1 0 0 1 1.7-1z" />)
+export const Gear = icon(<><circle cx="8" cy="8" r="2.2" /><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6l1.4 1.4M11 11l1.4 1.4M12.4 3.6 11 5M5 11l-1.4 1.4" /></>)

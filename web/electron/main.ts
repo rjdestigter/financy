@@ -2,12 +2,14 @@ import { readFile } from "node:fs/promises"
 import { dirname, extname, join, normalize, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, protocol, session, shell } from "electron"
+import { handleConnecting, letAssistantsIn } from "./assistants.ts"
 import { showMenus } from "./menu.ts"
 import { type MenuBarItem, showInMenuBar } from "./menu-bar.ts"
 import { handleWealthsimple } from "./wealthsimple.ts"
 import type { TextFile } from "../src/infrastructure/household-file/folder.ts"
 import type { FileSeen } from "../src/application/downloads.ts"
 import { downloadsFolder } from "../src/infrastructure/downloads-folder.ts"
+import { Days } from "../src/shared-kernel/index.ts"
 import { nodeFolder } from "../src/infrastructure/household-file/node-folder.ts"
 
 const page = "app://financy"
@@ -21,6 +23,10 @@ const showsMenuBar = testFolder ? process.env.FINANCY_MENU_BAR === "1" : true
 /** Whether the app goes on without its window, as a Mac expects. */
 const goesOnClosed = process.platform === "darwin" || (testFolder !== undefined && showsMenuBar)
 if (testFolder) app.setPath("userData", join(testFolder, "browser"))
+
+const household = join(testFolder ?? app.getPath("userData"), "household")
+/** A connector opens the app with this, and nobody asked to see it. */
+const inBackground = "--in-background", startsBehind = process.argv.includes(inBackground)
 
 protocol.registerSchemesAsPrivileged([{ scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true } }])
 
@@ -61,22 +67,22 @@ const handleDownloads = (): void => {
 }
 
 const handleFolder = (): void => {
-  const folder = nodeFolder(testFolder ? join(testFolder, "household") : join(app.getPath("userData"), "household"))
+  const folder = nodeFolder(household)
   const text = (t: unknown): string => {
     if (typeof t !== "string") throw new Error("That isn't text.")
     return t
   }
-  const household = (name: unknown): string => {
+  const fileName = (name: unknown): string => {
     if (typeof name !== "string" || !householdFile.test(name)) throw new Error("That isn't one of the household's files.")
     return name
   }
   const file = (f: unknown): TextFile => {
     const { name = undefined, text: holds = undefined } = typeof f === "object" && f !== null ? f as Partial<Record<keyof TextFile, unknown>> : {}
-    return { name: household(name), text: text(holds) }
+    return { name: fileName(name), text: text(holds) }
   }
   ipcMain.handle("folder:list", fromPage(async () => (await folder.list()).filter((n) => householdFile.test(n))))
-  ipcMain.handle("folder:read", fromPage(async (name) => folder.read(household(name))))
-  ipcMain.handle("folder:create", fromPage(async (name, holds) => folder.create(household(name), text(holds))))
+  ipcMain.handle("folder:read", fromPage(async (name) => folder.read(fileName(name))))
+  ipcMain.handle("folder:create", fromPage(async (name, holds) => folder.create(fileName(name), text(holds))))
   ipcMain.handle("folder:replace", fromPage(async (files) => {
     if (!Array.isArray(files)) throw new Error("That isn't a list of files.")
     return folder.replace(files.map(file))
@@ -146,7 +152,8 @@ const openWindow = (): BrowserWindow => {
       contextIsolation: true, sandbox: true, nodeIntegration: false
     }
   })
-  window.once("ready-to-show", () => window.show())
+  // Opened for an assistant, it stays behind what the person is doing.
+  window.once("ready-to-show", () => (startsBehind ? window.showInactive() : window.show()))
   // Nothing opens in here. A bank's page goes to the person's own browser.
   window.webContents.setWindowOpenHandler(({ url }) => {
     const to = URL.canParse(url) ? new URL(url) : undefined
@@ -175,25 +182,31 @@ const bringForward = (): BrowserWindow => {
 
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
-  app.on("second-instance", () => void bringForward())
+  app.on("second-instance", (_, given) => {
+    if (!given.includes(inBackground)) bringForward()
+  })
   app.on("before-quit", () => {
     isQuitting = true
   })
   app.on("window-all-closed", () => app.quit())
   void app.whenReady().then(() => {
     protocol.handle("app", servePage)
+    const isOwnPage = (url: string | undefined): boolean => url?.startsWith(`${page}/`) ?? false
     // The page needs no camera, location or network. What's read at Wealthsimple is asked for by the app, in a session of its own.
-    session.defaultSession.setPermissionRequestHandler((_, __, answer) => answer(false))
-    session.defaultSession.setPermissionCheckHandler(() => false)
+    // It may put text on the clipboard, when someone presses Copy.
+    const copying = "clipboard-sanitized-write"
+    session.defaultSession.setPermissionRequestHandler((page, what, answer) => answer(what === copying && isOwnPage(page.getURL())))
+    session.defaultSession.setPermissionCheckHandler((_, what, from) => what === copying && isOwnPage(`${from}/`))
     session.defaultSession.webRequest.onBeforeRequest(({ url }, answer) =>
       answer({ cancel: !/^(app|blob|data|devtools):/.test(url) }))
-    const isOwnPage = (url: string | undefined): boolean => url?.startsWith(`${page}/`) ?? false
     showMenus(isOwnPage)
     if (showsMenuBar) menuBar = showInMenuBar(isOwnPage, bringForward)
     handleFolder()
     handleDownloads()
     // A copy for checks never comes near anyone's sign-in.
     handleWealthsimple(app.getPath("userData"), testFolder ? { standIn: process.env.FINANCY_WEALTHSIMPLE } : undefined, fromPage)
+    letAssistantsIn({ household, isOwnPage, isQuitting: () => isQuitting, window: () => BrowserWindow.getAllWindows()[0] })
+    handleConnecting(testFolder !== undefined, () => testDay ?? Days.toIso(Days.day(new Date().getFullYear(), new Date().getMonth() + 1, new Date().getDate())), fromPage)
     openWindow()
     app.on("activate", () => void bringForward())
   })

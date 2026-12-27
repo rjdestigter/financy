@@ -2,7 +2,7 @@ import { Match } from "effect"
 import { type Cents, type Day, Days, type EntryId, type LineId, type Moment, Money, type RowId, type ScheduledItemId } from "../../shared-kernel/index.ts"
 import {
   type AccountPosting, type Category, type CategoryRole, findAccount, isDebt, type Ledger, type Line, type Posting, postingFor, type RecordedEntry,
-  type RowPart, type Settles
+  partKept, type RowPart, type Settles
 } from "../ledger/index.ts"
 import type { MortgageSplit } from "../mortgage/index.ts"
 import { isOfThePlan, type ForecastItem } from "./item.ts"
@@ -57,6 +57,8 @@ export interface EntryIds {
   readonly arrived: RowId
   /** One for each part `madeOf` gives. */
   readonly lines: ReadonlyArray<LineId>
+  /** The line for the tax a bank kept. */
+  readonly kept: LineId
   readonly recordedAt: Moment
 }
 
@@ -134,7 +136,7 @@ export const entryFor = (
         ...(billed.length === 0 && parts.length > 0 ? { parts } : {})
       },
       ...(billed.length > 0 ? billed : [other]),
-      ...(held === 0 ? [] : [filed(incomeTax, held)])
+      ...(held === 0 ? [] : [item.isTransfer ? filed(incomeTax, held) : postingFor(partKept({ amount: held, category: incomeTax, line: ids.kept }))])
     ]
   }
 }

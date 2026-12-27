@@ -186,7 +186,7 @@ export interface ReceiptsHere {
 const matchedShown = 5
 
 /** Receipts, the ones that wait first. Undefined when there are none. */
-export const receiptsHere = (h: Household): ReceiptsHere | undefined => {
+export const receiptsHere = (h: Household, mostMatched = matchedShown): ReceiptsHere | undefined => {
   const k = known(h)
   if (k.receipts.length === 0) return undefined
   const waiting = waitingReceipts(k).toSorted((a, b) => b.receipt.date - a.receipt.date), waits = new Set(waiting), payers = new Map(k.payers.map((p) => [p.id, p]))
@@ -196,7 +196,7 @@ export const receiptsHere = (h: Household): ReceiptsHere | undefined => {
       stored, why: whyWaiting(stored.receipt, k.payers),
       payable: !addsUp(stored.receipt) ? [] : h.ledger.accounts.filter((a) => (isCash(a) || a.kind === "creditCard") && canRecordIn(stored.receipt, payers.get(a.id)!))
     })),
-    matched: k.receipts.filter((s) => !waits.has(s)).toSorted((a, b) => b.added - a.added).slice(0, matchedShown)
+    matched: k.receipts.filter((s) => !waits.has(s)).toSorted((a, b) => b.added - a.added).slice(0, mostMatched)
       .flatMap((stored) => {
         const row = paymentWith(stored, k)
         return row ? [{ stored, row: row.row }] : []
