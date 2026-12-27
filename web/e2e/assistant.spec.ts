@@ -1,27 +1,13 @@
-import { spawn } from "node:child_process"
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { createInterface } from "node:readline"
 import { _electron, expect, test } from "@playwright/test"
+import { connector as startConnector } from "./support/connector.ts"
 
 const electron = createRequire(import.meta.url)("electron") as unknown as string
 
-/** The connector as an AI app starts it. */
-const connector = (folder: string) => {
-  const server = spawn(electron, ["dist/electron/financy-mcp.js"], {
-    // A container has no user for Chromium's own sandbox to drop to. This is for the app it opens.
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", ...(process.getuid?.() === 0 ? { ELECTRON_DISABLE_SANDBOX: "1" } : {}), FINANCY_FOLDER: folder, FINANCY_TODAY: "2026-12-07" }, stdio: ["pipe", "pipe", "ignore"]
-  })
-  const lines = createInterface({ input: server.stdout })[Symbol.asyncIterator]()
-  let id = 0
-  const ask = async (method: string, params: object = {}) => {
-    server.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params })}\n`)
-    return JSON.parse((await lines.next()).value as string).result
-  }
-  return { ask, call: async (name: string, given: object = {}) => (await ask("tools/call", { name, arguments: given })) as { content: [{ text: string }]; isError: boolean }, stop: () => server.stdin.end() }
-}
+const connector = (folder: string) => startConnector(electron, "dist/electron/financy-mcp.js", { FINANCY_FOLDER: folder, FINANCY_TODAY: "2026-12-07" })
 
 test("an assistant reaches the desktop app through the connector, and is asked about before it sees any money", async () => {
   const folder = await mkdtemp(join(tmpdir(), "fin-"))

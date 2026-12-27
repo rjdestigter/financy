@@ -1,0 +1,113 @@
+name: Desktop release
+
+# When a release is published (gh release create, or on the Releases page): packs the desktop app from web/ on a Mac, on
+# Windows and on Linux, tries each packed app, and attaches it to the release as Financy-Desktop-<version>-<system>.
+# Run by hand (Run workflow) with a release's tag to pack or attach them again.
+# On a pull request that changes how it's packed, the same is done but for attaching: the apps are kept with the run.
+# None of them is signed with a bought certificate, so a Mac and Windows ask before opening one (web/README.md).
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release's tag, e.g. v0.8
+        required: true
+  pull_request:
+    paths: [web/electron-builder.yml, web/e2e-packed/**, web/playwright.packed.config.ts, .github/workflows/desktop.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release-${{ github.event.release.tag_name || inputs.tag || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pack:
+    name: Pack for ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: mac, runner: macos-15 }
+          - { system: windows, runner: windows-2025 }
+          - { system: linux, runner: ubuntu-24.04 }
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+
+      # v0.8 is version 0.8.0. The app shows it under About Financy.
+      - name: Version
+        if: env.TAG != ''
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "::error::Tag $TAG isn't vMAJOR.MINOR[.PATCH]"; exit 1; }
+          VERSION="${TAG#v}"
+          [[ "$VERSION" == *.*.* ]] || VERSION="$VERSION.0"
+          npm version "$VERSION" --no-git-tag-version --allow-same-version
+
+      - run: npm run pack:desktop
+
+      # Ubuntu doesn't let an unpacked Electron make its own sandbox unless this is allowed.
+      - name: Try the packed app
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+            xvfb-run -a npm run e2e:packed
+          else
+            npm run e2e:packed
+          fi
+
+      - name: Both kinds of Mac, and the signature
+        if: runner.os == 'macOS'
+        run: |
+          APP="dist/packed/mac-universal/Financy Desktop.app"
+          lipo "$APP/Contents/MacOS/Financy Desktop" -verify_arch arm64 x86_64
+          codesign --verify --deep --strict "$APP"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: financy-desktop-${{ matrix.system }}
+          path: |
+            web/dist/packed/Financy-Desktop-*.dmg
+            web/dist/packed/Financy-Desktop-*.exe
+            web/dist/packed/Financy-Desktop-*.AppImage
+            web/dist/packed/Financy-Desktop-*.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
+  # Apart from the packing, so that nothing from npm runs where the release can be changed.
+  attach:
+    name: Attach to the release
+    if: github.event_name != 'pull_request'
+    needs: pack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: packed
+          merge-multiple: true
+      - run: gh release upload "$TAG" packed/Financy-Desktop-* --clobber --repo "$GITHUB_REPOSITORY"
