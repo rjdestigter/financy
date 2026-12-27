@@ -82,10 +82,10 @@ const paymentSent = (h: Household, m: Mortgage, { payment: amount, paymentFrom, 
   const calendar = businessCalendar(h.daysOff), from = paymentFrom === undefined ? nextPaymentDay(m, today, calendar) : paymentDayFor(m, paymentFrom, calendar)
   if (from === undefined) return refuse("The payment has no day coming up to start from; give `paymentFrom`.")
   if (from < m.balanceDate) return refuse(`\`paymentFrom\` (${mediumDate(from)}) is before the balance's date (${mediumDate(m.balanceDate)}), which already counts every payment up to then.`)
-  const taxPortion = tax ?? paymentOn(m, from)?.taxPortion
-  if (taxPortion !== undefined && taxPortion >= amount) return refuse("The payment is less than its property tax part; give `propertyTax` too.")
   // One that was set from the day it's due moves to the day it's paid, or it would win again later.
-  const was = m.payments.findLast((p) => p.from === paymentFrom) ?? m.payments.findLast((p) => p.from === from), next = { from, amount, taxPortion: taxPortion ?? 0 as typeof amount }
+  const was = m.payments.findLast((p) => p.from === paymentFrom) ?? m.payments.findLast((p) => p.from === from), taxPortion = tax ?? was?.taxPortion ?? paymentOn(m, from)?.taxPortion
+  if (taxPortion !== undefined && taxPortion >= amount) return refuse("The payment is less than its property tax part; give `propertyTax` too.")
+  const next = { from, amount, taxPortion: taxPortion ?? 0 as typeof amount }
   return Result.succeed({ from, all: was && was.from === from && was.amount === amount && was.taxPortion === next.taxPortion ? [] : [{
     command: { kind: "setPayment", payment: { id: was?.id ?? (fresh.id() as PartId), note: was?.note ?? "", ...next } },
     says: `payment ${formatMoney(amount)} from ${mediumDate(from)}${tax === undefined ? "" : ` (property tax ${formatMoney(tax)})`}`

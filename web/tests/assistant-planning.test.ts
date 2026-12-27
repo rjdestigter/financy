@@ -296,9 +296,9 @@ describe("update_mortgage", () => {
   it("starts it on the day it's paid when a holiday moves it, also one that was set for the day it's due", () => {
     const early = having({ paymentSchedule: { ...loan(start).paymentSchedule, shift: "before" } })
     for (const sent of [{ payment: 2200 }, { payment: 2200, paymentFrom: "2027-01-01" }]) expect(loan(updates(early, sent).h).payments.at(-1)).toMatchObject({ from: d("2026-12-31"), amount: 220_000 })
-    const set = having({ payments: [...loan(early).payments, { id: "p" as never, from: jan, amount: $(2250), taxPortion: $(310), note: "" }] }, early)
+    const set = having({ payments: [...loan(early).payments, { id: "p" as never, from: jan, amount: $(2250), taxPortion: $(400), note: "" }] }, early)
     const last = loan(call(set, "update_mortgage", { payment: 2300, paymentFrom: "2027-01-01" }, on.update_mortgage).h).payments
-    expect(last.at(-1)).toMatchObject({ from: d("2026-12-31"), amount: 230_000 })
+    expect(last.at(-1)).toMatchObject({ from: d("2026-12-31"), amount: 230_000, taxPortion: 40_000 })
     expect(last).toHaveLength(loan(set).payments.length)
   })
   it("splits what was paid by it again", () => {
