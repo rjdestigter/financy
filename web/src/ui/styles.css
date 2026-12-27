@@ -1326,3 +1326,56 @@ button.item-row[data-hovered] { background: var(--soft); }
 .trial > div { flex: 1; min-width: 0; }
 @media (max-width: 1180px) { .plan-columns { grid-template-columns: minmax(0, 1fr); } .plan-rail { position: static; margin-top: 0; } .fields.four { grid-template-columns: 1fr 1fr; } }
 @media (prefers-reduced-motion: reduce) { .river .run { transition: none; } }
+
+/* Investments */
+.investments > .stats { margin-top: 20px; }
+.investments > section { margin-top: 36px; }
+.investments section > .hint { max-width: 820px; margin-top: 10px; }
+.investments .subtitle { max-width: 760px; }
+.investments .section-title { flex-wrap: wrap; }
+.investments .section-title > div:first-child { flex: 1 1 320px; }
+.investments .section-title .segments { flex: none; }
+.investments .legend { margin: 10px 0 8px; }
+.investments :is(td, p, span).in { color: var(--acc); }
+.investments :is(td, p, span).warn { color: var(--warn); }
+.invested { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.invested :is(th, td) { padding: 8px 0 8px 14px; font-weight: 400; text-align: right; white-space: nowrap; }
+.invested thead th { padding-top: 0; font-size: 11px; font-weight: 500; color: var(--mute); vertical-align: bottom; }
+.invested th:first-child { padding-left: 0; text-align: left; }
+.invested tbody th { white-space: normal; }
+.invested tbody tr { border-top: 1px solid var(--line); }
+.invested tbody .hint { display: block; }
+.invested .total > * { font-weight: 600; }
+.held th:first-child { min-width: 170px; }
+.held :is(td, thead th):nth-child(2) { color: var(--mute); text-align: left; white-space: normal; }
+.held .currency { margin-left: 6px; padding: 1px 5px; border-radius: 4px; background: var(--soft); font-size: 10px; font-weight: 500; color: var(--mute); }
+.paid-and-charged { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 32px; align-items: start; }
+.charged { width: 100%; border-collapse: collapse; }
+.charged :is(th, td) { padding: 5px 0; font-weight: 400; text-align: left; }
+.charged td { text-align: right; }
+.charged .money { font-weight: 400; }
+.charged tr:nth-child(3) { border-top: 1px solid var(--line); }
+.charged .total :is(th, .money) { font-weight: 600; }
+.rooms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 24px 32px; max-width: 760px; }
+.room { display: grid; align-content: start; gap: 6px; }
+.room h3 { margin: 0; }
+.room .left { color: var(--mute); font-size: 12px; }
+.room .left strong { font-size: 20px; color: var(--ink); }
+.room .left.warn strong { color: var(--warn); }
+.room .react-aria-TextField { display: grid; justify-items: start; gap: 6px; margin-top: 8px; }
+.room label { font-size: 12px; color: var(--mute); }
+.limit-bar { height: 6px; border-radius: 3px; overflow: hidden; background: var(--soft); }
+.limit-bar span { display: block; height: 100%; border-radius: 3px; background: var(--acc); }
+.limit-bar .over { background: var(--warn); }
+.which-first { max-width: 700px; margin-top: 20px; }
+.which-first > button { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 6px 0; text-align: left; }
+.which-first .turned { transform: rotate(90deg); }
+.which-first > button > span:first-child { display: inline-flex; color: var(--mute); }
+.which-says { display: grid; gap: 12px; padding: 4px 0 8px 22px; }
+.which-says h4 { margin: 0; }
+.which-says ul { display: grid; gap: 4px; padding-left: 18px; list-style: disc; }
+.mix-bar { display: flex; gap: 2px; height: 12px; border-radius: 4px; overflow: hidden; }
+.mix-bar span { flex: 1 1 0; min-width: 2px; }
+.investments .plan-notice { align-items: start; margin: 12px 0 16px; }
+.words.one-place { gap: 4px; }
+@media (max-width: 1080px) { .paid-and-charged { grid-template-columns: minmax(0, 1fr); } .charged { max-width: 320px; } }

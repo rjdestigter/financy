@@ -17,15 +17,15 @@ undone as one, and each part of it belongs to one domain.
 | **Purchases** | What was on a receipt, and which payment it is of | catalogue item, receipt |
 | **Payroll** | What a job's pays come to, before and after they're paid, and the year's tax on them | job, main job, pay, payday, pay statement, regular pay, one-time pay, salary, raise, recorded raise, withholding, pension contribution, insurance, what if, tax step, year end |
 | **Retirement** | What life after work is meant to be like, and the government's rules on it | retirement plan, stop age, life expectancy, CPP, OAS, pension, partner, supplement, clawback, room, home sale, comfortable amount, drawdown |
-| **Investments** | Their own figures | |
+| **Investments** | How what's at Wealthsimple has done, what it paid and cost, and what's held | held account, holding, history, put in, growth, your return, time-weighted return, managed portfolio, mix, in one place, tax figures |
 | **Assistance** | What an AI assistant may do, and has done | may read, may change, activity |
 
-Ledger, Scheduling, Calendar, Mortgage, Forecast, Importing, Purchases, Billing, Regularity, Budgeting, Payroll and Retirement have rules so far. The others have their place in the file, and get their rules in
-their own phase.
+Ledger, Scheduling, Calendar, Mortgage, Forecast, Importing, Purchases, Billing, Regularity, Budgeting, Payroll, Retirement and Investments have rules so far. Assistance has its place in the file, and gets its rules in
+its own phase.
 
 ```mermaid
 flowchart TD
-  Household --> Ledger & Scheduling & Mortgage & Importing & Purchases & Billing & Budgeting & Payroll & Retirement & Others["Investments, Assistance"]
+  Household --> Ledger & Scheduling & Mortgage & Importing & Purchases & Billing & Budgeting & Payroll & Retirement & Investments & Assistance
   Importing --> Ledger
   Purchases --> Ledger
   Mortgage --> Scheduling & Ledger & Calendar
@@ -45,6 +45,10 @@ Every domain may use the shared kernel. A domain uses another only through its `
 
 ## Words that are easy to mix up
 
+- **Your return / Investments.** Both say how a period went. Your return is what the person's money earned, so it counts when
+  it went in. Investments (time-weighted) is what was held did, whenever money went in.
+- **Growth / gain.** Growth is an account's worth less everything put in, less what was taken out. Gain is a holding's worth less
+  what was paid for it.
 - **Nominal date / actual day.** The nominal date is what the schedule gives, and is the payment's identity. The actual day is
   where it lands after weekends and holidays.
 - **Entry / row.** An entry is what happened. A row is one account's side of it, as that account's bank shows it. A move

@@ -34,6 +34,7 @@ export const Lock = icon(<><rect x="3" y="7" width="10" height="7" rx="1.5" /><p
 export const Plus = icon(<path d="M8 3v10M3 8h10" />)
 export const Info = icon(<><circle cx="8" cy="8" r="6.5" /><path d="M8 7.3v3.8M8 4.8v.1" /></>)
 export const Minus = icon(<path d="M3 8h10" />)
+export const Growth = icon(<path d="M3 13.5V9.5M8 13.5V6M13 13.5V2.5" strokeWidth="2.2" />)
 export const Sunset = icon(<><path d="M1.5 11.5h13M4 14h8M4.5 11.5a3.5 3.5 0 0 1 7 0M8 2.5v2.5M2.8 5.8l1.4 1.4M13.2 5.8l-1.4 1.4" /></>)
 export const Pie = icon(<><circle cx="8" cy="8" r="6" /><path d="M8 2v6l4.2 4.2" /></>)
 export const Repeat = icon(<><path d="M2.5 8a5.5 5.5 0 0 1 9.4-3.9L13.5 6M13.5 2.5V6H10M13.5 8a5.5 5.5 0 0 1-9.4 3.9L2.5 10M2.5 13.5V10H6" /></>)

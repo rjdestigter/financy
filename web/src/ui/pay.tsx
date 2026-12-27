@@ -5,8 +5,8 @@ import { columnsOf, comingPays, type ComingPay, jobFigures, jobWords, listedOf }
 import { money, pensionName } from "../application/pay/figures.ts"
 import { canRemove, removalWords, removeJob, setYearEnd } from "../application/pay/job-changes.ts"
 import { depositOf } from "../application/pay/job-pays.ts"
-import { yearsTax } from "../application/pay/year-tax.ts"
-import { countedWords, notAdvice, quebecNotice, roomLeftWords, taxRows, taxSubtitle, taxYears } from "../application/pay/year-tax-words.ts"
+import { heldFigures, yearsTax } from "../application/pay/year-tax.ts"
+import { countedWords, notAdvice, quebecNotice, outsideWords, roomLeftWords, taxRows, taxSubtitle, taxYears } from "../application/pay/year-tax-words.ts"
 import { carriedWords } from "../application/pay/math-words.ts"
 import { type Household, jobsOf } from "../contexts/household/index.ts"
 import { findAccount } from "../contexts/ledger/index.ts"
@@ -89,6 +89,7 @@ const YearsTax = ({ household, job, session, today }: OfJob) => {
   const years = taxYears(household, job, today), [picked, setPicked] = useState<number>(), year = picked !== undefined && years.includes(picked) ? picked : years[0]
   const e = useMemo(() => yearsTax(household, year), [household, year]), [main] = jobsOf(household), thisYear = Days.civil(today).year
   const set = (details: YearEndDetails) => send(session, setYearEnd(household, details)), room = e && roomLeftWords(household, e), late = carriedWords(year, e?.isCarriedForward === true)
+  const held = heldFigures(household, year), says = outsideWords(year, held !== undefined)
   return (
     <section aria-labelledby="years-tax">
       <div className="section-title">
@@ -101,15 +102,15 @@ const YearsTax = ({ household, job, session, today }: OfJob) => {
         <>
           <table className="years-tax">
             <tbody>
-              {taxRows(e).map((r) => <tr key={r.name} className={r.note === undefined ? "result" : ""}><th scope="row">{r.name}</th><td><MoneyText cents={r.amount} /></td><td className="hint">{r.note}</td></tr>)}
+              {taxRows(e, held).map((r) => <tr key={r.name} className={r.note === undefined ? "result" : ""}><th scope="row">{r.name}</th><td><MoneyText cents={r.amount} /></td><td className="hint">{r.note}</td></tr>)}
               <tr className={e.refund >= 0 ? "end in" : "end warn"}><th scope="row">{e.refund >= 0 ? "Refund, estimated" : "Owing, estimated"}</th><td>{money(Money.cents(Math.abs(e.refund)))}</td><td /></tr>
             </tbody>
           </table>
           {late !== undefined && <p className="hint warn">{late}</p>}
           <div className="fields three">
-            <AmountInPlace label="Other income for the year" value={main.otherIncome} hint="Interest, dividends, side income. Last year's return is a good guide." onSave={(otherIncome) => set({ otherIncome })} />
+            <AmountInPlace {...says.income} value={main.otherIncome} onSave={(otherIncome) => set({ otherIncome })} />
             <AmountInPlace
-              label="RRSP contributions on your own" value={main.extraRRSP} hint="Beyond payroll, made for this tax year (including the first 60 days of next year)." onSave={(extraRRSP) => set({ extraRRSP })}
+              {...says.rrsp} value={main.extraRRSP} onSave={(extraRRSP) => set({ extraRRSP })}
             />
             {year === thisYear && (
               <AmountInPlace
