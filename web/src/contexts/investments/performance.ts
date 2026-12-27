@@ -22,6 +22,10 @@ export interface Performances {
   readonly together: Performance | undefined
   /** Each account worth something, the largest first. */
   readonly each: ReadonlyArray<AccountPerformance>
+  /** Those whose value isn't known, which nothing here counts. */
+  readonly untold: ReadonlyArray<HeldAccount>
+  /** Those in the whole that have no weeks yet. The whole has no returns until they do, and its history is without them. */
+  readonly withoutHistory: ReadonlyArray<HeldAccount>
 }
 
 /** What an account emptied since its last point must have had put in: as if everything that was in it then was taken out. */
@@ -39,6 +43,16 @@ export const histories = ({ accounts, history = [] }: WealthsimpleLink, syncedOn
     const date = last.date < latest ? latest : Days.latest(syncedOn ?? last.date, Days.addDays(last.date, 1))
     return { accountID, points: [...points, { date, value: Money.zero, netDeposits: account?.netDeposits ?? netDepositsOnceEmpty(last) }] }
   })
+}
+
+/** The link with accounts that Wealthsimple gave no value for this time at what they were last worth, and the days that was. */
+export const withLastWorth = (link: WealthsimpleLink): { readonly link: WealthsimpleLink; readonly asOf: ReadonlyMap<string, Day> } => {
+  const last = new Map((link.history ?? []).flatMap(({ accountID, points }) => { const p = inOrder(points).at(-1); return p ? [[accountID, p] as const] : [] }))
+  const old = link.accounts.filter((a) => a.value === undefined && last.has(a.id))
+  return {
+    link: { ...link, accounts: link.accounts.map((a) => (old.includes(a) ? { ...a, value: last.get(a.id)!.value } : a)) },
+    asOf: new Map(old.map((a) => [a.id, last.get(a.id)!.date]))
+  }
 }
 
 /** Everything's worth and what was put in, over time. */
@@ -65,12 +79,13 @@ export const performances = (link: WealthsimpleLink, today: Day, syncedOn: Day |
   const counted = link.accounts.filter(isInvested), open = counted.filter((a) => (a.value ?? 0) !== 0), emptied = counted.filter((a) => a.value === 0 && weeks.has(a.id))
   const gone = [...weeks].filter(([id]) => !link.accounts.some((a) => a.id === id)).map(([, points]) => points)
   const each = open.map((account) => ({ account, ...performance(account.value ?? Money.zero, putIn(account), pointsOf(account), today) })).toSorted((a, b) => b.value - a.value)
+  const withoutHistory = open.filter((a) => pointsOf(a).length === 0)
   const isOne = open.length < 2 && emptied.length === 0 && gone.length === 0
   return {
-    each,
+    each, untold: counted.filter((a) => a.value === undefined), withoutHistory: isOne ? [] : withoutHistory,
     together: isOne ? undefined : performance(
       Money.sum(each.map((p) => p.value)), allKnown([...[...open, ...emptied].map(putIn), ...gone.map((points) => points.at(-1)?.netDeposits ?? Money.zero)]),
-      addedUp([...[...open, ...emptied].map(pointsOf), ...gone]), today
+      withoutHistory.length > 0 ? [] : addedUp([...[...open, ...emptied].map(pointsOf), ...gone]), today
     )
   }
 }

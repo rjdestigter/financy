@@ -1,7 +1,7 @@
 import { type PeriodReturn, type Performance, shareOf } from "../../../contexts/investments/index.ts"
 import { type Cents, Money } from "../../../shared-kernel/index.ts"
 import { investmentReport } from "../../investments/report.ts"
-import { aLot, inOnePlaceSays } from "../../investments/words.ts"
+import { aLot, inOnePlaceSays, untoldSays, withoutHistorySays } from "../../investments/words.ts"
 import { type Asked, dollars, nothing, shows, tool } from "../tool.ts"
 import { iso } from "../words.ts"
 
@@ -26,7 +26,7 @@ const notes = [
 const investments = ({ dayOf, household: h, today }: Asked) => {
   const report = investmentReport(h, today, dayOf), link = h.investments.wealthsimple
   if (!report || !link) return shows({ today: iso(today), accounts: null, note: "No investment accounts are linked. The person connects Wealthsimple in Financy, on the Investments screen." })
-  const { holdings, inOnePlace, rows, whole } = report, sharePercent = (c: Cents) => percent(shareOf(c, holdings)), part = (c: Cents) => ({ worth: dollars(c), sharePercent: sharePercent(c) })
+  const { holdings, inOnePlace, rows, untold, whole, withoutHistory } = report, sharePercent = (c: Cents) => percent(shareOf(c, holdings)), part = (c: Cents) => ({ worth: dollars(c), sharePercent: sharePercent(c) })
   const only = link.accounts.length === 1 ? rows[0]?.name : undefined
   return shows({
     today: iso(today), synced: link.lastSync && iso(dayOf(link.lastSync)), total: whole ? done(only ?? "All accounts", whole) : null,
@@ -40,7 +40,7 @@ const investments = ({ dayOf, household: h, today }: Asked) => {
       cashAndSavings: holdings.cash > 0 ? part(holdings.cash) : undefined
     },
     aLotInOnePlace: inOnePlace.length === 0 ? null : { lines: inOnePlace.map(inOnePlaceSays), whatItMeans: aLot.means, whatItCantSee: aLot.limits },
-    notes
+    notes: [...notes, ...(untold.length > 0 ? [untoldSays(untold)] : []), ...(withoutHistory.length > 0 ? [withoutHistorySays(withoutHistory)] : [])]
   })
 }
 
