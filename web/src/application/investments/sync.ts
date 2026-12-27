@@ -3,7 +3,7 @@ import { change, type Household, type HouseholdCommand, jobsOf } from "../../con
 import { type FeedItem, type HeldAccount, type InvestmentsCommand, type SyncRead, taxFiguresOf, useOf } from "../../contexts/investments/index.ts"
 import { accountPostings, type Category, type Ledger, type RecordedEntry, refiled, register, type RegisterRow, registerRows, withoutOtherSide } from "../../contexts/ledger/index.ts"
 import { jobsIn } from "../../contexts/payroll/index.ts"
-import { type AccountId, type CategoryId, type Day, Days, type EntryId, Money, nameKey, type RowId } from "../../shared-kernel/index.ts"
+import { type AccountId, type CategoryId, type Day, Days, type EntryId, type Moment, Money, nameKey, type RowId } from "../../shared-kernel/index.ts"
 import { type Dealing, type Dealt, doing, type Fresh, NotDealt, together } from "../dealing.ts"
 import { withRows } from "../import-file.ts"
 import { type MovedRow, withMovesJoined } from "../statement-entries.ts"
@@ -110,15 +110,15 @@ const bringIn = (h: Household, feed: ReadonlyArray<FeedItem>, today: Day, fresh:
 const count = (n: number, one: string, more: string): string => `${n} ${n === 1 ? one : more}`
 
 /** What a sync changes, and says. */
-export const takeSync = (h: Household, read: SyncRead, today: Day, fresh: Fresh): Dealing => Result.gen(function*() {
-  const isFirst = h.investments.wealthsimple?.lastSync === undefined, done: Array<HouseholdCommand> = []
+export const takeSync = (h: Household, read: SyncRead, today: Day, fresh: Fresh, dayOf: (at: Moment) => Day): Dealing => Result.gen(function*() {
+  const lastSync = h.investments.wealthsimple?.lastSync, isFirst = lastSync === undefined, done: Array<HouseholdCommand> = []
   let now = h
   const go = (commands: ReadonlyArray<HouseholdCommand>) => Result.gen(function*() {
     if (commands.length === 0) return
     now = yield* Result.mapError(change(now, together(commands)), ({ message }) => new NotDealt({ message }))
     done.push(...commands)
   })
-  yield* go([investments({ kind: "takeSync", read, employers: jobsOf(h).map((j) => j.employer), now: fresh.now, today })])
+  yield* go([investments({ kind: "takeSync", read, employers: jobsOf(h).map((j) => j.employer), now: fresh.now, today, lastSyncedOn: lastSync === undefined ? undefined : dayOf(lastSync) })])
   if (isFirst) yield* go(namedAlike(now, now.investments.wealthsimple?.accounts ?? []))
   yield* go(putRight(now, read.feed, fresh))
   const { added, commands, toReview } = bringIn(now, read.feed, today, fresh)
