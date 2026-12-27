@@ -67,6 +67,14 @@ test("closing last month moves its leftover, once", async ({ page }) => {
   await expect(page.getByText("Closed: it went to December's day to day.")).toBeVisible()
 })
 
+test("a month that's behind shows its plans, and they can't be changed", async ({ page }) => {
+  await open(page)
+  await expect(page.locator(".plan-box").first()).toBeVisible()
+  await page.getByRole("button", { name: "Previous month" }).click()
+  await expect(row(page, "Groceries")).toContainText("Planned")
+  await expect(page.locator(".plan-box")).toHaveCount(0)
+})
+
 test("UA-64, UA-66: cleared, built again and added to, all here", async ({ page }) => {
   await open(page)
   await page.getByRole("button", { name: "Clear my budget…" }).click()
