@@ -6,13 +6,16 @@ import { type NotDealt, refuse } from "./dealing.ts"
 
 /** Each is called by where it is in there: "enmax/2026-12-01.pdf". Only the desktop app can keep them. */
 export interface Documents {
-  /** Copies a file in, in place of what was there under that name. Gives why it couldn't. */
-  readonly keep: (from: string, as: string) => Promise<string | undefined>
+  /** Copies a file in. What's there under that name stays, since a change that's undone goes back to it: then it gets a name of its own. */
+  readonly keep: (from: string, as: string) => Promise<Copied>
   /** Lets the person pick one on this computer. Gives where it is, or undefined when they don't. */
   readonly choose: () => Promise<string | undefined>
   /** Opens a copy in the app that shows such files. Gives whether it's still there. */
   readonly open: (name: string) => Promise<boolean>
 }
+
+/** What a copy is called, or why there's none. */
+export type Copied = { readonly as: string } | { readonly problem: string }
 
 /** A file to keep a copy of. */
 export interface Keeping {

@@ -6,6 +6,7 @@ import { attachDocument, deleteBill, setUpBreakdown } from "../application/bills
 import { billersHere, type BillerHere, billFigures, linesOf, periodOf, priceChangesOf, readingWords, withoutBreakdown } from "../application/bills/history.ts"
 import { type Bill, billHistory, type BillParts } from "../contexts/billing/index.ts"
 import { fileNameOf, keptAs } from "../application/documents.ts"
+import { refuse } from "../application/dealing.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { type Day, Days, type PartId, type ScheduledItemId } from "../shared-kernel/index.ts"
 import { BillMixChart, UsageChart } from "./bill-charts.tsx"
@@ -47,15 +48,17 @@ const SetUp = ({ household, onSetUp, session, today }: Of & { readonly onSetUp: 
   )
 }
 
-const Attach = ({ household, of, session, bill }: Omit<Of, "today"> & { readonly of: BillerHere; readonly bill: Bill }) => {
+const Attach = ({ of, session, bill }: Pick<Of, "session"> & { readonly of: BillerHere; readonly bill: Bill }) => {
   const { documents } = useServices(), had = bill.document !== undefined, date = Days.mediumDate(bill.date)
   if (!documents) return null
   const attach = async () => {
-    const from = await documents.choose()
+    const { opened } = session.getSnapshot().context, from = await documents.choose()
     if (from === undefined) return
-    const at = keptAs(from, of.item.name, bill.date), problem = Result.isFailure(at) ? at.failure.message : await documents.keep(from, at.success.as)
-    if (Result.isFailure(at) || problem !== undefined) return tellNow(session, `Couldn't attach it: ${problem}`)
-    dealNow(session, attachDocument(household, of, bill, at.success.as, fileNameOf(from)))
+    const at = keptAs(from, of.item.name, bill.date), copy = Result.isFailure(at) ? { problem: at.failure.message } : await documents.keep(from, at.success.as)
+    if ("problem" in copy) return tellNow(session, `Couldn't attach it: ${copy.problem}`)
+    // Picking and copying take a while, and an assistant can have changed the bill since.
+    const now = session.getSnapshot().context, isSame = now.household !== undefined && now.opened === opened
+    dealNow(session, isSame ? attachDocument(now.household, of.item.id, bill.id, copy.as, fileNameOf(from)) : refuse("Another copy of the household was opened meanwhile, so nothing was attached."))
   }
   return <Button className="link" aria-label={`${had ? "Replace" : "Attach"} the PDF of the ${date} bill`} onPress={() => void attach()}>{had ? "Replace the PDF…" : "Attach the PDF…"}</Button>
 }
@@ -77,7 +80,7 @@ const BillLines = ({ household, of, onEdit, session, parts: { bill } }: Omit<Of,
       <div className="links">
         {bill.note !== "" && <span className="hint">{bill.note}</span>}
         <OpenDocument session={session} document={bill.document} text="Open the bill" label={`Open the ${date} bill`} missing={(name) => `The copy of this bill is missing (${name}). Attach it again.`} />
-        <Attach household={household} of={of} session={session} bill={bill} />
+        <Attach of={of} session={session} bill={bill} />
         <Button className="link" aria-label={`Edit the ${date} bill`} onPress={() => onEdit(bill)}>Edit this bill</Button>
         <Button className="link warn" aria-label={`Delete the ${date} bill`} onPress={() => {
           dealNow(session, deleteBill(household, of, bill))

@@ -15,7 +15,7 @@ import { change, type Household, schedulingFacts } from "../src/contexts/househo
 import { unsound } from "../src/contexts/ledger/index.ts"
 import { documentsFolder } from "../src/infrastructure/documents-folder.ts"
 import { read, writeHousehold } from "../src/infrastructure/household-file/codec.ts"
-import { Days, type Moment } from "../src/shared-kernel/index.ts"
+import { Days, type Moment, type PartId } from "../src/shared-kernel/index.ts"
 import { allowing, call, shown } from "./support/assistant.ts"
 import { d } from "./support/build.ts"
 import { demo } from "./support/fixtures.ts"
@@ -217,7 +217,9 @@ describe("adding a bill", () => {
     expect(keeps("set_up_biller", water({ firstBill: { ...first, document: "/tmp/water.jpeg" } }))).toMatchObject({ keeps: { as: "bow-river-water/2026-07-02.jpeg" } })
     expect(keeps("add_bill", telus({ document: "/tmp/bill.docx" }))).toBe("The bill's document should be a PDF or a picture, not .docx. Nothing was added.")
     // Filed again without one, it keeps the copy it had.
-    const h = Result.getOrThrow(change(demo(), Result.getOrThrow(attachDocument(demo(), billersHere(demo()).find((b) => b.item.name === "Telus")!, of(demo(), "Telus").bills.at(-1)!, "telus/x.pdf", "x.pdf")).command))
+    const telusItem = demo().scheduling.items.find((i) => i.name === "Telus")!.id
+    const h = Result.getOrThrow(change(demo(), Result.getOrThrow(attachDocument(demo(), telusItem, of(demo(), "Telus").bills.at(-1)!.id, "telus/x.pdf", "x.pdf")).command))
+    expect(attachDocument(h, telusItem, "gone" as PartId, "telus/x.pdf", "x.pdf")).toMatchObject({ failure: { message: "That bill isn't there any more, so nothing was attached." } })
     expect(of(does(h, "add_bill", { ...telus(), date: "2026-10-27" }, "2026-12-07").h, "Telus").bills.at(-1)!.document).toBe("telus/x.pdf")
   })
 })
@@ -232,16 +234,16 @@ describe("copies of bills", () => {
 
   it("are kept where only their owner can read them, and found again", async () => {
     const { documents, path, pdf } = await setUp()
-    expect(await documents.keep(pdf, "power/2026-11-20.pdf")).toBeUndefined()
+    expect(await documents.keep(pdf, "power/2026-11-20.pdf")).toEqual({ as: "power/2026-11-20.pdf" })
     const at = join(path, "power/2026-11-20.pdf")
     expect(await documents.find("power/2026-11-20.pdf")).toBe(at)
     expect([await mode(at), await mode(join(path, "power")), await mode(path)]).toEqual([0o600, 0o700, 0o700])
-    // Another takes its place, and nothing else is left behind.
+    // Another never takes its place, since Undo goes back to the first. The same one again is kept once.
     await writeFile(pdf, "%PDF-1.7 corrected")
-    expect(await documents.keep(pdf, "power/2026-11-20.pdf")).toBeUndefined()
-    expect(await readFile(at, "utf8")).toBe("%PDF-1.7 corrected")
-    expect(await documents.keep(at, "power/2026-11-20.pdf")).toBeUndefined()
-    expect(await readdir(join(path, "power"))).toEqual(["2026-11-20.pdf"])
+    for (let i = 0; i < 2; i++) expect(await documents.keep(pdf, "power/2026-11-20.pdf")).toEqual({ as: "power/2026-11-20-2.pdf" })
+    expect(await documents.keep(at, "power/2026-11-20.pdf")).toEqual({ as: "power/2026-11-20.pdf" })
+    expect(await Promise.all(["2026-11-20.pdf", "2026-11-20-2.pdf"].map((name) => readFile(join(path, "power", name), "utf8")))).toEqual(["%PDF-1.7 made up", "%PDF-1.7 corrected"])
+    expect((await readdir(join(path, "power"))).toSorted()).toEqual(["2026-11-20-2.pdf", "2026-11-20.pdf"])
   })
 
   it("are refused when they aren't a document", async () => {
@@ -249,23 +251,23 @@ describe("copies of bills", () => {
       await writeFile(join(dir, name), text)
       return join(dir, name)
     }
-    expect(await documents.keep(await made("fake.pdf", "hello"), "power/a.pdf")).toBe("fake.pdf isn't a PDF.")
-    expect(await documents.keep(await made("notes.txt", "hello"), "power/a.txt")).toBe("The bill's document should be a PDF or a picture, not .txt.")
-    expect(await documents.keep(await made("none.png", ""), "power/a.png")).toBe("The document is empty or too big (over 50 MB).")
+    expect(await documents.keep(await made("fake.pdf", "hello"), "power/a.pdf")).toEqual({ problem: "fake.pdf isn't a PDF." })
+    expect(await documents.keep(await made("notes.txt", "hello"), "power/a.txt")).toEqual({ problem: "The bill's document should be a PDF or a picture, not .txt." })
+    expect(await documents.keep(await made("none.png", ""), "power/a.png")).toEqual({ problem: "The document is empty or too big (over 50 MB)." })
     const big = await made("big.png", "x")
     await truncate(big, 50_000_000)
-    expect(await documents.keep(big, "power/a.png")).toBe("The document is empty or too big (over 50 MB).")
-    expect(await documents.keep(join(dir, "gone.pdf"), "power/a.pdf")).toBe(`There's no file at ${join(dir, "gone.pdf")}.`)
-    expect(await documents.keep("~/financy-made-up-nowhere.pdf", "power/a.pdf")).toBe(`There's no file at ${join(homedir(), "financy-made-up-nowhere.pdf")}.`)
+    expect(await documents.keep(big, "power/a.png")).toEqual({ problem: "The document is empty or too big (over 50 MB)." })
+    expect(await documents.keep(join(dir, "gone.pdf"), "power/a.pdf")).toEqual({ problem: `There's no file at ${join(dir, "gone.pdf")}.` })
+    expect(await documents.keep("~/financy-made-up-nowhere.pdf", "power/a.pdf")).toEqual({ problem: `There's no file at ${join(homedir(), "financy-made-up-nowhere.pdf")}.` })
     await mkdir(join(dir, "folder.pdf"))
-    expect(await documents.keep(join(dir, "folder.pdf"), "power/a.pdf")).toContain("There's no file at")
+    expect(await documents.keep(join(dir, "folder.pdf"), "power/a.pdf")).toMatchObject({ problem: expect.stringContaining("There's no file at") })
     expect(await documents.find("power/a.pdf")).toBeUndefined()
     await expect(stat(path)).rejects.toThrow()
   })
 
   it("never go anywhere else, nor are found there", async () => {
     const { dir, documents, pdf } = await setUp()
-    for (const name of ["../../stolen.pdf", join(dir, "stolen.pdf"), "..", "", "power/../../x.pdf"]) expect(await documents.keep(pdf, name), name).toContain("should be a PDF or a picture")
+    for (const name of ["../../stolen.pdf", join(dir, "stolen.pdf"), "..", "", "power/../../x.pdf"]) expect(await documents.keep(pdf, name), name).toMatchObject({ problem: expect.stringContaining("should be a PDF or a picture") })
     expect(await documents.find("../../bill.pdf")).toBeUndefined()
     expect(await documents.find(pdf)).toBeUndefined()
   })

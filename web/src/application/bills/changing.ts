@@ -6,7 +6,7 @@ import { businessCalendar } from "../../contexts/calendar/index.ts"
 import type { Household, HouseholdCommand } from "../../contexts/household/index.ts"
 import { type ScheduledItem, typicalAmount } from "../../contexts/scheduling/index.ts"
 import { type Day, Days, type LineId, Money, type PartId, type ScheduledItemId } from "../../shared-kernel/index.ts"
-import { type Dealing, doing, type Fresh, NotDealt, together } from "../dealing.ts"
+import { type Dealing, doing, type Fresh, NotDealt, refuse, together } from "../dealing.ts"
 import { inflationOf } from "../looking-ahead.ts"
 import { likelyCharges } from "./expected-bills.ts"
 import { keepingBill } from "./file-bill.ts"
@@ -97,7 +97,10 @@ export const saveBill = (h: Household, { biller, item }: BillerHere, bill: Bill,
   })
 }
 /** Keeps a copy of the bill itself with it. `fileName` is what the person called it. */
-export const attachDocument = (h: Household, { item }: BillerHere, bill: Bill, document: string, fileName: string): Dealing =>
-  doing(h, { domain: "billing", command: { kind: "keepBill", item: item.id, bill: { ...bill, document } } }, `Attached ${fileName} to the ${Days.mediumDate(bill.date)} bill.`)
+export const attachDocument = (h: Household, item: ScheduledItemId, id: PartId, document: string, fileName: string): Dealing => {
+  const bill = h.billing.find((b) => b.item === item)?.received?.find((b) => b.id === id)
+  return bill ? doing(h, { domain: "billing", command: { kind: "keepBill", item, bill: { ...bill, document } } }, `Attached ${fileName} to the ${Days.mediumDate(bill.date)} bill.`)
+    : refuse("That bill isn't there any more, so nothing was attached.")
+}
 export const deleteBill = (h: Household, { item }: BillerHere, { date, id }: Bill): Dealing =>
   doing(h, { domain: "billing", command: { kind: "removeBill", item: item.id, bill: id } }, `Deleted the ${Days.mediumDate(date)} bill.`)

@@ -11,7 +11,7 @@ import { type Keeping, keptAs } from "../../documents.ts"
 import { asSent, day, dayOfMonth, flag, type Given, group, listOf, money, needed, number, oneOf, phrases, saying, text } from "../arguments.ts"
 import { accountTyped, categoryNamed, isIncomeCategory, maybe } from "../finding.ts"
 import { oftenWords, repeatingOften } from "../how-often.ts"
-import { type Asked, did, dollars, mayRead, tool } from "../tool.ts"
+import { type Asked, did, dollars, mayRead, nameOfCopy, tool } from "../tool.ts"
 import { counted, formatMoney, mediumDate, pathOf, withoutNumbers } from "../words.ts"
 
 /* A bill an assistant read, and a biller it sets up from one. */
@@ -86,7 +86,7 @@ const add = ({ biller, ...sent }: Given<typeof adding>, asked: Asked) => Result.
   const plain = yield* failed(filing(h, file, today, fresh)), { of } = plain.filed
   // By the name it has in the app, which the assistant's may only be part of.
   const keeps = yield* maybe(sent.document, (path): Result.Result<Keeping, NotDealt> => keptAs(path, of.name, file.date))
-  const { command, filed: { bill, isReplaced, unlinked }, paid } = keeps ? yield* failed(filing(h, file, today, fresh, keeps.as)) : plain
+  const { command, filed: { bill, isReplaced, unlinked }, paid } = keeps ? yield* failed(filing(h, file, today, fresh, nameOfCopy(asked, keeps))) : plain
   const after = yield* failed(change(h, command)), then = looking(after, h, of.item, bill), was = billerOf(h, of.item)
   const total = formatMoney(totalOfBill(bill)), filed = `the ${of.name} bill dated ${mediumDate(bill.date)}`
   const { from, to } = bill, term = from === undefined ? "a term" : to === undefined ? `the term from ${mediumDate(from)}` : `the term ${mediumDate(from)} to ${mediumDate(to)}`
@@ -194,7 +194,7 @@ const setUp = (sent: SettingUp, asked: Asked) => Result.gen(function*() {
   const item = had ?? (yield* madeNew(h, sent, sent.firstBill.total, asked)), keeps = yield* maybe(document, (path) => keptAs(path, name, file.date))
   const started: HouseholdCommand = together([...(had ? [] : [{ domain: "scheduling", command: { kind: "addItem", item } } as const]), breakingDown(item, template, today)])
   // The first bill doesn't move the payments: when they are was just said, or is as the person has it.
-  const ready = yield* failed(change(h, started)), { command, filed: { bill, unlinked }, paid } = yield* failed(filing(ready, file, undefined, fresh, keeps?.as))
+  const ready = yield* failed(change(h, started)), { command, filed: { bill, unlinked }, paid } = yield* failed(filing(ready, file, undefined, fresh, keeps && nameOfCopy(asked, keeps)))
   const after = yield* failed(change(ready, command)), then = looking(after, h, item.id, bill), { flow, schedule } = itemIn(after, item.id)
   const from = h.ledger.accounts.find((a) => a.id === (flow.kind === "expense" ? flow.account : undefined))?.name ?? "its account"
   const lines = then?.template.lines ?? [], total = formatMoney(totalOfBill(bill)), dated = mediumDate(bill.date)
