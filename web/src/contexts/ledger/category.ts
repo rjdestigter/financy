@@ -110,7 +110,8 @@ export const problemWithNewCategory = (categories: ReadonlyArray<Category>, { na
   return there && `${group.name} already has ${there.name}.${bringBack(there)}`
 }
 
-const colours = ["Income", "Mortgage", "Loans", "Home", "Irregular", "Utilities", "Food", "Gifts & donations", "Health", "Subscriptions", "Fees"]
+/** The colours a group can have, by the name it's kept under. */
+export const categoryColours = ["Income", "Mortgage", "Loans", "Home", "Irregular", "Utilities", "Food", "Gifts & donations", "Health", "Subscriptions", "Fees"] as const
 
 // ── Another name, another place ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -154,5 +155,90 @@ export const withCategory = (categories: ReadonlyArray<Category>, { id, name, pa
     return categories.toSpliced(categories.findLastIndex((c) => group.has(c.id)) + 1, 0, { kind: "inside", id, name: name.trim(), parent, ...doing })
   }
   const used = new Set(categories.flatMap((c) => (c.kind === "top" ? [c.colorKey] : [])))
-  return [...categories, { kind: "top", id, name: name.trim(), isIncome: false, isIrregular: false, colorKey: colours.find((c) => !used.has(c)) ?? colours.at(-1)!, ...doing }]
+  return [...categories, { kind: "top", id, name: name.trim(), isIncome: false, isIrregular: false, colorKey: categoryColours.find((c) => !used.has(c)) ?? categoryColours.at(-1)!, ...doing }]
+}
+
+// ── What a group is ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Money in, money for every day, or for what comes once or twice a year. Everything in a group is the same kind. */
+export type KindOfMoney = "spending" | "irregular" | "income"
+export const kindOfMoney = ({ isIncome, isIrregular }: Pick<TopCategory, "isIncome" | "isIrregular">): KindOfMoney => (isIncome ? "income" : isIrregular ? "irregular" : "spending")
+
+export interface GroupDetails { readonly money?: KindOfMoney; readonly colorKey?: string }
+export const withGroup = (categories: ReadonlyArray<Category>, id: CategoryId, { colorKey, money }: GroupDetails): ReadonlyArray<Category> =>
+  categories.map((c) => (c.id !== id || c.kind !== "top" ? c : {
+    ...c, ...(money === undefined ? {} : { isIncome: money === "income", isIrregular: money === "irregular" }), ...(colorKey === undefined ? {} : { colorKey })
+  }))
+
+// ── Putting away, order, merging ────────────────────────────────────────────────────────────────────────────────────
+
+const inside = (categories: ReadonlyArray<Category>, parent: CategoryId | undefined): ReadonlyArray<Category> => categories.filter((c) => parentOf(c) === parent)
+
+export interface InTree { readonly category: Category; /** 1 for a group. */ readonly level: number }
+/** Each category after the one it's in, in the order shown. What's inside an archived one is archived too. */
+export const inTreeOrder = (categories: ReadonlyArray<Category>, { withArchived }: { readonly withArchived: boolean }): ReadonlyArray<InTree> => {
+  const all = new Set(categories.map((c) => c.id)), under = Map.groupBy(categories, (c) => {
+    // One whose parent isn't there is at the top, as in a month's budget.
+    const parent = parentOf(c)
+    return parent !== undefined && all.has(parent) ? parent : undefined
+  })
+  const walk = (parent: CategoryId | undefined, level: number): ReadonlyArray<InTree> =>
+    (under.get(parent) ?? []).flatMap((category) => (category.archived && !withArchived ? [] : [{ category, level }, ...walk(category.id, level + 1)]))
+  return walk(undefined, 1)
+}
+
+/** Archiving one puts away everything inside it. Bringing one back brings back what it's in. */
+export const withArchived = (categories: ReadonlyArray<Category>, id: CategoryId, isArchived: boolean): ReadonlyArray<Category> => {
+  const along = new Set([id, ...(isArchived ? insideOf(categories, id) : lineage(categories)(id)).map((c) => c.id)])
+  return categories.map((c) => {
+    if (!along.has(c.id)) return c
+    const { archived: _, ...rest } = c
+    return isArchived ? { ...rest, archived: true } : rest
+  })
+}
+
+/** The one it trades places with when it goes up (-1) or down (1). Archived ones in between aren't shown, so they're passed. */
+export const neighbourOf = (categories: ReadonlyArray<Category>, id: CategoryId, by: -1 | 1): CategoryId | undefined => {
+  const it = categories.find((c) => c.id === id)
+  if (!it) return undefined
+  const mates = inside(categories, parentOf(it)).filter((c) => c === it || it.archived || !c.archived)
+  return mates[mates.indexOf(it) + by]?.id
+}
+export const withPlacesTraded = (categories: ReadonlyArray<Category>, id: CategoryId, other: CategoryId): ReadonlyArray<Category> => {
+  const one = categories.find((c) => c.id === id)!, two = categories.find((c) => c.id === other)!
+  return categories.map((c) => (c === one ? two : c === two ? one : c))
+}
+
+/** Where what's inside a category goes when it's merged: into the same one, or beside it where that would be too many levels. */
+const goesInto = (categories: ReadonlyArray<Category>, child: CategoryId, into: CategoryId): CategoryId | undefined => {
+  const up = lineage(categories), levels = Math.max(...[child, ...insideOf(categories, child).map((c) => c.id)].map((id) => up(id).length)) - up(child).length + 1
+  return up(into).find((c) => up(c.id).length + levels <= mostLevels)?.id
+}
+
+/** Why a category can't be merged into another. Undefined when it can. */
+export const problemWithMerging = (categories: ReadonlyArray<Category>, from: CategoryId, into: CategoryId): string | undefined => {
+  const it = categories.find((c) => c.id === from), other = categories.find((c) => c.id === into)
+  if (!it || !other) return notThere
+  if (from === into || insideOf(categories, from).some((c) => c.id === into)) return `${it.name} can't be merged into itself.`
+  // One of the two jobs would have nowhere to be filed.
+  if (it.role !== undefined && other.role !== undefined) return `The app files something of its own under ${it.name} and under ${other.name}, so they stay two.`
+  const others = nameless(categories, from)
+  return inside(categories, from).flatMap((child) => {
+    const wrong = problemWithMoving(others, child.id, goesInto(categories, child.id, into))
+    return wrong === undefined ? [] : [`${child.name}, inside ${it.name}, can't go along: ${wrong}`]
+  })[0]
+}
+
+/** The categories with one merged into another: what's inside it goes along, and so does its job when the other has none. */
+export const withCategoryMerged = (categories: ReadonlyArray<Category>, from: CategoryId, into: CategoryId): ReadonlyArray<Category> => {
+  const role = categories.find((c) => c.id === from)?.role
+  return inside(categories, from).reduce((so, child) => withCategoryMoved(so, child.id, goesInto(so, child.id, into)), categories)
+    .flatMap((c) => (c.id === from ? [] : c.id === into && c.role === undefined && role !== undefined ? [{ ...c, role }] : [c]))
+}
+
+/** Why a category can't be deleted, as far as the categories themselves say. */
+export const problemWithRemoving = (categories: ReadonlyArray<Category>, id: CategoryId): string | undefined => {
+  const it = categories.find((c) => c.id === id)
+  return !it ? notThere : it.role !== undefined ? "The app files items under this one; you can rename it instead."
+    : inside(categories, id).length > 0 ? "Move or merge the categories inside it first." : undefined
 }

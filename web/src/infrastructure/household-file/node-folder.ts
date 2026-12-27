@@ -1,22 +1,44 @@
 import { randomUUID } from "node:crypto"
-import { chmod, link, mkdir, open, readdir, readFile, rename, rm } from "node:fs/promises"
-import { join } from "node:path"
+import { chmod, link, mkdir, open, readdir, readFile, rename, rm, stat } from "node:fs/promises"
+import { dirname, join } from "node:path"
 import type { RawFolder } from "./folder.ts"
 
-const isCode = (e: unknown, code: string): boolean => e instanceof Error && "code" in e && e.code === code
+export const isCode = (e: unknown, code: string): boolean => e instanceof Error && "code" in e && e.code === code
 
-/** Gives a file a second name, and says whether there was one. */
-const linked = (from: string, to: string): Promise<boolean> =>
-  link(from, to).then(() => true, (e: unknown) => {
+/** Gives a file a second name, or the same text under it where a disk has no second names: a synced folder often doesn't. Fails when the name is taken. */
+export const alsoCalled = async (from: string, to: string, hardLink: typeof link = link): Promise<void> => {
+  try {
+    await hardLink(from, to)
+  } catch (e) {
+    if (isCode(e, "ENOENT") || isCode(e, "EEXIST")) throw e
+    // Whole beside it first. Then the name is taken, and only then does it get what it holds, so nobody ever reads half of it.
+    const whole = join(dirname(to), `.${randomUUID()}.tmp`)
+    try {
+      await writeNew(whole, await readFile(from))
+      await writeNew(to, "")
+      await rename(whole, to)
+    } finally {
+      await rm(whole, { force: true })
+    }
+  }
+}
+/** The same, and says whether there was one. */
+const linked = (from: string, to: string, hardLink: typeof link): Promise<boolean> =>
+  alsoCalled(from, to, hardLink).then(() => true, (e: unknown) => {
     if (isCode(e, "ENOENT")) return false
     throw e
   })
 
-const writeNew = async (name: string, text: string): Promise<void> => {
+/** Makes a file, and has it on the disk before going on. Fails when there's one, which stays. */
+export const writeNew = async (name: string, holds: string | Uint8Array): Promise<void> => {
   const file = await open(name, "wx", 0o600)
   try {
-    await file.writeFile(text, "utf8")
+    await file.writeFile(holds)
     await file.sync()
+  } catch (e) {
+    // Half a file is no file.
+    await rm(name, { force: true })
+    throw e
   } finally {
     await file.close()
   }
@@ -35,11 +57,30 @@ const putBack = async (replaced: ReadonlyArray<Swap>, move: typeof rename): Prom
   return tried.flat()
 }
 
-/** A folder on this computer that only its owner can open. `move` is there for tests: a rename that fails. */
-export const nodeFolder = (path: string, move: typeof rename = rename): RawFolder => {
+export class FolderMissing extends Error {
+  constructor(readonly path: string) {
+    super(`Financy can't find the folder ${path}.`)
+  }
+}
+export const isFolder = (path: string): Promise<boolean> => stat(path).then((s) => s.isDirectory(), () => false)
+
+interface Of {
+  /** The person picked it: it's never made, nor closed to others, and when it's gone that's said. */
+  readonly isPicked?: boolean
+  /** For tests: a rename that fails, and a disk without second names. */
+  readonly move?: typeof rename
+  readonly hardLink?: typeof link
+}
+
+/** A folder on this computer. Financy's own is one that only its owner can open. */
+export const nodeFolder = (path: string, { hardLink = link, isPicked = false, move = rename }: Of = {}): RawFolder => {
   let last: Promise<unknown> = Promise.resolve()
 
+  const mustBeThere = async (): Promise<void> => {
+    if (isPicked && !(await isFolder(path))) throw new FolderMissing(path)
+  }
   const prepared = async (): Promise<void> => {
+    if (isPicked) return mustBeThere()
     await mkdir(path, { recursive: true, mode: 0o700 })
     await chmod(path, 0o700)
   }
@@ -50,16 +91,18 @@ export const nodeFolder = (path: string, move: typeof rename = rename): RawFolde
         const bytes = await readFile(join(path, name))
         return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes)
       } catch (e) {
-        if (isCode(e, "ENOENT")) return null
-        throw e
+        if (!isCode(e, "ENOENT")) throw e
+        await mustBeThere()
+        return null
       }
     },
     list: async () => {
       try {
         return (await readdir(path)).filter((n) => !n.startsWith("."))
       } catch (e) {
-        if (isCode(e, "ENOENT")) return []
-        throw e
+        if (!isCode(e, "ENOENT")) throw e
+        await mustBeThere()
+        return []
       }
     },
     replace: async (files) => {
@@ -73,7 +116,7 @@ export const nodeFolder = (path: string, move: typeof rename = rename): RawFolde
         await prepared()
         for (const { fresh, text } of swaps) await writeNew(fresh, text)
         const had = await Promise.all(swaps.map(async ({ second, to }): Promise<Swap> =>
-          ({ to, old: await linked(to, second) ? second : undefined })))
+          ({ to, old: await linked(to, second, hardLink) ? second : undefined })))
         const replaced: Array<Swap> = []
         try {
           for (const [n, { fresh, to }] of swaps.entries()) {
@@ -98,8 +141,8 @@ export const nodeFolder = (path: string, move: typeof rename = rename): RawFolde
       try {
         await prepared()
         await writeNew(temporary, text)
-        // Unlike a rename, a link fails when the name is taken.
-        await link(temporary, join(path, name))
+        // Unlike a rename, this fails when the name is taken.
+        await alsoCalled(temporary, join(path, name), hardLink)
         return true
       } catch (e) {
         if (isCode(e, "EEXIST")) return false

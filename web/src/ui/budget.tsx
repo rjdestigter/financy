@@ -19,6 +19,7 @@ import { toTheScreen } from "./focus.ts"
 import { Check, Chevron, Warning } from "./icons.tsx"
 import { learnsRules } from "./learns-rules.ts"
 import { PaceChart } from "./pace-chart.tsx"
+import { useOpenSettings } from "./open-settings.ts"
 import { Picker } from "./picker.tsx"
 import { useServices } from "./services.ts"
 import { useSheet } from "./use-sheet.ts"
@@ -102,12 +103,15 @@ const SpendFrom = ({ household, session, today }: Budgeting) => {
 
 const DayToDay = ({ onBuild, onClear, ...props }: RowProps & { readonly onBuild: () => void; readonly onClear: () => void }) => {
   const { b, household, today } = props, rows = planRows(b).filter((r) => r.isPlanned), can = canChange(b, today), isNow = b.month === monthOf(today), unfiled = Money.add(b.unfiledSpent, b.unfiledScheduled)
-  const { left, plan } = ownPlan(household, b), planned = plannedWords(b.planned, plan), canClear = can && dayToDayPlans(household, monthOf(today), today).length > 0
+  const { left, plan } = ownPlan(household, b), planned = plannedWords(b.planned, plan), canClear = can && dayToDayPlans(household, monthOf(today), today).length > 0, openSettings = useOpenSettings()
   return (
     <section aria-labelledby="day-to-day">
       <div className="section-title">
         <div><h2 id="day-to-day">Day to day</h2><p className="subtitle">Spending you decide as you go. This is the part you plan.{isNow && " The bar is spent; the tick is where you'd be on pace today."}</p></div>
-        {can && <Button className="link" onPress={onBuild}>Build from what you spend</Button>}
+        <div className="title-links">
+          <Button className="link" onPress={() => openSettings("editCategories")}>Edit categories</Button>
+          {can && <Button className="link" onPress={onBuild}>Build from what you spend</Button>}
+        </div>
       </div>
       <SpendFrom {...props} />
       {b.planned === 0 && can && (rows.length > 0 || notInBudget(b).length > 0) && (

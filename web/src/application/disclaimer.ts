@@ -1,0 +1,2 @@
+/** What Financy's figures are, and what they aren't: in Settings, and in the desktop app's About window. */
+export const disclaimer = "Financy's forecasts, tax figures and retirement plan are estimates, worked out from what you've entered and imported. They aren't tax, legal or financial advice. Check anything that matters against your own statements and the CRA's figures, or with a professional, before you act on it."

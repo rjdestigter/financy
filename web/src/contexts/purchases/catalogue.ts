@@ -50,3 +50,6 @@ export const mergedInto = (catalogue: Catalogue, from: CatalogueItem, into: Cata
   const left = withoutItem(catalogue, from.id), others = left.filter((i) => i.id !== into)
   return [from.name, ...from.aliases].filter((text) => !itemCalled(others, text)).reduce((so, text) => alsoWritten(so, into, text), left)
 }
+
+/** What's filed under one category, under another. */
+export const refiledCatalogue = (catalogue: Catalogue, from: CategoryId, into: CategoryId): Catalogue => catalogue.map((i) => (i.categoryID === from ? { ...i, categoryID: into } : i))

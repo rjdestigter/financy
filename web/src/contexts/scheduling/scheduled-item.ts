@@ -64,3 +64,6 @@ export const Scheduling = Schema.Struct({
   recordedThrough: opt(Day)
 })
 export type Scheduling = typeof Scheduling.Type
+
+/** What's scheduled under one category, under another. */
+export const refiledItems = (s: Scheduling, from: CategoryId, into: CategoryId): Scheduling => ({ ...s, items: s.items.map((i) => (i.category === from ? { ...i, category: into } : i)) })

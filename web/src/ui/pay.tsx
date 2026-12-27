@@ -20,6 +20,7 @@ import { AmountInPlace } from "./in-place.tsx"
 import { JobControls } from "./job-controls.tsx"
 import { MoneyText } from "./money.tsx"
 import { OpenDocument } from "./open-document.tsx"
+import { useOpenSettings } from "./open-settings.ts"
 import { OpenedPay } from "./pay-opened.tsx"
 import { Problem } from "./problem.tsx"
 import type { Session } from "./services.ts"
@@ -221,7 +222,7 @@ const JobPage = ({ at, household, job, onRemoved, session, today }: OfJob & { re
 }
 
 const Jobs = ({ household, session, today }: Of) => {
-  const jobs = jobsOf(household), [picked, setPicked] = useState<JobAt>(0), [isAdding, setAdding] = useState(false), at = Math.min(picked, jobs.length - 1), job = jobs[at], notice = quebecNotice(household)
+  const jobs = jobsOf(household), [picked, setPicked] = useState<JobAt>(0), [isAdding, setAdding] = useState(false), at = Math.min(picked, jobs.length - 1), job = jobs[at], notice = quebecNotice(household), openSettings = useOpenSettings()
   const show = (to: JobAt) => {
     setPicked(to)
     setAdding(false)
@@ -239,7 +240,7 @@ const Jobs = ({ household, session, today }: Of) => {
           {!isAdding && jobs.length > 0 && <Button className="button" onPress={() => setAdding(true)}>Add a job</Button>}
         </div>
       </header>
-      {notice !== undefined && <Problem text={notice} />}
+      {notice !== undefined && <Problem text={notice}><Button className="link" onPress={() => openSettings("provinceRules")}>Change it in Settings</Button></Problem>}
       {isAdding ? <AddJob household={household} session={session} today={today} onClose={() => setAdding(false)} onAdded={() => show(jobs.length)} />
         // What's half typed for one job is never for another, and one taken away moves the next into its place.
         : job ? <JobPage key={`${at} of ${jobs.length}`} household={household} session={session} today={today} job={job} at={at} onRemoved={() => setPicked(0)} />

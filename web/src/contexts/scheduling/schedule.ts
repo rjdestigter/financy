@@ -151,6 +151,10 @@ export const occurrences = (
 export const paymentsOn = (s: Schedule, nominal: Day, calendar: BusinessCalendar): number =>
   nominalDates(s, nominal, calendar).filter((d) => d === nominal).length
 
+/** Whether the dates themselves are other ones when days off change, and not just the days they're moved to. */
+export const followsDaysOff = ({ recurrence: r }: Schedule): boolean =>
+  (r.kind === "monthly" || r.kind === "yearly" ? [r.on] : r.kind === "twiceMonthly" ? [r.first, r.second] : []).some((on) => on.kind === "lastBusinessDay")
+
 export const isOneTime = (s: Schedule): boolean => s.recurrence.kind === "once"
 /** Where a list places it: the day a one-time item happens, not the day it was added. */
 export const placedOn = (s: Schedule): Day => (s.recurrence.kind === "once" ? s.recurrence.on : s.start)

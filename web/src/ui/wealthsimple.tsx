@@ -69,7 +69,7 @@ const Account = ({ a, household, link, session }: Pick<Of, "household" | "sessio
 
 const Accounts = ({ household, link, session }: Pick<Of, "household" | "session"> & { readonly link: WealthsimpleLink }) => (
   <>
-    <div className="wide-table" tabIndex={0} role="region" aria-labelledby="wealthsimple">
+    <div className="wide-table" tabIndex={0} role="region" aria-label="Wealthsimple accounts">
       <table className="invested linked">
         <thead><tr><th scope="col">Wealthsimple account</th><th scope="col">Worth</th><th scope="col">Keeps up to date</th></tr></thead>
         <tbody>{link.accounts.map((a) => <Account key={a.id} a={a} household={household} link={link} session={session} />)}</tbody>
@@ -88,13 +88,12 @@ const Accounts = ({ household, link, session }: Pick<Of, "household" | "session"
   </>
 )
 
-export const WealthsimpleSection = ({ at, household, session }: Of) => {
+export const WealthsimpleSettings = ({ at, household, session }: Of) => {
   const link = household.investments.wealthsimple
   return (
-    <section aria-labelledby="wealthsimple">
-      <div className="section-title"><div><h2 id="wealthsimple">Wealthsimple</h2><p className="subtitle">Sign in, and Financy keeps your Wealthsimple accounts up to date for you. It only reads: it can't trade or move money.</p></div></div>
+    <>
       <Connection at={at} household={household} session={session} />
       {link && link.accounts.length > 0 && <Accounts household={household} link={link} session={session} />}
-    </section>
+    </>
   )
 }

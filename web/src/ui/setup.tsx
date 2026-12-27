@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Button, Dialog, FileTrigger, Heading, Modal } from "react-aria-components"
+import { Button, FileTrigger } from "react-aria-components"
 import { build, dropped, emptyDraft, saying, type SetupDraft } from "../application/setup/draft.ts"
 import { finish, foundItems, type Looked, lookedAt, turned } from "../application/setup/reviewing.ts"
 import type { Province } from "../contexts/calendar/index.ts"
@@ -7,6 +7,7 @@ import type { AccountId } from "../shared-kernel/index.ts"
 import { Eye, Hand, Lock, Tray } from "./icons.tsx"
 import { KeptCopies } from "./kept-copies.tsx"
 import { useOpenFile } from "./open-file.ts"
+import { PrivacySheet } from "./privacy.tsx"
 import { Problem } from "./problem.tsx"
 import { type Session, useServices } from "./services.ts"
 import { SetupAccounts } from "./setup-accounts.tsx"
@@ -23,25 +24,11 @@ import { useDrop } from "./use-importing.tsx"
 type Step = "welcome" | "accounts" | "regular" | "forecast"
 const steps = [{ id: "accounts", name: "Your accounts" }, { id: "regular", name: "What repeats" }, { id: "forecast", name: "Your forecast" }] as const satisfies ReadonlyArray<{ readonly id: Step; readonly name: string }>
 
-const Private = ({ onClose }: { readonly onClose: () => void }) => {
-  const { keptIn } = useServices()
-  return (
-    <Modal className="sheet" isOpen isDismissable onOpenChange={(open) => !open && onClose()}>
-      <Dialog>
-        <Heading slot="title">What stays private</Heading>
-        <p className="subtitle">Everything. Your statements are read here, on this computer, and your household is kept {keptIn}.</p>
-        <p className="subtitle">Financy has no accounts to sign up for and sends nothing anywhere. The files you drop are only read, never changed.</p>
-        <div className="buttons"><Button className="button" onPress={onClose}>Done</Button></div>
-      </Dialog>
-    </Modal>
-  )
-}
-
 const Welcome = ({ isReading, onAssistant, onFiles, onStart, problem, session, stillWanted }: {
   readonly session: Session; readonly problem: string | undefined; readonly onFiles: (files: ReadonlyArray<File>) => void; readonly onStart: () => void
-  /** Missing where no assistant can reach. */
   /** Files that were dropped are still being read, and go along with what's set up. */
   readonly isReading: boolean
+  /** Missing where no assistant can reach. */
   readonly onAssistant: (() => void) | undefined
   /**
    * Asked when something starts to load, and gives whether it's still wanted once it has. Someone who has gone on to set up their own doesn't want
@@ -92,7 +79,7 @@ const Welcome = ({ isReading, onAssistant, onFiles, onStart, problem, session, s
         </div>
       </section>
       {shows === "copies" && <KeptCopies onClose={() => setShows(undefined)} />}
-      {shows === "private" && <Private onClose={() => setShows(undefined)} />}
+      {shows === "private" && <PrivacySheet onClose={() => setShows(undefined)} />}
     </>
   )
 }

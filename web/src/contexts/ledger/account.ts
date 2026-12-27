@@ -78,6 +78,11 @@ export const runsLow = (a: Account, balance: Cents): boolean => isCash(a) && bal
 export const canSpendFrom = (a: Account): boolean => (isCash(a) || a.kind === "creditCard") && a.registration !== "lira"
 export const isDebt = (a: Account): boolean => debtKinds.has(a.kind)
 
+/** Worth more or less as time goes by, at a rate someone gives. */
+export const hasRate = (a: Pick<Account, "kind">): boolean => a.kind === "savings" || a.kind === "investment" || a.kind === "asset"
+/** Money that can be in a registered plan. */
+export const canBeRegistered = (a: Pick<Account, "kind">): boolean => a.kind === "savings" || a.kind === "investment"
+
 export const RateScenario = Schema.Literals(["conservative", "expected", "optimistic"])
 export type RateScenario = typeof RateScenario.Type
 
@@ -112,3 +117,41 @@ export const accountGroups: ReadonlyArray<AccountGroup> = [
   { id: "loans", name: "Loans owed", owed: true, kinds: ["mortgage", "loan"] }
 ]
 export const groupOf = ({ kind }: Pick<Account, "kind">): AccountGroup => accountGroups.find((g) => g.kinds.includes(kind))!
+
+// ── What someone says of one ────────────────────────────────────────────────────────────────────────────────────────
+
+/** `undefined` takes away what it had. Its balance is changed by itself. */
+export type AccountDetails = {
+  readonly [K in "name" | "kind" | "includeInCash"]?: Account[K]
+} & {
+  readonly [K in "lowBalanceAlert" | "registration" | "owner" | "rates" | "cardHabit" | "paidFrom"]?: Account[K] | undefined
+}
+
+/** Without what doesn't go with its kind, and without what says nothing. */
+const fitting = (a: Account): Account => {
+  const { cardHabit, lowBalanceAlert, movedPayments, owner, paidFrom, rates, registration, ...rest } = a
+  const its = canBeRegistered(a) ? registration : undefined, isCard = a.kind === "creditCard"
+  const kept = hasRate(a) ? Object.entries(rates ?? {}).filter(([scenario, rate]) => rate !== undefined && (scenario === "expected" ? rate !== 0 : a.kind !== "savings")) : []
+  // A registered account is one person's.
+  const whose = owner === "you" || (owner === "joint" && its !== undefined) ? undefined : owner
+  return {
+    ...rest,
+    ...(its && { registration: its }), ...(whose && { owner: whose }), ...(kept.length > 0 ? { rates: Object.fromEntries(kept) } : {}),
+    ...(isCash(a) && lowBalanceAlert !== undefined ? { lowBalanceAlert } : {}),
+    ...(isCard && cardHabit ? { cardHabit } : {}), ...(isDebt(a) && paidFrom ? { paidFrom } : {}), ...(isCard && movedPayments ? { movedPayments } : {})
+  }
+}
+export const describedAs = (a: Account, details: AccountDetails): Account => fitting({ ...a, ...details } as Account)
+
+const isDayOfMonth = (n: number): boolean => Number.isInteger(n) && n >= 1 && n <= 31
+/** Why an account can't be what's said of it. `accounts` has it as it was. */
+export const problemWithDetails = (accounts: ReadonlyArray<Account>, id: AccountId, { cardHabit, kind, lowBalanceAlert, name, paidFrom, rates }: AccountDetails): string | undefined => {
+  const payer = accounts.find((a) => a.id === paidFrom), pays = accounts.find((a) => a.id !== id && a.paidFrom === id)
+  if (name !== undefined && name.trim() === "") return "Give it a name."
+  if (lowBalanceAlert !== undefined && lowBalanceAlert < 0) return "The amount should be zero or more."
+  if (paidFrom !== undefined && (!payer || !isCash(payer) || paidFrom === id)) return "It's paid from a bank account."
+  if (kind !== undefined && pays && !cashKinds.has(kind)) return `${pays.name} is paid from it, so it stays a bank account.`
+  if (Object.values(rates ?? {}).some((r) => r !== undefined && (!Number.isFinite(r) || r <= -1))) return "That isn't a rate."
+  if (cardHabit?.kind === "statementInFull" && !(isDayOfMonth(cardHabit.statementDay) && isDayOfMonth(cardHabit.dueDay))) return "A day of the month is from 1 to 31."
+  return cardHabit?.kind === "payAsYouGo" && (!Number.isInteger(cardHabit.lagDays) || cardHabit.lagDays < 0 || cardHabit.lagDays > 30) ? "Pick 0 to 30 days." : undefined
+}

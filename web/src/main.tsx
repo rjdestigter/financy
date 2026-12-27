@@ -15,8 +15,10 @@ import { read, writeHousehold } from "./infrastructure/household-file/codec.ts"
 import { Folder } from "./infrastructure/household-file/folder.ts"
 import { fileRepository } from "./infrastructure/household-file/repository.ts"
 import { browserPlanner } from "./infrastructure/planner/worker-planner.ts"
+import { version } from "../package.json"
 import { Days, type EntryId, dateFromMoment, momentFromDate } from "./shared-kernel/index.ts"
 import { App } from "./ui/app.tsx"
+import { showKeptAppearance } from "./ui/appearance.ts"
 import { learnsRules } from "./ui/learns-rules.ts"
 import type { Services } from "./ui/services.ts"
 import "./ui/styles.css"
@@ -119,10 +121,11 @@ const outside: Omit<Services, "assistants"> = {
       }
     }
   },
-  ...(desktop ? { documents: desktop.documents, downloads: desktop.downloads, wealthsimple: desktop.wealthsimple } : {}),
+  ...(desktop ? { documents: desktop.documents, downloads: desktop.downloads, wealthsimple: desktop.wealthsimple, whereKept: desktop.whereKept } : {}),
   planner: browserPlanner(),
   guessedProvince: () => guessProvince(Intl.DateTimeFormat().resolvedOptions().timeZone) ?? "AB",
-  keptIn: desktop ? "in Financy's own folder on this computer" : "in this browser, on this computer"
+  keptIn: desktop ? "in Financy's own folder on this computer" : "in this browser, on this computer",
+  version
 }
 
 /** Assistants reach the app through a connector on this computer, so only the desktop app has a desk for them. */
@@ -138,6 +141,7 @@ const services: Services = { ...outside, ...(desktop ? { assistants: assistantsA
 // Asks the browser not to clear the household away when it's short of space, or after weeks without a visit.
 if (!desktop) void navigator.storage?.persist?.().catch(() => false)
 
+showKeptAppearance(services.preferences)
 createRoot(document.getElementById("app")!).render(
   <StrictMode><App session={session} services={services} /></StrictMode>
 )

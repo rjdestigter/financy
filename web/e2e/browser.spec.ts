@@ -91,7 +91,7 @@ test("an exported copy opens again with the same balances", async ({ page }) => 
   const [download] = await Promise.all([
     page.waitForEvent("download"), page.getByRole("menuitem", { name: "Export a copy…" }).click()
   ])
-  expect(download.suggestedFilename()).toBe("Financy 2026-12-07.json")
+  expect(download.suggestedFilename()).toBe("Financy backup 2026-12-07.json")
   const text = await readFile(await download.path(), "utf8")
   expect(JSON.parse(text)).toMatchObject({ version: 6 })
   await page.getByLabel("Financy file").setInputFiles({ name: "copy.json", mimeType: "application/json", buffer: Buffer.from(text) })

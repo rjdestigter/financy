@@ -95,3 +95,6 @@ export const Investments = Schema.Struct({
   links: Schema.Array(Schema.Struct({ account: AccountId, wealthsimple: Schema.String }))
 })
 export type Investments = typeof Investments.Type
+
+/** Nothing keeps an account up to date that isn't there any more. */
+export const withoutAccountLinked = (investments: Investments, account: AccountId): Investments => ({ ...investments, links: investments.links.filter((l) => l.account !== account) })

@@ -1,9 +1,9 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "react-aria-components"
+import { liveIn } from "../application/days-off.ts"
 import { type ChecklistRow, type SetupChecklist, setupChecklist } from "../application/setup/checklist.ts"
 import { type AccountSaid, paymentOf } from "../application/setup/draft.ts"
 import { finish, finishing, foundItems, type Looked, lookedAt, turned } from "../application/setup/reviewing.ts"
-import { nameInASentence } from "../contexts/calendar/index.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { balanceOn, isImported, register } from "../contexts/ledger/index.ts"
 import type { AccountId } from "../shared-kernel/index.ts"
@@ -11,6 +11,7 @@ import { AssistantQuestions } from "./assistant-questions.tsx"
 import { PresenceLine, usePresence, WhatTheyMay } from "./assistants.tsx"
 import { Banner } from "./banner.tsx"
 import { ConnectSheet } from "./connect-sheet.tsx"
+import { dealNow } from "./dealing.tsx"
 import { type AssistantsHere, type Session, type SessionSnapshot, useServices, useToday } from "./services.ts"
 import { SetupForecast } from "./setup-forecast.tsx"
 import { SetupRail, StepHeading } from "./setup-parts.tsx"
@@ -154,7 +155,7 @@ export const SetupWithAssistant = ({ assistants, household, onWizard, session, s
                 household={ready} accounts={shown} province={province} unseen={unseen} today={today}
                 onSay={(card, more) => setSaid(new Map([...said, [card.id, { ...said.get(card.id), ...more }]]))}
                 onAccounts={setUpdating}
-                onProvince={(to) => session.send({ type: "change", command: { domain: "daysOff", command: { kind: "setProvince", province: to } }, says: `Holidays and pay dates follow ${nameInASentence(to)}.` })}
+                onProvince={(to) => dealNow(session, liveIn(household, to, today))}
               />
             )}
         </div>

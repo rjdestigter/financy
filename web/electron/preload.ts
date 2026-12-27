@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron"
 import type { Desktop } from "../src/desktop.d.ts"
 
-/** The only door between the page and the computer: what to do with the household's own folder, the bank files in Downloads, copies of bills, reading at Wealthsimple, the menus, the menu bar, assistants, and closing. */
+/** The only door between the page and the computer: what to do with the household's own folder, the bank files in Downloads, copies of bills, reading at Wealthsimple, where all of it is, light or dark, the menus, the menu bar, assistants, and closing. */
 const desktop: Desktop = {
   folder: {
     read: (name) => ipcRenderer.invoke("folder:read", name),
@@ -18,6 +18,16 @@ const desktop: Desktop = {
     choose: () => ipcRenderer.invoke("documents:choose"),
     open: (name) => ipcRenderer.invoke("documents:open", name)
   },
+  whereKept: {
+    look: () => ipcRenderer.invoke("where-kept:look"),
+    show: (which) => ipcRenderer.invoke("where-kept:show", which),
+    choose: () => ipcRenderer.invoke("where-kept:choose"),
+    moveThere: () => ipcRenderer.invoke("where-kept:moveThere"),
+    useTheOneThere: () => ipcRenderer.invoke("where-kept:useTheOneThere"),
+    moveBack: () => ipcRenderer.invoke("where-kept:moveBack"),
+    useCopyLeft: () => ipcRenderer.invoke("where-kept:useCopyLeft")
+  },
+  appearance: { show: (appearance) => ipcRenderer.send("appearance:show", appearance) },
   wealthsimple: {
     signedIn: () => ipcRenderer.invoke("wealthsimple:signedIn"),
     signIn: (typed) => ipcRenderer.invoke("wealthsimple:signIn", typed),

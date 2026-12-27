@@ -62,9 +62,12 @@ export type SessionEvent =
   | { readonly type: "keepTrial" }
   | { readonly type: "putBack" }
   | { readonly type: "undo" }
-  | { readonly type: "adopt"; readonly household: Household }
+  /** Another household takes this one's place. `says` is what that did, when it wasn't to open another. */
+  | { readonly type: "adopt"; readonly household: Household; readonly says?: string }
   /** Back to where a household is set up. The one that's here has nothing in it yet, and its file is there until another takes its place. */
   | { readonly type: "startOver" }
+  /** The household's file is another one now, picked by the person. `says` is what they're told of it. */
+  | { readonly type: "reopen"; readonly says: string }
   | { readonly type: "tell"; readonly notice: Notice }
   | { readonly type: "putNoticeAway" }
   /** Nothing is being typed in: a good moment to see whether the file changed elsewhere. */
@@ -135,8 +138,8 @@ export const sessionMachine = setup({
       if (input.household) await input.ports.save(input.household)
       return input.household
     }),
-    putInPlace: fromPromise(async ({ input }: { input: { ports: SessionPorts; household: Household } }) => {
-      return { household: input.household, copy: await input.ports.putInPlace(input.household) }
+    putInPlace: fromPromise(async ({ input: { household, ports, says = "Opened another household." } }: { input: { ports: SessionPorts; household: Household; says?: string } }) => {
+      return { household, says, copy: await ports.putInPlace(household) }
     }),
     look: fromPromise(({ input }: { input: SessionPorts }) => input.fileNow())
   },
@@ -209,6 +212,10 @@ export const sessionMachine = setup({
       // News, so it stays when that save is done.
       notice: { kind: "news", text: "Financy was still opening or saving the household's file, so that wasn't done. Try it again." }
     }),
+    sayReopened: assign(({ event }) => {
+      assertEvent(event, "reopen")
+      return { notice: { kind: "news" as const, text: event.says } }
+    }),
     undo: enqueueActions(({ context: { household, opened, undo }, enqueue }) => {
       if (household && undo) enqueue.emit({ type: "undone", from: household, to: undo.change.before })
       enqueue.assign({ household: undo?.change.before, undo: undefined, opened: undo?.opensAnother ? opened + 1 : opened, ...(undo?.opensAnother ? { trial: undo.opensAnother.trial } : {}) })
@@ -253,7 +260,7 @@ export const sessionMachine = setup({
         src: "putInPlace",
         input: ({ context, event }) => {
           assertEvent(event, "adopt")
-          return { ports: context.ports, household: event.household }
+          return { ports: context.ports, household: event.household, ...(event.says === undefined ? {} : { says: event.says }) }
         },
         onDone: {
           target: "ready",
@@ -263,7 +270,7 @@ export const sessionMachine = setup({
             saved: event.output.household,
             notice: undefined, trial: undefined,
             undo: context.household && {
-              of: `Opened another household.${event.output.copy ? " The one before is under Kept copies, in the menu." : ""}`,
+              of: `${event.output.says}${event.output.copy ? " The one before is under Kept copies, in the menu." : ""}`,
               change: undoOf(context.household, event.output.household), opensAnother: { trial: context.trial }
             }
           }))
@@ -308,9 +315,9 @@ export const sessionMachine = setup({
         startOver: { actions: "sayNotNow" }
       },
       states: {
-        saved: { on: { look: "looking", adopt: "#session.adopting", startOver: "#session.welcome" } },
+        saved: { on: { look: "looking", reopen: { target: "#session.opening", actions: "sayReopened" }, adopt: "#session.adopting", startOver: "#session.welcome" } },
         looking: {
-          on: { adopt: "#session.adopting" },
+          on: { adopt: "#session.adopting", reopen: { target: "#session.opening", actions: "sayReopened" } },
           invoke: {
             src: "look",
             input: ({ context }) => context.ports,

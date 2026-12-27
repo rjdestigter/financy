@@ -1,9 +1,10 @@
 import { Result } from "effect"
+import type { BusinessCalendar } from "../calendar/index.ts"
 import { type Day, Days, type EntryId, type ScheduledItemId } from "../../shared-kernel/index.ts"
 import type { Amount } from "./amount.ts"
 import { type Match, refuse, type SchedulingFacts, type SchedulingRefusal, setMoves, setRecordedByApp, setSkipped } from "./facts.ts"
 import { itemOccurrences } from "./payments.ts"
-import { isByMonth, nominalDates, periodDays, type Schedule } from "./schedule.ts"
+import { followsDaysOff, isByMonth, nominalDates, periodDays, type Schedule } from "./schedule.ts"
 import type { Flow, PaymentMove, ScheduledItem, Scheduling } from "./scheduled-item.ts"
 
 /*
@@ -210,77 +211,84 @@ const carryMoves = (item: ScheduledItem, change: Change, since: Day, facts: Sche
  * new dates don't have its own: a date takes no more than its payments there. Only what stood for one of the old payments
  * goes: a skip left behind a recorded payment stands for nothing, and taken along it would skip the period's other one.
  */
-export const changeDates = (was: ScheduledItem, { schedule, toNearest, today }: ChangeDates, facts: SchedulingFacts): Decided<DatesChanged> =>
-  Result.map(checkedDates(schedule), () => {
-    // What the new dates say was due before today never was, so it isn't recorded by itself now.
-    const recordsFrom = was.recordsItselfFrom === undefined ? {} : { recordsItselfFrom: Days.latest(was.recordsItselfFrom, today) }
-    const item: ScheduledItem = { ...was, schedule, ...recordsFrom }, old = was.schedule
-    const nothing: DatesChanged = { item, carried: [], restated: [] }
-    // The mortgage's payments are due on the mortgage's days, whatever the item that stands for them says.
-    if (facts.paidByMortgage.has(was.id)) return nothing
-    const reach = Math.max(reachBack(old), reachBack(schedule)), since = Days.addDays(today, -(lateFor + reach))
+export const changeDates = (was: ScheduledItem, change: ChangeDates, facts: SchedulingFacts): Decided<DatesChanged> => {
+  // What the new dates say was due before today never was, so it isn't recorded by itself now.
+  const recordsFrom = was.recordsItselfFrom === undefined ? {} : { recordsItselfFrom: Days.latest(was.recordsItselfFrom, change.today) }
+  return Result.map(checkedDates(change.schedule), () => keepingUp(was, { ...was, schedule: change.schedule, ...recordsFrom }, change, facts, facts.calendar))
+}
 
-    // Everything dealt with, in the order it's given turns: recorded ones, then skips.
-    type Dealt = { readonly date: Day; readonly entry?: EntryId; readonly turn: number }
-    const seen = new Map<Day, number>()
-    const dealt = [
-      ...facts.matchesOf(was.id).map((m) => ({ date: m.nominal, entry: m.entry })), ...(was.skipped ?? []).map((date) => ({ date }))
-    ].filter((x) => x.date >= since).map((x): Dealt => {
-      const turn = seen.get(x.date) ?? 0
-      seen.set(x.date, turn + 1)
-      return { ...x, turn }
-    })
-    const marks = was.recordedByApp ?? []
-    const marksAlone = [...new Set(marks.filter((d) => d >= since && !seen.has(d)))]
-    const dates = [...dealt.map((x) => x.date), ...marksAlone, ...(was.moved ?? []).map((m) => m.from).filter((d) => d >= since)]
-    if (dates.length === 0) return nothing
+/** An item whose dates go by days off, once those are others: `before` is the calendar they went by. */
+export const afterDaysOff = (item: ScheduledItem, today: Day, facts: SchedulingFacts, before: BusinessCalendar): DatesChanged =>
+  followsDaysOff(item.schedule) ? keepingUp(item, item, { today }, facts, before) : { item, carried: [], restated: [] }
 
-    const through = Days.addDays(dates.reduce(Days.latest), reach + 7)
-    const oldDates = nominalDates(old, through, facts.calendar)
-    const lookFrom = Days.addDays(since, -Math.max(periodDays(old), periodDays(schedule)))
-    const nextDates = nominalDates(schedule, through, facts.calendar).filter((d) => d >= lookFrom)
-    const change: Change = { old, oldDates, next: schedule, nextDates, toNearest: toNearest === true }
-    const oldCount = countOf(oldDates), there = new Set(nextDates)
-    const stoodFor = (d: Day, turn: number): boolean => turn < (oldCount.get(d) ?? 0)
-    const moves = carryMoves(item, change, since, facts)
+const keepingUp = (was: ScheduledItem, item: ScheduledItem, { toNearest, today }: Pick<ChangeDates, "toNearest" | "today">, facts: SchedulingFacts, before: BusinessCalendar): DatesChanged => {
+  const old = was.schedule, { schedule } = item
+  const nothing: DatesChanged = { item, carried: [], restated: [] }
+  // The mortgage's payments are due on the mortgage's days, whatever the item that stands for them says.
+  if (facts.paidByMortgage.has(was.id)) return nothing
+  const reach = Math.max(reachBack(old), reachBack(schedule)), since = Days.addDays(today, -(lateFor + reach))
 
-    const room = new Map(countOf(nextDates)), take = (d: Day) => room.set(d, (room.get(d) ?? 0) - 1), isFree = (d: Day) => (room.get(d) ?? 0) > 0
-    const leaving = dealt.filter((x) => {
-      const isPayment = stoodFor(x.date, x.turn)
-      // A leftover skip stays, and takes no payment a recorded one could have.
-      if (x.entry === undefined && !isPayment) return false
-      if (!isFree(x.date)) return isPayment
-      take(x.date)
-      return false
-    })
-    const goes = new Map(leaving.toSorted((a, b) => a.date - b.date || a.turn - b.turn).flatMap((x) => {
-      const to = counterpart(x.date, x.turn, change, isFree)
-      if (to === undefined) return []
-      take(to)
-      return [[x, to] as const]
-    }))
-    const marksGo = new Map(marksAlone.filter((d) => !there.has(d) && stoodFor(d, 0)).flatMap((d) => {
-      const to = counterpart(d, 0, change, () => true)
-      return to === undefined ? [] : [[d, to] as const]
-    }))
-
-    const nowFor = (x: Dealt): Day => goes.get(x) ?? x.date
-    const stayed = new Set(dealt.filter((x) => !goes.has(x)).map((x) => x.date)), marked = new Set(marks)
-    // A date the app recorded goes with its payment, unless the date's still there or something's left on it.
-    const isLeft = (d: Day): boolean => !there.has(d) && !stayed.has(d) && [...goes.keys()].some((x) => x.date === d)
-    return {
-      item: setRecordedByApp(
-        setSkipped(moves.item, [...(was.skipped ?? []).filter((d) => d < since), ...dealt.filter((x) => x.entry === undefined).map(nowFor)]),
-        [
-          ...marks.filter((d) => !marksGo.has(d) && !isLeft(d)), ...marksGo.values(),
-          ...[...goes].flatMap(([x, to]) => (marked.has(x.date) ? [to] : []))
-        ]
-      ),
-      restated: [...goes].flatMap(([{ entry }, nominal]) => (entry === undefined ? [] : [{ entry, nominal }])),
-      carried: [
-        ...moves.carried,
-        ...[...goes].map(([x, to]): Carried => ({ kind: x.entry === undefined ? "skipped" : "recorded", from: x.date, to })),
-        ...[...marksGo].toSorted(([a], [b]) => a - b).map(([from, to]): Carried => ({ kind: "unrecorded", from, to }))
-      ]
-    }
+  // Everything dealt with, in the order it's given turns: recorded ones, then skips.
+  type Dealt = { readonly date: Day; readonly entry?: EntryId; readonly turn: number }
+  const seen = new Map<Day, number>()
+  const dealt = [
+    ...facts.matchesOf(was.id).map((m) => ({ date: m.nominal, entry: m.entry })), ...(was.skipped ?? []).map((date) => ({ date }))
+  ].filter((x) => x.date >= since).map((x): Dealt => {
+    const turn = seen.get(x.date) ?? 0
+    seen.set(x.date, turn + 1)
+    return { ...x, turn }
   })
+  const marks = was.recordedByApp ?? []
+  const marksAlone = [...new Set(marks.filter((d) => d >= since && !seen.has(d)))]
+  const dates = [...dealt.map((x) => x.date), ...marksAlone, ...(was.moved ?? []).map((m) => m.from).filter((d) => d >= since)]
+  if (dates.length === 0) return nothing
+
+  const through = Days.addDays(dates.reduce(Days.latest), reach + 7)
+  const oldDates = nominalDates(old, through, before)
+  const lookFrom = Days.addDays(since, -Math.max(periodDays(old), periodDays(schedule)))
+  const nextDates = nominalDates(schedule, through, facts.calendar).filter((d) => d >= lookFrom)
+  const change: Change = { old, oldDates, next: schedule, nextDates, toNearest: toNearest === true }
+  const oldCount = countOf(oldDates), there = new Set(nextDates)
+  const stoodFor = (d: Day, turn: number): boolean => turn < (oldCount.get(d) ?? 0)
+  const moves = carryMoves(item, change, since, facts)
+
+  const room = new Map(countOf(nextDates)), take = (d: Day) => room.set(d, (room.get(d) ?? 0) - 1), isFree = (d: Day) => (room.get(d) ?? 0) > 0
+  const leaving = dealt.filter((x) => {
+    const isPayment = stoodFor(x.date, x.turn)
+    // A leftover skip stays, and takes no payment a recorded one could have.
+    if (x.entry === undefined && !isPayment) return false
+    if (!isFree(x.date)) return isPayment
+    take(x.date)
+    return false
+  })
+  const goes = new Map(leaving.toSorted((a, b) => a.date - b.date || a.turn - b.turn).flatMap((x) => {
+    const to = counterpart(x.date, x.turn, change, isFree)
+    if (to === undefined) return []
+    take(to)
+    return [[x, to] as const]
+  }))
+  const marksGo = new Map(marksAlone.filter((d) => !there.has(d) && stoodFor(d, 0)).flatMap((d) => {
+    const to = counterpart(d, 0, change, () => true)
+    return to === undefined ? [] : [[d, to] as const]
+  }))
+
+  const nowFor = (x: Dealt): Day => goes.get(x) ?? x.date
+  const stayed = new Set(dealt.filter((x) => !goes.has(x)).map((x) => x.date)), marked = new Set(marks)
+  // A date the app recorded goes with its payment, unless the date's still there or something's left on it.
+  const isLeft = (d: Day): boolean => !there.has(d) && !stayed.has(d) && [...goes.keys()].some((x) => x.date === d)
+  return {
+    item: setRecordedByApp(
+      setSkipped(moves.item, [...(was.skipped ?? []).filter((d) => d < since), ...dealt.filter((x) => x.entry === undefined).map(nowFor)]),
+      [
+        ...marks.filter((d) => !marksGo.has(d) && !isLeft(d)), ...marksGo.values(),
+        ...[...goes].flatMap(([x, to]) => (marked.has(x.date) ? [to] : []))
+      ]
+    ),
+    restated: [...goes].flatMap(([{ entry }, nominal]) => (entry === undefined ? [] : [{ entry, nominal }])),
+    carried: [
+      ...moves.carried,
+      ...[...goes].map(([x, to]): Carried => ({ kind: x.entry === undefined ? "skipped" : "recorded", from: x.date, to })),
+      ...[...marksGo].toSorted(([a], [b]) => a - b).map(([from, to]): Carried => ({ kind: "unrecorded", from, to }))
+    ]
+  }
+}

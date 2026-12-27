@@ -13,6 +13,7 @@ import { type AccountId, type Cents, type Day, Days, Money, type PartId } from "
 import { dealNow } from "./dealing.tsx"
 import { AmountInPlace, AmountOrNone, DayInPlace, PercentInPlace, TextInPlace, Tick } from "./in-place.tsx"
 import { useOpenScheduled } from "./open-scheduled.ts"
+import { useOpenSettings } from "./open-settings.ts"
 import { Picker } from "./picker.tsx"
 import { Notice, type OfPlan, type OfView, tryPlan } from "./plan-parts.tsx"
 import { useServices } from "./services.ts"
@@ -277,7 +278,7 @@ export const BasedOn = (of: OfView) => {
 // ── The plan itself ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 export const YourPlan = (of: OfPlan) => {
-  const { household, plan, session, today } = of, { accounts } = household.ledger, counted = new Set<AccountId>(savedForRetirement(plan, accounts).map((a) => a.id)), now = ageOn(plan.birth, today)
+  const { household, plan, session, today } = of, { accounts } = household.ledger, counted = new Set<AccountId>(savedForRetirement(plan, accounts).map((a) => a.id)), now = ageOn(plan.birth, today), openSettings = useOpenSettings()
   const born = (birth: Day) => (birth >= today ? "It has to be before today." : ageOn(birth, today) >= oldestAge ? `A plan can run to ${oldestAge} at most.` : void tryPlan(of, "your date of birth", (p) => ({ ...p, birth })))
   return (
     <section aria-labelledby="your-plan">
@@ -286,7 +287,7 @@ export const YourPlan = (of: OfPlan) => {
         <DayInPlace label="Date of birth" value={plan.birth} onSave={born} />
         <Stepper label="Plan to" hint="Planning to a later age is more careful: the money has to last longer" value={plan.lifeExpectancy} least={Math.min(Math.max(now + 1, 70), plan.lifeExpectancy)} most={oldestAge} onChange={(lifeExpectancy) => tryPlan(of, "the age you plan to", (p) => ({ ...p, lifeExpectancy }))} />
       </div>
-      <h3 id="saved-accounts">Accounts saved for retirement</h3>
+      <div className="panel-title"><h3 id="saved-accounts">Accounts saved for retirement</h3><Button className="link" onPress={() => openSettings("planAccounts")}>Change in Settings</Button></div>
       <p className="hint">The ones in the table of your savings until you stop working. Every account counts toward whether your money lasts, ticked or not. {everydayName(household, plan)} is your everyday account.</p>
       <div className="ticks" role="group" aria-labelledby="saved-accounts">
         {accounts.filter((a) => a.kind === "chequing" || a.kind === "savings" || a.kind === "investment").map((a) => (

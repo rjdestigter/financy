@@ -222,3 +222,14 @@ export const postingsOf = (
   e.kind === "recorded"
     ? e.postings
     : [{ to: "account", account: e.account, amount: e.amount }, { to: "equity", amount: Money.negate(e.amount) }]
+
+/** The entry with what's under one category under another. The same one when nothing is. */
+export const refiledEntry = (e: RecordedEntry, from: CategoryId, into: CategoryId): RecordedEntry => {
+  const isIts = (x: { readonly category?: CategoryId }): boolean => x.category === from
+  const postings = e.postings.map((p): Posting => {
+    if (p.to === "category" || p.to === "transit") return isIts(p) ? { ...p, category: into } : p
+    if (p.to !== "account" || (p.filedUnder !== from && !p.parts?.some(isIts))) return p
+    return { ...p, ...(p.filedUnder === from ? { filedUnder: into } : {}), ...(p.parts ? { parts: p.parts.map((x) => (isIts(x) ? { ...x, category: into } : x)) } : {}) }
+  })
+  return postings.every((p, i) => p === e.postings[i]) ? e : { ...e, postings }
+}

@@ -61,6 +61,7 @@ test("an assistant reaches the desktop app through the connector, and is asked a
   expect((await claude.call("get_balances")).content[0].text).toContain("Everyday Chequing")
 
   await page.getByRole("button", { name: "Settings", exact: true }).click()
+  await page.getByRole("button", { name: "AI assistants", exact: true }).click()
   await expect(page.getByRole("switch", { name: "Let assistants see balances, transactions and the budget" })).toBeChecked()
   await expect(page.getByRole("switch", { name: "Let assistants make changes you ask for" })).not.toBeChecked()
   await expect(page.locator(".did li")).toHaveText([/Claude looked at your balances/, /Claude added a bill/, /Claude looked at/])
@@ -98,6 +99,7 @@ test("Claude's desktop app is connected with one click, and the rest of its sett
   const page = await app.firstWindow()
   await page.getByRole("button", { name: "Try a sample household" }).click()
   await page.getByRole("button", { name: "Settings", exact: true }).click()
+  await page.getByRole("button", { name: "AI assistants", exact: true }).click()
   await page.getByRole("button", { name: "Connect an Assistant…" }).click()
   const sheet = page.getByRole("dialog", { name: "Connect an AI assistant" })
   await expect(sheet).toContainText("change nothing else in it")

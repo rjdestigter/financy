@@ -7,6 +7,7 @@ import type { Fresh } from "../application/dealing.ts"
 import type { Documents } from "../application/documents.ts"
 import type { DownloadsFolder } from "../application/downloads.ts"
 import type { Wealthsimple } from "../application/investments/wealthsimple.ts"
+import type { WhereKept } from "../application/where-kept.ts"
 import type { Planner } from "../application/retirement/planner.ts"
 import type { Province } from "../contexts/calendar/index.ts"
 import type { Household } from "../contexts/household/index.ts"
@@ -53,6 +54,10 @@ export interface Services {
   readonly guessedProvince: () => Province
   /** Where the household is kept, in words for the person. */
   readonly keptIn: string
+  /** Its place among the computer's files. Only the desktop app has one to show. */
+  readonly whereKept?: WhereKept
+  /** Of the app: "0.1.0". */
+  readonly version: string
 }
 
 export const ServicesContext = createContext<Services | undefined>(undefined)
