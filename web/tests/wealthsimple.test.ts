@@ -249,7 +249,7 @@ describe("reading what happened", () => {
   })
   it("knows which way money went", () => {
     const wayOf = (type: string, subType: string) => one({ type, subType, amountSign: null })!.amount
-    expect([wayOf("INTERNAL_TRANSFER", "SOURCE"), wayOf("INTERNAL_TRANSFER", "DESTINATION"), wayOf("P2P_PAYMENT", "SEND"), wayOf("P2P_PAYMENT", "RECEIVE"), wayOf("INSTITUTIONAL_TRANSFER_INTENT", "TRANSFER_OUT")]).toEqual([$(-100), $(100), $(-100), $(100), $(-100)])
+    expect([wayOf("INTERNAL_TRANSFER", "SOURCE"), wayOf("INTERNAL_TRANSFER", "DESTINATION"), wayOf("P2P_PAYMENT", "SEND"), wayOf("P2P_PAYMENT", "RECEIVE"), wayOf("INSTITUTIONAL_TRANSFER_INTENT", "TRANSFER_OUT"), wayOf("CREDIT_CARD", "PURCHASE"), wayOf("CREDIT_CARD", "REFUND")]).toEqual([$(-100), $(100), $(-100), $(100), $(-100), $(-100), $(100)])
     expect([one({ amountSign: "negative" }), one({ type: "WITHDRAWAL", amountSign: null }), one({ amountSign: null }), one({ amount: { amount: "1.005", cents: 101 } })].map((f) => f?.amount)).toEqual([$(-100), $(-100), $(100), $(1.01)])
     expect([money("12.30"), money(5), money({ cents: "7" }), money("x"), money(null), money({})]).toEqual([1230, 500, 7, undefined, undefined, undefined])
   })
@@ -281,6 +281,8 @@ describe("reading what happened", () => {
     const held = { id: "nr", name: "NR", type: "SELF_DIRECTED_NON_REGISTERED", currency: "CAD", status: "open", value: $(10_000) }
     const at = { quantity: "3.5", percentageOfAccount: "27.0", totalValue: { amount: "2000.00", currency: "USD" }, bookValue: { amount: "1500.00", currency: "USD" }, security: { id: "sec-1", securityType: "EQUITY", stock: { symbol: "MPL", name: "Maple Inc." } } }
     expect(readHolding(held)(at)).toEqual({ accountID: "nr", securityID: "sec-1", symbol: "MPL", name: "Maple Inc.", securityType: "EQUITY", quantity: 3.5, value: $(2700), bookValue: $(2025), currency: "USD" })
+    expect(readHolding(held)({ ...at, bookValue: { amount: "2025.00", currency: "CAD" } })?.bookValue).toBe($(2025))
+    expect(readHolding(held)({ ...at, bookValue: { amount: "2025.00", currency: "EUR" } })).not.toHaveProperty("bookValue")
     // US dollars are never taken for Canadian ones. One that's worth nothing is that in any currency.
     expect(() => readHolding(held)({ ...at, percentageOfAccount: null })).toThrow("without what it's worth")
     expect(readHolding(held)({ ...at, percentageOfAccount: null, totalValue: { amount: "0", currency: "USD" } })).toMatchObject({ value: 0 })
@@ -369,6 +371,10 @@ describe("a sync", () => {
     const { h: after } = await sync(joint, [...three, { id: "joint", type: "CASH", name: "Joint", value: 100 }], [...both("a", "cash", "tfsa"), ...both("b", "joint", "rrsp"), ...both("c", "cash", "tfsa")], "2026-12-05")
     const nameOf = (id: string) => after.ledger.accounts.find((a) => a.id === id)!.name, entries = after.ledger.entries.filter((e) => e.kind === "recorded")
     expect(entries.map((e) => e.postings.map((p) => (p.to === "account" ? nameOf(p.account) : "elsewhere")).toSorted().join(" and ")).toSorted()).toEqual(["Joint and WS RRSP", "WS Cash and WS TFSA", "WS Cash and WS TFSA"])
+    // Also when one side settled earlier.
+    const pair = [...both("x", "cash", "rrsp"), ...both("y", "cash", "tfsa")], sent = pair.filter((f) => f.dollars < 0), later = await inOrder(start(), [three, sent, "2026-12-04"], [three, pair, "2026-12-05"])
+    const went = later.ledger.entries.flatMap((e) => (e.kind === "recorded" ? [e.postings.flatMap((p) => (p.to === "account" ? [p.bank?.fingerprint?.slice(-2, -1)] : ["elsewhere"]))] : []))
+    expect(went.toSorted()).toEqual([["x", "x"], ["y", "y"]])
   })
   it("empties an account here when the one it's linked to is closed, the once", async () => {
     const closed = three.map((a) => (a.id === "tfsa" ? { ...a, status: "closed", value: 0 } : a)), first = await sync(start(), three, [], "2026-12-05"), after = await sync(first.h, closed, [], "2026-12-06")

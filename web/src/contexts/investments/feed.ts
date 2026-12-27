@@ -35,6 +35,7 @@ const isDropped = ({ status, type }: Pick<FeedItem, "status" | "type">): boolean
 /** Money out, for one that doesn't say which way it went. */
 export const isUsuallyOut = ({ subType, type }: Pick<FeedItem, "subType" | "type">): boolean =>
   isOneOf(["WITHDRAWAL", "FEE", "SPEND", "INTEREST_CHARGE", "NON_RESIDENT_TAX"])(type) || (isBetweenOwn({ type }) && subType === "SOURCE") || (type === "P2P_PAYMENT" && subType === "SEND")
+    || (type === "CREDIT_CARD" && subType === "PURCHASE")
     || (type === "INSTITUTIONAL_TRANSFER_INTENT" && subType === "TRANSFER_OUT")
 
 const hasntSettled = has(["authorized", "pending", "in_progress", "new", "submitted"])
