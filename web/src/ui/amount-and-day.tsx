@@ -14,6 +14,9 @@ export const toDateValue = (d: Days.Day): DateValue => {
 }
 export const fromDateValue = (d: DateValue): Days.Day => Days.day(d.year, d.month, d.day)
 
+/** Whether nothing of a date in here is filled in. One that's half typed has no value either, but isn't empty. */
+export const isEmptyDay = (box: Element | null): boolean => [...(box?.querySelectorAll("[role=spinbutton]") ?? [])].every((part) => part.hasAttribute("data-placeholder"))
+
 /** The amount typed, or why it isn't one. */
 export const readAmount = (typed: string): { readonly amount: Cents } | { readonly problem: string } => {
   const dollars = readNumber(typed)
