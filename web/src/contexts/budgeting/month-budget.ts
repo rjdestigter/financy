@@ -16,7 +16,7 @@ export interface BudgetInput {
   readonly scheduledIn: (month: Day) => Counted
   /** What the pay, the mortgage or the bills of a month come to under each category. */
   readonly setIn: (by: SetBy, month: Day) => ReadonlyMap<CategoryId, Cents>
-  /** Only the day-to-day plans matter, as they do to a forecast: what others set isn't worked out. */
+  /** Only the day-to-day plans matter, as they do to a forecast: what others set isn't worked out, but for what a section hangs on. */
   readonly onlyDayToDay?: boolean
   /** What each closed month passes on, kept for as long as what it was worked out from is the same. */
   readonly passedOn?: Map<Day, Cents>
@@ -104,7 +104,7 @@ const nodesOf = ({ budget, facts, onlyDayToDay = false, setIn, today }: BudgetIn
     const node = (category: Category): ReadonlyArray<BudgetNode> => {
       const plan = plans.get(category.id) ?? planOf(budget, category.id), setBy = facts.setBy.get(category.id)
       // A mortgage payment nothing can split is planned whole, and is a fixed cost like the ones that can be.
-      const whole = category === mortgage && setBy === undefined && !onlyDayToDay ? setAt("mortgage", category) : Money.zero
+      const whole = category === mortgage && setBy === undefined ? setAt("mortgage", category) : Money.zero
       const section = sectionIn(plan, { isIrregular: isIrregular(category.id), isSet: setBy !== undefined || whole !== 0, regular: of(typical, category) },
         month < monthOf(today) ? month : undefined)
       const own = Money.add(basePlan(plan, key), movedInto(budget, { kind: "plan", category: category.id }, month))
