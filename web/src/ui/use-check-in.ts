@@ -31,6 +31,11 @@ export const useCheckIn = (household: Household, session: Session, today: Day): 
     preferences.write(nameFor(of), payday === undefined ? "" : Days.toIso(payday))
     setAnswered((all) => new Map(all).set(of, payday))
   }
+  /** Said after a move was planned, it stands, also when that move is undone. */
+  const settle = (c: CheckIn) => {
+    if (moved.current?.account === c.account.id) moved.current = undefined
+    handle(c.account.id, c.payday)
+  }
   const undone = useEffectEvent((from: Household, to: Household) => {
     if (!moved.current || !isMoveUndone(moved.current.planned, from, to)) return
     handle(moved.current.account, moved.current.handled)
@@ -52,9 +57,9 @@ export const useCheckIn = (household: Household, session: Session, today: Day): 
       handle(now.account.id, now.payday)
     },
     onLeave: () => {
-      handle(now.account.id, now.payday)
+      settle(now)
       session.send({ type: "tell", notice: { kind: "news", text: saysLeft(now) } })
     },
-    onHide: () => handle(now.account.id, now.payday)
+    onHide: () => settle(now)
   }
 }

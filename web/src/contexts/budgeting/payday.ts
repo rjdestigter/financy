@@ -28,9 +28,10 @@ const interestGivenUp = (amount: Cents, rate: number, days: number): Cents =>
 /** What can go elsewhere without the account getting below what's kept in it, in whole tens. Undefined when that's too little to ask about. */
 export const extraAfterPay = ({ balances, keep, landed, rate }: Spare): Cents | undefined => {
   // Every day has a say, not only the lowest: a later one that's a little higher has more interest given up by then.
-  const spared = balances.map((balance, days) => {
+  // A day's balance has that day's own interest in it, so today counts as one.
+  const spared = balances.map((balance, day) => {
     const spare = Money.cents(Math.min(balance - keep, landed))
-    return spare - interestGivenUp(spare, rate, days)
+    return spare - interestGivenUp(spare, rate, day + 1)
   })
   const extra = Math.trunc(Math.min(landed, ...spared) / roundedTo) * roundedTo
   return extra < smallestExtra ? undefined : Money.cents(extra)
