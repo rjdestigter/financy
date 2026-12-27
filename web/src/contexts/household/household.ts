@@ -4,7 +4,7 @@ import { Assistance, type AssistanceCommand, handleAssistance } from "../assista
 import { Biller, type BillingCommand, type BillingRefusal, handleBilling, refiledBilling, renewedBy, withoutBillers } from "../billing/index.ts"
 import { Budget, type BudgetingCommand, type BudgetingRefusal, handleBudgeting, mergedPlans, withoutPlanOf } from "../budgeting/index.ts"
 import { businessCalendar, type CalendarKind, DaysOff, type Province, withHoliday } from "../calendar/index.ts"
-import { handleImporting, Importing, type ImportingCommand, refiledRules, withoutLinkOf } from "../importing/index.ts"
+import { handleImporting, Importing, type ImportingCommand, refiledRules, withoutAccountIn } from "../importing/index.ts"
 import { handleInvestments, Investments, type InvestmentsCommand, type InvestmentsRefusal, withoutAccountLinked } from "../investments/index.ts"
 import { findAccount, handle, Ledger, type LedgerCommand, LedgerRefusal, RateScenario, register, settledBy, settledCount, type SettledRow, settledRows } from "../ledger/index.ts"
 import { handleMortgage, Mortgage, type MortgageCommand, type MortgageRefusal, withBalance } from "../mortgage/index.ts"
@@ -134,7 +134,7 @@ const mergedInto = (h: Household, from: CategoryId, into: CategoryId): Household
 
 /** The household without what the other parts keep of an account. */
 const withoutAccount = ({ preferences: { budgetAccount, ...preferences }, retirement, ...h }: Household, id: AccountId): Household => ({
-  ...h, importing: withoutLinkOf(h.importing, id), investments: withoutAccountLinked(h.investments, id), payroll: withoutRrspAccount(h.payroll, id),
+  ...h, importing: withoutAccountIn(h.importing, id), investments: withoutAccountLinked(h.investments, id), payroll: withoutRrspAccount(h.payroll, id),
   preferences: { ...preferences, ...(budgetAccount === undefined || budgetAccount === id ? {} : { budgetAccount }) },
   ...(retirement ? { retirement: planWithoutAccount(retirement, id) } : {})
 })

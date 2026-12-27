@@ -95,6 +95,9 @@ describe("accounts", () => {
     ])
     const paidFrom: Household = after(home, describeAccount(home, visa.id, { paidFrom: spare.id }))
     expect(says(deleteAccount(paidFrom, spare.id))).toBe("No: Rewards Visa is paid from this account.")
+    // Rules for that account alone would never fit again.
+    const rule = { id: "00000000-0000-4000-8000-0000000000A1", contains: ["corner"], isTransfer: false, renameTo: "Corner store" } as unknown as Household["importing"]["payeeRules"][number], ruled: Household = { ...home, importing: { ...home.importing, payeeRules: [rule, { ...rule, id: "00000000-0000-4000-8000-0000000000A2" as typeof rule.id, accountID: spare.id }] } }
+    expect([says(deleteAccount(ruled, spare.id)), after(ruled, deleteAccount(ruled, spare.id)).importing.payeeRules]).toEqual(["Deleted Spare, with 1 payee rule that only looked at it.", [rule]])
     expect(says(deleteAccount(home, "gone" as AccountId))).toBe("No: That account isn't there any more.")
   })
   it("what goes in on schedule, and one more", () => {

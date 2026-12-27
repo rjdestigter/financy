@@ -3,7 +3,7 @@ import { useMemo, useState } from "react"
 import { Button, Checkbox } from "react-aria-components"
 import {
   accountRows, type AccountRow, addAccount, addContribution, asksFor, balanceWords, contributionsTo, dayWords, deleteAccount, describeAccount, habitToStart, howPaid, kindsOfAccount, rateWords, registrations,
-  setBalance, setCardNumbers, setImportKey, workedOutRate
+  cardNumbersIn, setBalance, setCardNumbers, setImportKey, workedOutRate
 } from "../application/accounts.ts"
 import { canRunLow } from "../application/alerts.ts"
 import { whyAccountStays } from "../contexts/household/index.ts"
@@ -124,7 +124,9 @@ const Editor = ({ onDeleted, ...of }: OfAccount & { readonly onDeleted: () => vo
         {asks.downloadPage && <Page {...of} />}
         {asks.cardNumbers && (
           <TextInPlace
-            label="Card numbers" value={(link?.cardNumbers ?? []).join(", ")} placeholder="e.g. 1004, 7019" onSave={(typed) => send(session, setCardNumbers(household, id, typed, fresh()))}
+            label="Card numbers" value={(link?.cardNumbers ?? []).join(", ")} placeholder="e.g. 1004, 7019"
+            // The same numbers written another way are nothing new.
+            onSave={(typed) => (cardNumbersIn(typed).join() === (link?.cardNumbers ?? []).join() ? undefined : send(session, setCardNumbers(household, id, typed, fresh())))}
             hint="The last 4 digits of each card that pays from this account, separated by commas: a second card, or the number your phone's wallet shows. A receipt is matched only to the account its card is on."
           />
         )}

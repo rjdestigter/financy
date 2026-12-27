@@ -104,6 +104,11 @@ Every domain may use the shared kernel. A domain uses another only through its `
 - **Gap.** A stretch of the plan in which an account that nothing asks about has too little, or more than it needs, and no transfer sees to it.
 - **Trying / keeping.** A change that's tried on the plan is looked at in the household as it would be. It's saved once it's kept; putting it back leaves
   what else happened meanwhile.
+- **Archive / merge / delete.** Archiving puts a category away from menus and the budget; what's filed under it stays. Merging files everything under
+  another one, plans and rules included. Only what nothing uses can be deleted.
+- **Holiday / day off.** A holiday belongs to a province. Whether banks close and whether pay is deposited on it is a day off for each of the two, and what
+  the province usually has isn't written down until someone changes it.
+- **Group / section of Settings.** A group is one page of Settings, and a section is a part of it that a link elsewhere can lead to.
 - **Cover / close.** Covering moves room between categories, or from next month, while a month goes on. Closing decides once where a finished
   month's leftover goes.
 - **Move / transfer.** A move is money that changed accounts. A transfer is a scheduled item that will make one.

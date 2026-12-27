@@ -104,5 +104,7 @@ export const handleImporting = (importing: Importing, command: ImportingCommand)
 export const refiledRules = (importing: Importing, from: CategoryId, into: CategoryId): Importing => ({
   ...importing, payeeRules: importing.payeeRules.map((r) => (r.categoryID === from ? { ...r, categoryID: into } : r))
 })
-/** What it knew an account's files by goes with the account. */
-export const withoutLinkOf = (importing: Importing, account: AccountId): Importing => ({ ...importing, links: importing.links.filter((l) => l.account !== account) })
+/** What it knew an account's files by goes with the account, and so do the rules for that account alone: they'd never fit again. */
+export const withoutAccountIn = (importing: Importing, account: AccountId): Importing => ({
+  ...importing, links: importing.links.filter((l) => l.account !== account), payeeRules: importing.payeeRules.filter((r) => r.accountID !== account)
+})

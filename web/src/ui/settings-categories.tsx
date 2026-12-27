@@ -43,8 +43,19 @@ const MergeMenu = ({ household, onOpen, session, view: { canMergeInto, category 
   </MenuTrigger>
 )
 
+const buttonOf = (id: CategoryId, by: -1 | 1) => document.querySelector<HTMLButtonElement>(`#${by < 0 ? "up" : "down"}-${CSS.escape(id)}:enabled`)
+
 const Editor = (of: OfCategory) => {
   const { household, onOpen, session, today, view } = of, { category, plan } = view, { id, name } = category, { fresh } = useServices()
+  const nudge = (by: -1 | 1) => {
+    dealNow(session, nudgeCategory(household, id, by))
+    // The row went somewhere else, and at either end one of the two has nowhere to go.
+    whenFocusIsLost(() => buttonOf(id, by) ?? buttonOf(id, by < 0 ? 1 : -1))
+  }
+  const archive = () => {
+    dealNow(session, archiveCategory(household, id, category.archived !== true))
+    whenFocusIsLost(() => document.getElementById(`row-${id}`) ?? document.getElementById("add-category"))
+  }
   return (
     <>
       <div className="fields">
@@ -80,10 +91,10 @@ const Editor = (of: OfCategory) => {
           </Button>
         )}
         <span className="acts">
-          <Button className="button small icon" aria-label="Move up" isDisabled={!view.canGoUp} onPress={() => dealNow(session, nudgeCategory(household, id, -1))}><ArrowUp /></Button>
-          <Button className="button small icon" aria-label="Move down" isDisabled={!view.canGoDown} onPress={() => dealNow(session, nudgeCategory(household, id, 1))}><ArrowDown /></Button>
+          <Button className="button small icon" id={`up-${id}`} aria-label="Move up" isDisabled={!view.canGoUp} onPress={() => nudge(-1)}><ArrowUp /></Button>
+          <Button className="button small icon" id={`down-${id}`} aria-label="Move down" isDisabled={!view.canGoDown} onPress={() => nudge(1)}><ArrowDown /></Button>
           <MergeMenu {...of} />
-          <Button className="button small" onPress={() => dealNow(session, archiveCategory(household, id, category.archived !== true))}>{category.archived ? "Restore" : "Archive"}</Button>
+          <Button className="button small" onPress={archive}>{category.archived ? "Restore" : "Archive"}</Button>
           <Button
             className="button small warn" isDisabled={view.stays !== undefined} {...(view.stays === undefined ? {} : { "aria-describedby": `stays-${id}` })}
             onPress={() => {

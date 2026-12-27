@@ -102,6 +102,18 @@ describe("changing it", () => {
     expect(after(small, mergeCategory(small, power.id, gifts.id)).scheduling.items[0]!.category).toBe(gifts.id)
     expect(says(mergeCategory(small, food.id, groceries.id))).toMatch(/^No: /)
   })
+  it("says so when a plan that was typed goes under what bills plan", () => {
+    const lost = "is planned from its bills, so the plan you typed ($600 a month) doesn't count any more, in past months either."
+    expect(says(mergeCategory(small, groceries.id, power.id))).toBe(`Merged Groceries into Home › Utilities › Power: 2 items moved. Power ${lost}`)
+    expect(says(mergeCategory(small, power.id, groceries.id))).toBe(`Merged Power into Food › Groceries: 1 item moved. Groceries ${lost}`)
+    expect(says(mergeCategory(small, power.id, fun.id))).toBe("Merged Power into Fun: 1 item moved.")
+  })
+  it("keeps apart two that the app files something of its own under", () => {
+    const [interest, tax] = [top("Interest", { role: "mortgageInterest" }), top("Property tax", { role: "propertyTax" })], h = homeWith({ accounts: [chequing], categories: [interest, tax, fun], items: [], entries: [] })
+    expect(says(mergeCategory(h, interest.id, tax.id))).toBe("No: The app files something of its own under Interest and under Property tax, so they stay two.")
+    expect(categoryView(h, interest.id, today)!.canMergeInto.map((c) => c.id)).toEqual([fun.id])
+    expect(after(h, mergeCategory(h, interest.id, fun.id)).ledger.categories.find((c) => c.id === fun.id)?.role).toBe("mortgageInterest")
+  })
   it("UB-49: one that's only on lines goes along with its spending, and can't be deleted", () => {
     const split = homeWith({
       accounts: [chequing], categories: [home, food, groceries, fun],

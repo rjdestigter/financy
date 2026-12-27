@@ -213,9 +213,11 @@ const goesInto = (categories: ReadonlyArray<Category>, child: CategoryId, into: 
 
 /** Why a category can't be merged into another. Undefined when it can. */
 export const problemWithMerging = (categories: ReadonlyArray<Category>, from: CategoryId, into: CategoryId): string | undefined => {
-  const it = categories.find((c) => c.id === from)
-  if (!it || !categories.some((c) => c.id === into)) return notThere
+  const it = categories.find((c) => c.id === from), other = categories.find((c) => c.id === into)
+  if (!it || !other) return notThere
   if (from === into || insideOf(categories, from).some((c) => c.id === into)) return `${it.name} can't be merged into itself.`
+  // One of the two jobs would have nowhere to be filed.
+  if (it.role !== undefined && other.role !== undefined) return `The app files something of its own under ${it.name} and under ${other.name}, so they stay two.`
   const others = nameless(categories, from)
   return inside(categories, from).flatMap((child) => {
     const wrong = problemWithMoving(others, child.id, goesInto(categories, child.id, into))

@@ -99,8 +99,8 @@ export const addAccount = (h: Household, today: Day, fresh: Fresh): Result.Resul
 }
 
 export const deleteAccount = (h: Household, id: AccountId): Dealing => {
-  const why = whyAccountStays(h, id), name = findAccount(h.ledger, id)?.name
-  return name === undefined ? goneSince() : why !== undefined ? refuse(why) : doing(h, ledger({ kind: "removeAccount", account: id }), `Deleted ${name}.`)
+  const why = whyAccountStays(h, id), name = findAccount(h.ledger, id)?.name, rules = h.importing.payeeRules.filter((r) => r.accountID === id).length
+  return name === undefined ? goneSince() : why !== undefined ? refuse(why) : doing(h, ledger({ kind: "removeAccount", account: id }), `Deleted ${name}${rules === 0 ? "" : `, with ${rules} payee ${rules === 1 ? "rule" : "rules"} that only looked at it`}.`)
 }
 
 // ── What a field says about it ──────────────────────────────────────────────────────────────────────────────────────

@@ -1,5 +1,5 @@
 import { Result } from "effect"
-import { monthOf, planOf, type SetBy } from "../contexts/budgeting/index.ts"
+import { type CategoryPlan, monthOf, planOf, type SetBy } from "../contexts/budgeting/index.ts"
 import { budgetFacts, categoryUse, type Household, type HouseholdCommand, usesOf, whyCategoryStays } from "../contexts/household/index.ts"
 import {
   type Category, categoryColours, categoryPath, inTreeOrder, type KindOfMoney, kindOfMoney, lineage, neighbourOf, problemWithMerging, problemWithMoving, problemWithNewCategory
@@ -113,7 +113,7 @@ export const categoryView = (h: Household, id: CategoryId, today: Day): Category
       ...inUse.filter((c) => c.id === isIn || problemWithMoving(categories, id, c.id) === undefined)
     ],
     canMergeInto: inUse.filter((c) => problemWithMerging(categories, id, c.id) === undefined).toSorted((a, b) => a.name.localeCompare(b.name)),
-    canHoldMore: up.length < 3, canGoUp: neighbourOf(categories, id, -1) !== undefined, canGoDown: neighbourOf(categories, id, 1) !== undefined
+    canHoldMore: up.length < 3 && !category.archived, canGoUp: neighbourOf(categories, id, -1) !== undefined, canGoDown: neighbourOf(categories, id, 1) !== undefined
   }
 }
 
@@ -149,9 +149,19 @@ export const planMonthly = (h: Household, category: CategoryId, amount: Cents, t
 export const archiveCategory = (h: Household, category: CategoryId, isArchived: boolean): Dealing => doing(h, ledger({ kind: "archiveCategory", category, isArchived }),
   isArchived ? `Archived ${nameOf(h, category)}. It's hidden from menus and the budget; past transactions keep it.` : `${nameOf(h, category)} is back in menus and the budget.`)
 
+const hasPlan = ({ history, monthly, only }: CategoryPlan): boolean => [monthly, ...Object.values(history ?? {}), ...Object.values(only ?? {})].some((amount) => amount !== 0)
+
+/** What bills, the mortgage or pay plan has no plan that's typed. One that goes together with it stops counting, and that can't be seen anywhere else. */
+const planLost = (h: Household, category: CategoryId, into: CategoryId) => (after: Household): string => {
+  const { setBy } = budgetFacts(h), by = budgetFacts(after).setBy.get(into), typed = [category, into].filter((id) => !setBy.has(id)).map((id) => planOf(h.budget, id)).filter(hasPlan)
+  if (by === undefined || typed.length === 0) return ""
+  const amount = Money.sum(typed.map((p) => p.monthly))
+  return ` ${nameOf(after, into)} is planned from ${by === "bills" ? "its bills" : by === "pay" ? "your pay" : "your mortgage"}, so the plan you typed${amount > 0 ? ` (${Money.formatMoney(amount, { decimals: false })} a month)` : ""} doesn't count any more, in past months either.`
+}
+
 export const mergeCategory = (h: Household, category: CategoryId, into: CategoryId): Dealing => {
-  const n = usesOf(categoryUse(h, category))
-  return doing(h, ledger({ kind: "mergeCategory", category, into }), `Merged ${nameOf(h, category)} into ${categoryPath(h.ledger.categories)(into)}${n > 0 ? `: ${counted(n, "item")} moved` : ""}.`)
+  const n = usesOf(categoryUse(h, category)), lost = planLost(h, category, into)
+  return doing(h, ledger({ kind: "mergeCategory", category, into }), (after) => `Merged ${nameOf(h, category)} into ${categoryPath(h.ledger.categories)(into)}${n > 0 ? `: ${counted(n, "item")} moved` : ""}.${lost(after)}`)
 }
 
 export const deleteCategory = (h: Household, category: CategoryId): Dealing => {
