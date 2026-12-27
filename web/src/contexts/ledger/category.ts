@@ -177,7 +177,11 @@ const inside = (categories: ReadonlyArray<Category>, parent: CategoryId | undefi
 export interface InTree { readonly category: Category; /** 1 for a group. */ readonly level: number }
 /** Each category after the one it's in, in the order shown. What's inside an archived one is archived too. */
 export const inTreeOrder = (categories: ReadonlyArray<Category>, { withArchived }: { readonly withArchived: boolean }): ReadonlyArray<InTree> => {
-  const under = Map.groupBy(categories, parentOf)
+  const all = new Set(categories.map((c) => c.id)), under = Map.groupBy(categories, (c) => {
+    // One whose parent isn't there is at the top, as in a month's budget.
+    const parent = parentOf(c)
+    return parent !== undefined && all.has(parent) ? parent : undefined
+  })
   const walk = (parent: CategoryId | undefined, level: number): ReadonlyArray<InTree> =>
     (under.get(parent) ?? []).flatMap((category) => (category.archived && !withArchived ? [] : [{ category, level }, ...walk(category.id, level + 1)]))
   return walk(undefined, 1)

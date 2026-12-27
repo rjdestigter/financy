@@ -46,6 +46,10 @@ describe("the tree", () => {
     ])
     expect([categoryRows(small, true, today).at(-1)!.tags, howManyArchived(small)]).toEqual([["Archived"], 1])
   })
+  it("shows one whose parent is gone at the top, with what's in it", () => {
+    const h = { ...small, ledger: { ...small.ledger, categories: small.ledger.categories.filter((c) => c.id !== food.id) } }
+    expect(categoryRows(h, false, today).filter((r) => r.category.id === groceries.id).map((r) => [r.level, r.monthly])).toEqual([[1, $(600)]])
+  })
   it("one says what it's for, what uses it, and where it can go", () => {
     const g = categoryView(small, groceries.id, today)!, f = categoryView(small, food.id, today)!
     expect([g.level, g.usedBy, g.stays, g.canHoldMore, g.canGoUp]).toEqual([2, "Used by 2 transactions.", "Something is filed under it: merge or archive it instead.", true, false])
