@@ -19,12 +19,12 @@ export const aMonthOf = (h: Household, item: ScheduledItem, day: Day): Cents => 
   return Money.cents(Math.trunc(each * (timesAYear(item.schedule) ?? 0) / 12))
 }
 
-/** Everyday spending somebody guessed at that's going on today. */
+/** Everyday spending somebody guessed at that's going on today, but for what they chose to count on top of the budget. */
 export const estimatesOf = (h: Household, today: Day, inflation: number): ReadonlyArray<Estimate> => {
   const { calendar } = schedulingFacts(h)
   return h.scheduling.items.flatMap((item): ReadonlyArray<Estimate> => {
-    const { category, flow, id, isEstimate } = item, rises = riseOf(h, item)
-    if (!isEstimate || flow.kind !== "expense" || !canBePlanned(item) || !isRunning(item, today, calendar)) return []
+    const { category, flow, id, isEstimate, keptWithBudget } = item, rises = riseOf(h, item)
+    if (!isEstimate || keptWithBudget || flow.kind !== "expense" || !canBePlanned(item) || !isRunning(item, today, calendar)) return []
     const on = (day: Day): Cents => Money.rounded(aMonthOf(h, item, day) * (rises ? riseFactor(rises, day, inflation) : 1))
     return [{ item: id, account: flow.account, category, now: on(today), inMonth: (month) => (isRunning(item, month, calendar) ? on(month) : Money.zero) }]
   })

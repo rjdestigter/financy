@@ -86,9 +86,9 @@ export interface Suggestion {
 const reachedFrom = (n: BudgetNode): ReadonlyArray<CategoryId> => [n.category.id, ...n.inside.filter((c) => c.section === "dayToDay").flatMap(reachedFrom)]
 const highest = (n: BudgetNode): ReadonlyArray<BudgetNode> => (n.section === "dayToDay" ? [n, ...n.inside.filter((c) => c.section !== "dayToDay").flatMap(highest)] : n.inside.flatMap(highest))
 
-const cushionName = "Cushion"
-/** The category for what nobody saw coming. */
-export const cushionOf = (categories: ReadonlyArray<Category>): Category | undefined => categories.find((c) => c.kind === "top" && c.name === cushionName)
+const cushionName = "cushion"
+/** The category for what nobody saw coming, however its name is written: no other group can have that name. */
+export const cushionOf = (categories: ReadonlyArray<Category>): Category | undefined => categories.find((c) => c.kind === "top" && c.name.trim().toLowerCase() === cushionName)
 
 /** The middle of the last three months for each, the larger of two. */
 export const suggestionsFor = (b: BudgetMonth, past: PastSpending, today: Day): ReadonlyArray<Suggestion> =>
