@@ -19,7 +19,12 @@ export interface Asked {
   readonly assistant: string | undefined
   /** Whether filing a transaction makes a rule for its payee, as the person chose. */
   readonly learnsRules: boolean
+  /** The copy of its document that's in place already: the name it was to have, and the one it has. */
+  readonly copied?: { readonly wanted: string; readonly as: string } | undefined
 }
+
+/** What the copy of a document is called: as was wanted, unless another has that name. */
+export const nameOfCopy = ({ copied }: Asked, { as }: Keeping): string => (copied?.wanted === as ? copied.as : as)
 
 /** A transaction an assistant wants deleted, as it was then. */
 export interface Deleting {

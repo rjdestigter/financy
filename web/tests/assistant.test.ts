@@ -8,6 +8,7 @@ import { catalogue } from "../src/application/assistant/catalogue.ts"
 import { type Desk, openDesk } from "../src/application/assistant/desk.ts"
 import { fingerprintOf } from "../src/application/assistant/relay.ts"
 import { requestIn } from "../src/application/assistant/request.ts"
+import type { Documents } from "../src/application/documents.ts"
 import { canUndo, type SessionEvent, sessionMachine } from "../src/application/session.ts"
 import { type Assistance, onlyLooks, switchFor, switchNames, toolNames, type ToolName } from "../src/contexts/assistance/index.ts"
 import type { Household } from "../src/contexts/household/index.ts"
@@ -121,7 +122,7 @@ interface AtDesk {
 const open = (household: Household, save: (h: Household) => Promise<void> = async () => undefined) => ({
   session: createActor(sessionMachine, { input: { open: async () => household, save, putInPlace: async () => undefined, fileNow: async () => "same" as const, whatFollows: () => undefined } }).start()
 })
-const atDesk = (household: Household = h, save?: (h: Household) => Promise<void>, keepDocument: () => Promise<string | undefined> = async () => undefined): AtDesk => {
+const atDesk = (household: Household = h, save?: (h: Household) => Promise<void>, keepDocument: Documents["keep"] = async (_, as) => ({ as })): AtDesk => {
   const { session } = open(household, save)
   let n = 0, calls = 0, now = 700_000_000
   const desk = openDesk({
@@ -197,10 +198,10 @@ describe("the desk", () => {
     const billOf = ({ session }: AtDesk) => JSON.stringify(session.getSnapshot().context.household).includes("2026-11-26.pdf")
     let copies = 0
     const meanwhile = (what: (at: AtDesk) => void) => {
-      const at: AtDesk = atDesk(h, undefined, async () => {
+      const at: AtDesk = atDesk(h, undefined, async (_, as) => {
         copies++
         what(at)
-        return undefined
+        return { as }
       })
       return at
     }
@@ -213,8 +214,21 @@ describe("the desk", () => {
     expect(await ask(gone, "add_bill", sent)).toMatchObject({ ok: false, text: expect.stringContaining("Nothing was added.") })
     expect([billOf(gone), assistanceIn(gone).activity]).toEqual([false, undefined])
 
+    // Never in another household, though it has the same biller.
+    const another = meanwhile(({ session }) => session.send({ type: "adopt", household: { ...h } }))
+    expect(await ask(another, "add_bill", sent)).toMatchObject({ ok: false, text: expect.stringMatching(/^Financy opened another copy of the household while .* Nothing was added\.$/) })
+    expect(billOf(another)).toBe(false)
+
     const over = meanwhile(({ session }) => session.send({ type: "startOver" }))
     expect(await ask(over, "add_bill", sent)).toMatchObject({ ok: false, text: expect.stringContaining("no household") })
+  })
+  it("goes by the name its copy got, when another document had the one it wanted", async () => {
+    let copies = 0
+    const at = atDesk(h, undefined, async () => ({ as: `telus/2026-11-26-${++copies + 1}.pdf` }))
+    const sent = { biller: "Telus", date: "2026-11-26", total: 243.5, document: "/made/up.pdf", lines: [{ name: "Internet 1 Gbps", amount: 243.5 }] }
+    expect(await ask(at, "add_bill", sent)).toMatchObject({ ok: true })
+    const bills = at.session.getSnapshot().context.household!.billing.flatMap((b) => b.received ?? [])
+    expect([copies, bills.filter((b) => b.document !== undefined).map((b) => b.document)]).toEqual([1, ["telus/2026-11-26-2.pdf"]])
   })
   it("refuses what a tool doesn't take, and dates that aren't whole", async () => {
     const at = atDesk(allowing(h, { changing: true }))
@@ -228,14 +242,14 @@ describe("the desk", () => {
   })
   it("doesn't pass on what went wrong inside, which can have a figure in it", async () => {
     const { session } = open(reading), said = vi.spyOn(console, "error").mockImplementation(() => undefined), wrong = new RangeError("123.45 is too much")
-    const desk = openDesk({ session, today: () => { throw wrong }, dayOf: () => d("2026-12-07"), learnsRules: () => true, keepDocument: async () => undefined, callForAttention: () => undefined, fresh: () => ({ now: 0 as Moment, id: () => "x" }) })
+    const desk = openDesk({ session, today: () => { throw wrong }, dayOf: () => d("2026-12-07"), learnsRules: () => true, keepDocument: async (_, as) => ({ as }), callForAttention: () => undefined, fresh: () => ({ now: 0 as Moment, id: () => "x" }) })
     const told = JSON.parse(await desk.answer("{\"tool\":\"list_items\",\"relay\":2}")) as { readonly ok: boolean; readonly text: string }
     expect([told.ok, told.text.includes("123.45"), said.mock.calls]).toEqual([false, false, [[wrong]]])
     said.mockRestore()
   })
   it("says so when there's no household, or it can't be read", async () => {
     const { session } = { session: createActor(sessionMachine, { input: { open: async () => undefined, save: async () => undefined, putInPlace: async () => undefined, fileNow: async () => "same" as const, whatFollows: () => undefined } }).start() }
-    const desk = openDesk({ session, today: () => d("2026-12-07"), dayOf: () => d("2026-12-07"), learnsRules: () => true, callForAttention: () => undefined, keepDocument: async () => undefined, fresh: () => ({ now: 0 as Moment, id: () => "x" }) })
+    const desk = openDesk({ session, today: () => d("2026-12-07"), dayOf: () => d("2026-12-07"), learnsRules: () => true, callForAttention: () => undefined, keepDocument: async (_, as) => ({ as }), fresh: () => ({ now: 0 as Moment, id: () => "x" }) })
     expect(JSON.parse(await desk.answer("{\"tool\":\"list_items\",\"relay\":2}"))).toMatchObject({ ok: false, text: "There's no household in Financy yet. The user sets one up in the app's own window first." })
   })
 })
