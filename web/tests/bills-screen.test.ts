@@ -207,8 +207,8 @@ describe("a bill", () => {
     expect([estimateOf(rising, here, later).total, filled]).toEqual([coming.amount, coming.amount])
     expect(filled).toBeGreaterThan(Money.sum(estimate(here.biller.template, coming.nominal).map((l) => l.amount)))
   })
-  it("typed in by hand, it leaves the days its payments are on alone", () => {
-    fc.assert(fc.property(fc.integer({ min: -30, max: 30 }), (away) => {
+  it("typed in by hand, it leaves the days its payments are on alone", async () => {
+    await fc.assert(fc.property(fc.integer({ min: -30, max: 30 }), (away) => {
       const h = demo(), bill = { ...billToFill(h, of(h), today, fresh), date: (today + away) as typeof today }
       expect(does(h, saveBill(h, of(h), bill, today, fresh)).h.scheduling.items.map((i) => i.schedule)).toEqual(h.scheduling.items.map((i) => i.schedule))
     }), { numRuns: 15 })

@@ -171,9 +171,9 @@ describe("what it does to the payment", () => {
     const h = add(row(home(), "PRAIRIE GROCER", -19, "2026-12-10"), receipt("Prairie Grocer", "2026-12-10", 19, [line("TURKEY", 25), line("COUPON", -6, { category: "Household" })])).h
     expect([last(h).category, last(h).posting.needsReview]).toEqual([undefined, true])
   })
-  it("the lines always make up the payment, whatever is on it", () => {
+  it("the lines always make up the payment, whatever is on it", async () => {
     const cents = fc.integer({ min: -9_999, max: 99_999 })
-    fc.assert(fc.property(fc.array(fc.record({ cents, category: fc.constantFrom(undefined, "Groceries", "Household", "Nowhere"), name: fc.constantFrom(undefined, "Milk", "Bread") }), { minLength: 1, maxLength: 8 }), cents, (bought, taxed) => {
+    await fc.assert(fc.property(fc.array(fc.record({ cents, category: fc.constantFrom(undefined, "Groceries", "Household", "Nowhere"), name: fc.constantFrom(undefined, "Milk", "Bread") }), { minLength: 1, maxLength: 8 }), cents, (bought, taxed) => {
       const total = bought.reduce((n, l) => n + l.cents, taxed)
       fc.pre(total !== 0)
       const r = receipt("Prairie Grocer", "2026-12-10", total / 100, bought.map((l, i) => line(`L${i}`, l.cents / 100, { ...(l.category ? { category: l.category } : {}), ...(l.name ? { name: l.name } : {}) })), { taxes: tax(taxed / 100) })
