@@ -61,12 +61,14 @@ const latestPays = (h: Household, account: AccountId, today: Day): { readonly pa
   return { payday, pays: all.filter((p) => p.day === payday).map((p) => p.pay) }
 }
 
+const isSaving = ({ kind }: Account): boolean => kind === "savings" || kind === "investment"
+
 /** Savings, then investments, only where no room to contribute has to be checked. In each, those it already sends money to first, then by name. */
 const choicesFrom = (h: Household, from: AccountId): ReadonlyArray<Account> => {
   const sent = new Set(h.scheduling.items.flatMap((i) => (i.isActive && i.flow.kind === "transfer" && i.flow.from === from ? [i.flow.to] : [])))
   const rank = (a: Account): number => (a.kind === "savings" ? 0 : 2) + (sent.has(a.id) ? 0 : 1)
   return h.ledger.accounts
-    .filter((a) => (a.kind === "savings" || a.kind === "investment") && a.registration === undefined && a.id !== from)
+    .filter((a) => isSaving(a) && a.registration === undefined && a.id !== from)
     .toSorted((a, b) => rank(a) - rank(b) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
 }
 
@@ -81,7 +83,8 @@ export const checkIn = (h: Household, today: Day, handled?: Day): CheckIn | unde
   const extra = extraAfterPay({ balances, keep, landed: Money.sum(latest.pays.map((p) => p.amount)), rate: Math.max(conservative, expected, optimistic) })
   if (extra === undefined) return undefined
 
-  const next = nextPay(h, today), saving = new Set(choices.map((a) => a.id))
+  // What's already planned for a TFSA or an RRSP is savings too, though the extra isn't offered to one.
+  const next = nextPay(h, today), saving = new Set(h.ledger.accounts.filter(isSaving).map((a) => a.id))
   const out = f.items.filter((i) => i.account === account.id && !i.hasLeft && i.amount < 0 && i.day < (next?.day ?? Days.addDays(today, days))).map((i) => ({ name: i.name, amount: Money.negate(i.amount), isBudget: i.source.kind === "budget", isSaved: i.to !== undefined && saving.has(i.to) }))
   return {
     ...latest, today, account, nextPay: next, extra, keep, choices, forSpending: untilPayday(h, today)?.toSpend,
