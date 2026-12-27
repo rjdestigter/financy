@@ -1,5 +1,5 @@
 # Packs what `npm run build:desktop` made into an app to install: `npm run pack:desktop`, on each system for that system.
-# Not the same name as the Mac app from Sources/, so installing one doesn't replace the other. Their data was never in one place.
+# Not the same name as the old Mac app (release 0.7 and earlier), so installing it doesn't replace that one. Their data was never in one place.
 appId: io.github.rjdestigter.financy.desktop
 productName: Financy Desktop
 

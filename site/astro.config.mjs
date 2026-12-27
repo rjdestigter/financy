@@ -12,7 +12,7 @@ export default defineConfig({
 		starlight({
 			title: 'Financy',
 			description:
-				'A Mac app for households in Canada that turns bank statements into a day-by-day forecast of every account.',
+				'An app for households in Canada that turns bank statements into a day-by-day forecast of every account.',
 			logo: { src: './src/assets/logo.svg' },
 			favicon: '/favicon.svg',
 			social: [{ icon: 'github', label: 'Financy on GitHub', href: repo }],
@@ -46,7 +46,7 @@ export default defineConfig({
 					label: 'For developers',
 					items: [
 						{ label: 'Contributing', link: `${repo}/blob/main/CONTRIBUTING.md` },
-						{ label: 'How the code works', link: `${repo}/blob/main/docs/how-it-works.md` },
+						{ label: 'How the code works', link: `${repo}/blob/main/web/README.md` },
 						{ label: 'The assistant connector', link: `${repo}/blob/main/docs/mcp.md` },
 						{ label: 'Bill files', link: `${repo}/blob/main/docs/bill-format.md` },
 						{ label: 'Receipt files', link: `${repo}/blob/main/docs/receipt-format.md` },

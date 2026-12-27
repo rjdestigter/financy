@@ -5,63 +5,91 @@ description: Where Financy keeps your finances, and how to back them up or move 
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-<p class="tldr">Your finances live in one file on your Mac. Here's where it is, how to back it up, and what happens if Financy can't read it.</p>
+<p class="tldr">Your finances live in one file on your computer. Here's where it is, how to back it up, and what happens if Financy can't read it.</p>
 
 ![Settings: a list of eight groups, with Accounts open](../../assets/screens/settings.jpg)
 
 ## Where your finances are kept
 
-Everything stays in one folder on your Mac: `~/Library/Application Support/Finances/`.
+The desktop app keeps everything in one folder on your computer:
+
+| System | Folder |
+| --- | --- |
+| Mac | `Library/Application Support/Financy/household`, inside your home folder |
+| Windows | `%APPDATA%\Financy\household` |
+| Linux | `.config/Financy/household`, inside your home folder |
+
+In that folder:
 
 | What | Where |
 | --- | --- |
-| Your finances | One file, `finances.json` |
-| The previous version of that file (your backup) | Beside it, as `finances.backup.json` |
+| Your finances | One file, `household.json` |
+| The version from before your last change (your backup) | Beside it, as `household.backup.json` |
 | PDFs and photos of the bills and pay statements you've added | Beside it too, in a `Documents` folder |
 
-The **Profile** menu keeps separate sets of finances, each in its own file.
+In a browser, your finances are in that browser's own storage for the site. Another browser, or a private window, doesn't
+have them.
 
-## Back up or move to another Mac
+## Keep the file in another folder
+
+The desktop app can keep the file in a folder you choose, such as one that Google Drive keeps in step.
 
 <Steps>
 
 1. Open **Settings › Privacy and data**.
-2. Show the file in Finder from there.
-3. Copy the whole folder the file is in. That's everything, to back up or to move to another Mac.
+2. Under **Where it's kept**, click **Keep it in a folder…**.
+3. Choose the folder.
 
 </Steps>
 
-**Settings › Privacy and data** can also save a copy of the file. Not every copy holds everything:
+Whatever syncs that folder then has a copy too. Your bills and pay statements stay in Financy's own folder.
+
+## Back up or move to another computer
+
+<Steps>
+
+1. Open **Settings › Privacy and data**.
+2. Click **Show the file in its folder**.
+3. Copy the whole folder. That's everything, to back up or to move to another computer.
+
+</Steps>
+
+**Save a copy of everything…**, further down, saves the file alone. So does **Export a copy…** in the menu at the top right.
 
 | Copy | Your finances | Your documents |
 | --- | --- | --- |
-| The whole folder | Yes | Yes |
-| The copy saved from **Settings › Privacy and data** | Yes | No |
-| **Profile › Export a Copy** | Yes | No |
+| The whole folder | Yes, unless you keep the file in another folder | Yes |
+| **Save a copy of everything…** or **Export a copy…** | Yes | No |
+
+To open a copy, choose **Open another file…** in the same menu, or **Open a Financy file…** on the first screen.
+
+<Aside type="caution" title="In a browser, save a copy now and then">
+	Clearing your browser's data for the site deletes your finances. A browser can also clear what a site keeps by itself.
+</Aside>
+
+## Copies Financy keeps by itself
+
+**Kept copies…**, in the menu at the top right, has your finances as they were:
+
+- before you opened another file,
+- when the file changed somewhere else, such as in another tab.
 
 ## When Financy can't read the data file
 
-Financy shows a notice instead of your finances.
+Financy says "This household can't be opened" instead of showing your finances.
 
 | When | Financy says |
 | --- | --- |
 | The data file is damaged, or was edited by hand | "Financy couldn't read this data file" |
-| A newer version of Financy saved it | "This data file is from a newer Financy", and that updating the app opens it |
+| A newer version of Financy saved it | "This data file was made by a newer Financy", and to update the app |
 
 Either way:
 
 - That notice is all you see. None of the file is shown.
-- Financy doesn't change the file or its backup. It won't, until it's opened on a file it can read.
-- Files in the Inbox folder wait there.
+- Financy doesn't change the file or its backup.
 - An AI assistant is told why it can't help.
 
-The notice has these buttons:
-
-| Button | What it does |
-| --- | --- |
-| **Show in Finder** | Shows the file |
-| **Open Another Profile** | Switches to another set of finances. Only there when you have more than one |
-| **Quit Financy** | Quits |
+**Try again** reads the file once more. **Kept copies…** has the backup, to save somewhere.
 
 ## What connects to the internet
 
