@@ -69,6 +69,21 @@ export const AmountInPlace = ({ hidesLabel = false, label, onSave, value }: {
   />
 )
 
+/** An amount that may not be known: left empty, it isn't zero. */
+export const AmountOrNone = ({ label, onSave, placeholder, value }: {
+  readonly label: string; readonly value: Cents | undefined; readonly placeholder: string; readonly onSave: (value: Cents | undefined) => void
+}) => (
+  <Quick
+    label={label} hidesLabel className="input amount" read="decimal" shown={value === undefined ? "" : showCents(value)} placeholder={placeholder}
+    onSave={(typed) => {
+      const read = typed.trim() === "" ? undefined : readAmount(typed)
+      if (read && "problem" in read) return read.problem
+      onSave(read?.amount)
+      return undefined
+    }}
+  />
+)
+
 /** A rate kept as a fraction, typed as a percentage. */
 export const PercentInPlace = ({ label, onSave, value }: { readonly label: string; readonly value: number; readonly onSave: Save<number> }) => (
   <Quick

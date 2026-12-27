@@ -2,7 +2,7 @@ import { Match, Result, Schema } from "effect"
 import {
   type AccountId, type CatalogueItemId, type CategoryId, type Cents, Day, Days, type EntryId, type Moment, Money, remembered, type RowId, type ScheduledItemId
 } from "../../shared-kernel/index.ts"
-import { Account, type CardPaymentKey, type CardPaymentMove, groupOf, type KnownBalance } from "./account.ts"
+import { Account, type CardPaymentKey, type CardPaymentMove, groupOf, type KnownBalance, type CardHabit, isCash } from "./account.ts"
 import { Category } from "./category.ts"
 import {
   accountPostings, areLinesChanged, type AccountPosting, type AdjustmentEntry, Entry, isBalanced, movements, type OpeningEntry,
@@ -180,6 +180,8 @@ export type LedgerCommand =
   | { readonly kind: "freeSettled"; readonly items: ReadonlyArray<ScheduledItemId> }
   /** Takes another account's place in the list, within its group. */
   | { readonly kind: "moveAccount"; readonly account: AccountId; readonly onto: AccountId }
+  /** How a card is paid, and from where. Without either, its payments aren't forecast. */
+  | { readonly kind: "setCardPayment"; readonly card: AccountId; readonly habit: CardHabit | undefined; readonly from: AccountId | undefined }
   /** Whether the day fits is for whoever works the card's payments out. No day puts the payment back on its own. */
   | {
     readonly kind: "moveCardPayment"
@@ -203,6 +205,7 @@ export type LedgerEvent =
   | { readonly kind: "balanceAdjusted"; readonly adjustment: AdjustmentEntry }
   | { readonly kind: "adjustmentsDropped"; readonly account: AccountId; readonly after: Day }
   | { readonly kind: "accountsOrdered"; readonly accounts: ReadonlyArray<AccountId> }
+  | { readonly kind: "cardPaymentSet"; readonly card: AccountId; readonly pays: { readonly habit: CardHabit; readonly from: AccountId } | undefined }
   /** The card's moved payments are these now. */
   | { readonly kind: "cardPaymentsMoved"; readonly card: AccountId; readonly moves: ReadonlyArray<CardPaymentMove> }
 
@@ -531,6 +534,13 @@ const decideRelinkLines = (ledger: Ledger, { from, to }: Extract<LedgerCommand, 
     return now === e ? [] : [{ kind: "entryRestated", entry: now }]
   }))
 
+const decideSetCardPayment = (ledger: Ledger, { card, from, habit }: Extract<LedgerCommand, { kind: "setCardPayment" }>): Decision => {
+  const payer = from === undefined ? undefined : findAccount(ledger, from)
+  if (findAccount(ledger, card)?.kind !== "creditCard" || (from !== undefined && !payer)) return refuse("unknownAccount", "That account isn't there any more.")
+  if (payer && !isCash(payer)) return refuse("unknownAccount", "A card is paid from a bank account.")
+  return Result.succeed([{ kind: "cardPaymentSet", card, pays: habit && payer ? { habit, from: payer.id } : undefined }])
+}
+
 const isFor = (move: CardPaymentMove, key: CardPaymentKey): boolean =>
   key.kind === "statement"
     ? move.kind === "statement" && move.closing === key.closing
@@ -584,6 +594,7 @@ export const decide = (ledger: Ledger, command: LedgerCommand): Decision =>
       freeSettled: (c) => decideFreeSettled(ledger, c),
       setKnownBalance: (c) => decideSetKnownBalance(ledger, c),
       moveAccount: (c) => decideMoveAccount(ledger, c),
+      setCardPayment: (c) => decideSetCardPayment(ledger, c),
       moveCardPayment: (c) => decideMoveCardPayment(ledger, c)
     })
   )
@@ -621,6 +632,14 @@ const evolve = (ledger: Ledger, event: LedgerEvent): Ledger =>
         entries: ledger.entries.filter((x) => !(x.kind === "adjustment" && x.account === e.account && x.day > e.after))
       }),
       accountsOrdered: (e) => ({ ...ledger, accounts: ledger.accounts.toSorted((a, b) => e.accounts.indexOf(a.id) - e.accounts.indexOf(b.id)) }),
+      cardPaymentSet: (e) => ({
+        ...ledger,
+        accounts: ledger.accounts.map((a) => {
+          if (a.id !== e.card) return a
+          const { cardHabit: _, paidFrom: __, ...account } = a
+          return e.pays ? { ...account, cardHabit: e.pays.habit, paidFrom: e.pays.from } : account
+        })
+      }),
       cardPaymentsMoved: (e) => ({
         ...ledger,
         accounts: ledger.accounts.map((a) => {

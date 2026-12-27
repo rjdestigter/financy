@@ -6,6 +6,7 @@ import { HouseholdRepository } from "./application/household-repository.ts"
 import { FileUnreadable } from "./application/refusals.ts"
 import { receiptsAfter } from "./application/receipts.ts"
 import { finishSaving, hasUnsaved, sessionMachine } from "./application/session.ts"
+import { guessProvince } from "./contexts/calendar/index.ts"
 import type { Household } from "./contexts/household/index.ts"
 import { textOf } from "./infrastructure/bank-file-text.ts"
 import { browserFolder } from "./infrastructure/household-file/browser-folder.ts"
@@ -110,6 +111,7 @@ const services: Services = {
     }
   },
   ...(desktop ? { downloads: desktop.downloads } : {}),
+  guessedProvince: () => guessProvince(Intl.DateTimeFormat().resolvedOptions().timeZone) ?? "AB",
   keptIn: desktop ? "in Financy's own folder on this computer" : "in this browser, on this computer"
 }
 

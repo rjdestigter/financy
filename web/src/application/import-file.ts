@@ -33,7 +33,7 @@ export interface Imported {
 
 // ── What's here ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const accountsHere = (h: Household): ReadonlyArray<AccountHere> => {
+export const accountsHere = (h: Household): ReadonlyArray<AccountHere> => {
   const rows = Map.groupBy(register(h.ledger), (r) => r.account), links = new Map(h.importing.links.map((l) => [l.account, l]))
   return h.ledger.accounts.map(({ id, kind, known, name }): AccountHere => {
     const { csv, importKey } = links.get(id) ?? {}, mine = rows.get(id) ?? []
@@ -47,7 +47,7 @@ const accountsHere = (h: Household): ReadonlyArray<AccountHere> => {
   })
 }
 
-const rowsHere = (h: Household): Here => whatIsHere(register(h.ledger).map((r) => ({ account: r.account, day: r.day, amount: r.amount, fingerprint: r.posting.bank?.fingerprint })))
+export const rowsHere = (h: Household): Here => whatIsHere(register(h.ledger).map((r) => ({ account: r.account, day: r.day, amount: r.amount, fingerprint: r.posting.bank?.fingerprint })))
 
 const together = (...commands: ReadonlyArray<HouseholdCommand>): HouseholdCommand => ({ domain: "together", commands })
 const after = (h: Household, command: HouseholdCommand): Result.Result<Household, FileRefusal> =>
@@ -64,7 +64,7 @@ const makeAccounts = ({ accounts, links }: Pick<PlacedFile, "accounts" | "links"
   ...links.map((link): HouseholdCommand => ({ domain: "importing", command: { kind: "link", link } }))
 )
 /** Counted as money for spending unless it's switched off. */
-const isSpendingMoney = (kind: AccountKind): boolean => kind === "chequing" || kind === "savings" || kind === "cash"
+export const isSpendingMoney = (kind: AccountKind): boolean => kind === "chequing" || kind === "savings" || kind === "cash"
 
 // ── Its rows ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -99,7 +99,8 @@ export const calledInFile = ({ accountText }: Pick<UnknownAccount, "accountText"
 /** How many of these rows still wait for a category. */
 const waitingAmong = (h: Household, rows: ReadonlySet<RowId>): number => register(h.ledger).filter((r) => rows.has(r.row) && r.posting.needsReview).length
 
-const withRows = (h: Household, { format, rows }: PlacedFile, file: FileToImport, made: ReadonlyArray<string>, today: Day, fresh: Fresh): Imported => {
+/** Brings rows in, each to the account it's given or that answers to what the file calls it. */
+export const withRows = (h: Household, { format, rows }: Pick<PlacedFile, "format" | "rows">, file: Pick<FileToImport, "name" | "whose">, made: ReadonlyArray<string>, today: Day, fresh: Fresh): Imported => {
   const accounts = accountsHere(h), owners = new Map([...ownersAmong(accounts)(rows), ...(file.whose ?? [])])
   const own = rows.toSorted(oldestFirst).flatMap((row) => {
     const account = findAccount(h.ledger, (row.account ?? owners.get(row.accountText)) as AccountId)
