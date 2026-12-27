@@ -6,6 +6,7 @@ import {
 import { spendingLines } from "../application/budget/forecast-lines.ts"
 import type { Screen } from "../application/arrangement.ts"
 import { markAsDone } from "../application/dealing.ts"
+import { outlook } from "../application/household-forecast.ts"
 import { fileUnder } from "../application/review.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { takesTypedIn } from "../contexts/ledger/index.ts"
@@ -246,7 +247,8 @@ export const CashFlowScreen = ({ account, onOpen, onOpenDay, onPickAccount, onUp
     if (row && page) page.scrollTop = Math.max(0, row.getBoundingClientRect().top - page.getBoundingClientRect().top + page.scrollTop - page.clientHeight / 5)
   }, [account])
 
-  const name = view.account?.name, isSpentFrom = view.account?.kind === "chequing" || view.account?.kind === "creditCard"
+  const name = view.account?.name, budgetAccount = outlook(household, today).dayToDay?.account
+  const isSpentFrom = view.account !== undefined && (view.account.kind === "chequing" || view.account.kind === "creditCard" || view.account.id === budgetAccount)
   const spending = useMemo(() => (isSpentFrom ? spendingLines(household, today) : []), [household, today, isSpentFrom])
   const nothingPast = view.months.every((m) => m.past.length === 0), nothingAhead = view.months.every((m) => m.ahead.length === 0)
 

@@ -1,5 +1,5 @@
 import { Match, Result, Schema } from "effect"
-import { type CategoryId, type Cents, type Day, Money, type PartId } from "../../shared-kernel/index.ts"
+import { type CategoryId, type Cents, type Day, Days, Money, type PartId } from "../../shared-kernel/index.ts"
 import { type Adjustment, bookOf, firstOpenMonth, isClosed, isSameTarget, makeUps, movedInto, room, withBook } from "./book.ts"
 import type { AdjustmentTarget, Budget, CategoryPlan } from "./budget.ts"
 import { monthKey, monthOf, nextMonth } from "./month.ts"
@@ -164,10 +164,11 @@ const closeMonth = (budget: Budget, c: Extract<BudgetingCommand, { kind: "closeM
   const { destination, leftover: amount, to } = c, month = monthOf(c.month)
   if (isClosed(budget, month)) return refuse("closed", "That month is closed already.")
   if (to.kind === "pot" && amount < 0) return refuse("noPot", "A pot can't cover what a month went over by.")
-  const next = firstOpenMonth(budget, month)
+  const next = firstOpenMonth(budget, month), start = to.kind === "pot" ? planOf(budget, to.category).potStart : undefined
   const moves: ReadonlyArray<Move> = amount === 0 ? [] : [
     { month, target: room, amount: Money.negate(amount) },
-    ...(to.kind === "pot" ? [{ month, target: to, amount }] : [{ month: next, target: room, amount }]),
+    // A pot that began later holds nothing from before that.
+    ...(to.kind === "pot" ? [{ month: start === undefined ? month : Days.latest(month, monthOf(start)), target: to, amount }] : [{ month: next, target: room, amount }]),
     ...(to.kind === "plan" ? [{ month: next, target: to, amount }] : [])
   ]
   const after = recorded(budget, written(c, moves)), book = bookOf(after)
