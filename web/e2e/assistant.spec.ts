@@ -115,3 +115,63 @@ test("Claude's desktop app is connected with one click, and the rest of its sett
   await app.close()
   await rm(folder, { recursive: true, force: true })
 })
+
+test("an assistant does the first-run setup, and the person checks it", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "fin-")), launch = () => _electron.launch({
+    args: [...(process.getuid?.() === 0 ? ["--no-sandbox"] : []), "."],
+    env: { ...process.env as Record<string, string>, FINANCY_FOLDER: folder, FINANCY_TODAY: "2026-12-07" }
+  })
+  const first = await launch(), begins = await first.firstWindow(), withIt = { name: "Let your assistant do the setup" }
+  await begins.getByRole("button", { name: "Let an AI assistant set it up" }).click()
+  await expect(begins.getByRole("heading", withIt)).toBeFocused()
+  await expect(begins.getByText("Nothing yet. This fills in as your assistant works.")).toBeVisible()
+  // The other way is one click away while nothing is in it, and so is this one from there.
+  await begins.getByRole("button", { name: "Use the wizard instead" }).click()
+  await expect(begins.getByRole("heading", { level: 1 })).toBeFocused()
+  await begins.getByRole("button", { name: "Back" }).click()
+  await begins.getByRole("button", { name: "Let an AI assistant set it up" }).click()
+  await expect(begins.getByRole("heading", withIt)).toBeVisible()
+  await first.close()
+
+  // It's kept, so an app that's opened again goes on there.
+  const app = await launch(), page = await app.firstWindow(), claude = connector(folder), row = (name: string) => page.locator(".checklist > li", { hasText: name })
+  await expect(page.getByRole("heading", withIt)).toBeVisible()
+  await claude.ask("initialize", { protocolVersion: "2025-06-18", clientInfo: { name: "claude-ai" } })
+  const status = JSON.parse((await claude.call("get_setup_status")).content[0].text)
+  expect([status.firstRunSetupOpen, status.enoughForAForecast]).toEqual([true, false])
+  await expect(page.getByRole("heading", { name: "1. Connected" })).toBeVisible()
+
+  const months = [7, 8, 9, 10, 11].map((m) => `2026-${String(m).padStart(2, "0")}`)
+  const added = await claude.call("add_statement", {
+    account: { name: "Everyday Chequing", kind: "chequing", lastDigits: "4567" }, from: "2026-07-01", to: "2026-11-30", openingBalance: 1000, closingBalance: 5150,
+    rows: months.flatMap((m) => [{ date: `${m}-15`, description: "Payroll Northwind Logistics", amount: 2480 }, { date: `${m}-01`, description: "Rent Maple Court", amount: -1650 }])
+  })
+  expect(added.content[0].text, added.content[0].text).toContain("Everyday Chequing")
+  expect(added.isError).toBe(false)
+  await expect(row("Accounts")).toContainText("1 account: Everyday Chequing. 10 transactions from statements")
+  await expect(row("Regular pay and bills")).toContainText("2 found repeating in your statements. Tick the ones to keep.")
+  await expect(page.getByRole("button", { name: "Use the wizard instead" })).toBeHidden()
+
+  // A question about a switch is asked here too, where the switches are.
+  expect((await claude.call("get_balances")).isError).toBe(true)
+  await page.getByRole("group", { name: "Claude asked to see your balances." }).getByRole("button", { name: "Turn On" }).click()
+  await expect(page.getByRole("switch", { name: "Let assistants see balances, transactions and the budget" })).toBeChecked()
+
+  await page.getByRole("button", { name: "Check what repeats" }).click()
+  await expect(page.getByRole("checkbox")).toHaveCount(2)
+  await page.getByRole("button", { name: "Show my forecast" }).click()
+  await expect(page.getByRole("heading", { name: "You're set. Here are your next six weeks." })).toBeFocused()
+  await page.getByRole("button", { name: "Change the province" }).click()
+  await page.getByRole("button", { name: /Province or territory/ }).click()
+  await page.getByRole("option", { name: "Ontario" }).click()
+  await expect(page.getByText("Holidays and pay dates follow Ontario.").first()).toBeVisible()
+  await page.getByRole("button", { name: "Open Financy" }).click()
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible()
+  await expect.poll(async () => {
+    const { daysOff, preferences, scheduling } = JSON.parse(await readFile(join(folder, "household", "household.json"), "utf8"))
+    return [daysOff.province, preferences.setupPending, preferences.nextSteps, scheduling.items.map((i: { name: string }) => i.name).sort()]
+  }).toEqual(["ON", undefined, true, ["Payroll Northwind Logistics", "Rent Maple Court"]])
+  claude.stop()
+  await app.close()
+  await rm(folder, { recursive: true, force: true })
+})

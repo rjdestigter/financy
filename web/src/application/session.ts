@@ -63,6 +63,8 @@ export type SessionEvent =
   | { readonly type: "putBack" }
   | { readonly type: "undo" }
   | { readonly type: "adopt"; readonly household: Household }
+  /** Back to where a household is set up. The one that's here has nothing in it yet, and its file is there until another takes its place. */
+  | { readonly type: "startOver" }
   | { readonly type: "tell"; readonly notice: Notice }
   | { readonly type: "putNoticeAway" }
   /** Nothing is being typed in: a good moment to see whether the file changed elsewhere. */
@@ -241,7 +243,7 @@ export const sessionMachine = setup({
     },
     /** There's no household here yet. */
     welcome: {
-      entry: assign({ household: undefined, saved: undefined, undo: undefined }),
+      entry: assign({ household: undefined, saved: undefined, undo: undefined, trial: undefined }),
       on: { adopt: "adopting" }
     },
     /** Takes in a household from a file the person picked, or the sample. */
@@ -302,10 +304,11 @@ export const sessionMachine = setup({
           actions: "undo"
         },
         // Only what's in the file is kept as a copy, so changes that aren't yet would go.
-        adopt: { actions: "sayNotNow" }
+        adopt: { actions: "sayNotNow" },
+        startOver: { actions: "sayNotNow" }
       },
       states: {
-        saved: { on: { look: "looking", adopt: "#session.adopting" } },
+        saved: { on: { look: "looking", adopt: "#session.adopting", startOver: "#session.welcome" } },
         looking: {
           on: { adopt: "#session.adopting" },
           invoke: {

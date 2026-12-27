@@ -3,7 +3,7 @@ import { AccountId, Money, type ScheduledItemId } from "../../shared-kernel/inde
 import { Assistance, type AssistanceCommand, handleAssistance } from "../assistance/index.ts"
 import { Biller, type BillingCommand, type BillingRefusal, handleBilling, renewedBy, withoutBillers } from "../billing/index.ts"
 import { Budget, type BudgetingCommand, type BudgetingRefusal, handleBudgeting } from "../budgeting/index.ts"
-import { businessCalendar, DaysOff } from "../calendar/index.ts"
+import { businessCalendar, DaysOff, type Province } from "../calendar/index.ts"
 import { handleImporting, Importing, type ImportingCommand } from "../importing/index.ts"
 import { handleInvestments, Investments, type InvestmentsCommand, type InvestmentsRefusal } from "../investments/index.ts"
 import { findAccount, handle, Ledger, type LedgerCommand, type LedgerRefusal, RateScenario, register, settledBy, settledCount, type SettledRow, settledRows } from "../ledger/index.ts"
@@ -63,16 +63,25 @@ export type PreferencesCommand =
   | { readonly kind: "showNextSteps"; readonly isOn: boolean }
   /** The account day-to-day spending leaves from. */
   | { readonly kind: "setBudgetAccount"; readonly account: AccountId }
+  /** The person has looked at what the first-run setup made, and goes on from there. */
+  | { readonly kind: "finishSetup" }
   /** Which returns every forecast uses. */
   | { readonly kind: "chooseReturns"; readonly scenario: RateScenario }
 
 const changePreferences = (preferences: Preferences, command: PreferencesCommand): Preferences => {
   if (command.kind === "setBudgetAccount") return { ...preferences, budgetAccount: command.account }
   if (command.kind === "chooseReturns") return { ...preferences, rateScenario: command.scenario }
+  if (command.kind === "finishSetup") {
+    const { setupPending: _, ...others } = preferences
+    return { ...others, nextSteps: true }
+  }
   const { importFromDownloads, nextSteps, ...others } = preferences, { isOn, kind } = command
   const takes = kind === "setImportFromDownloads" ? isOn : importFromDownloads === true, shows = kind === "showNextSteps" ? isOn : nextSteps === true
   return { ...others, ...(takes ? { importFromDownloads: true } : {}), ...(shows ? { nextSteps: true } : {}) }
 }
+
+/** Where the household lives, which its holidays and its pay follow. */
+export interface DaysOffCommand { readonly kind: "setProvince"; readonly province: Province }
 
 /** What someone can ask of a household. Each part's commands go to that part: one door for screens and assistants. */
 export type HouseholdCommand =
@@ -88,6 +97,7 @@ export type HouseholdCommand =
   | { readonly domain: "purchases"; readonly command: PurchasesCommand }
   | { readonly domain: "preferences"; readonly command: PreferencesCommand }
   | { readonly domain: "assistance"; readonly command: AssistanceCommand }
+  | { readonly domain: "daysOff"; readonly command: DaysOffCommand }
   /** The plan and everything scheduled, as they were. */
   | { readonly domain: "planned"; readonly was: Planned }
   /** All of them in order, or none. */
@@ -210,6 +220,7 @@ export const change = (h: Household, c: HouseholdCommand): Result.Result<Househo
       retirement: ({ command }) => changeRetirement(h, command),
       investments: ({ command }) => Result.map(handleInvestments(h.investments, command), (investments) => ({ ...h, investments })),
       assistance: ({ command }) => Result.succeed({ ...h, assistance: handleAssistance(h.assistance, command) }),
+      daysOff: ({ command: { province } }) => Result.succeed({ ...h, daysOff: { ...h.daysOff, province } }),
       planned: ({ was }) => backTo(h, was),
       importing: ({ command }) => Result.succeed({ ...h, importing: handleImporting(h.importing, command) }),
       purchases: ({ command }) => changePurchases(h, command),

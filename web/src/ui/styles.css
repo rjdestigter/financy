@@ -347,6 +347,7 @@ main:focus { outline: none; }
 .setup-rail [aria-current] .number { background: var(--acc); color: var(--onAcc); }
 .setup-rail .done:not([aria-current]) .number { background: var(--accSoft); color: var(--acc); }
 .setup-rail .private { display: flex; gap: 10px; margin-top: auto; font-size: 12px; }
+.setup-rail .private svg { flex: none; margin-top: 2px; }
 .setup-page { display: grid; gap: 20px; max-width: 876px; padding: 40px 48px 24px; }
 .setup-page > * { min-width: 0; }
 .setup-page h1 { font-size: 28px; font-weight: 700; line-height: 1.2; }
@@ -392,6 +393,13 @@ main:focus { outline: none; }
 .setup-box .stats { margin-top: 8px; }
 .setup-box .stats .figure { line-height: 26px; }
 .fields.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.setup-page .setup-box.done { background: var(--accSoft); }
+.setup > main > .banner { max-width: 780px; margin: 16px 48px 0; }
+.setup .to-say { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 8px; background: var(--soft); font-weight: 600; }
+.setup .to-say p { flex: 1; min-width: 0; user-select: text; }
+.checklist > li { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 0; }
+.checklist .what { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.checklist .detail { color: var(--mute); }
 .setup-chart { margin-top: 8px; }
 .setup-chart .line { stroke-width: 2.4; }
 .radios { display: grid; gap: 8px; }
@@ -584,6 +592,7 @@ main:focus { outline: none; }
   .setup-rail li button { flex-direction: column; gap: 4px; padding: 6px 2px; font-size: 12px; text-align: center; }
   .setup-page { padding: 24px 16px; }
   .setup-footer { padding: 12px 16px 32px; }
+  .setup > main > .banner { margin: 12px 16px 0; }
   .setup-account { flex-wrap: wrap; }
   .setup-account .what { flex-basis: calc(100% - 48px); }
   .setup-account .button.icon { order: 1; }

@@ -1,11 +1,12 @@
 import { Result } from "effect"
-import { change, type Household } from "../../contexts/household/index.ts"
+import { change, type Household, type HouseholdCommand } from "../../contexts/household/index.ts"
 import { type Account, register } from "../../contexts/ledger/index.ts"
 import { isSure, type RegularItem } from "../../contexts/regularity/index.ts"
 import { type AccountId, type Day, type EntryId, Money, type RowId } from "../../shared-kernel/index.ts"
 import { mainAccount } from "../account-view.ts"
-import type { Fresh } from "../dealing.ts"
+import { type Fresh, together } from "../dealing.ts"
 import { regularItems, scheduleRegular } from "../regular-items.ts"
+import { type CardPayment, habitOf } from "./card-payment.ts"
 import { everydayAccount } from "./first-forecast.ts"
 
 /* What repeats, as the person has gone through it. A tick belongs to the transactions it was put on, as items are found again after each change. */
@@ -52,16 +53,28 @@ export const lookedAt = (looked: ReadonlyArray<Looked>, found: ReadonlyArray<Fou
 export const turned = (found: ReadonlyArray<FoundItem>, one: FoundItem, isOn: boolean): ReadonlyArray<FoundItem> =>
   found.map((f) => (f === one ? { ...f, isOn, isSeen: true, looked: { ...f.looked, isOn } } : f))
 
-/** The household as setting up leaves it, with what was kept scheduled. With no account made, it starts with an empty one. */
-export const finish = (h: Household, found: ReadonlyArray<FoundItem>, { fresh, today }: { readonly today: Day; readonly fresh: () => Fresh }): Household => {
-  const { setupPending: _, ...preferences } = h.preferences, ready: Household = { ...h, preferences: { ...preferences, nextSteps: true } }
-  if (h.ledger.accounts.length > 0) {
-    // Overview follows the first chequing account, so that's the one they were just shown.
-    const main = mainAccount(ready), everyday = everydayAccount(ready)
-    const first = main && everyday?.kind === "chequing" && everyday.id !== main.id
-      ? Result.getOrThrow(change(ready, { domain: "ledger", command: { kind: "moveAccount", account: everyday.id, onto: main.id } })) : ready
-    return found.filter((f) => f.isOn).reduce((so, { item }) => Result.getOrThrow(change(so, scheduleRegular(so, item, fresh()).command)), first)
+/** How a card is paid, as the person said it here. */
+export interface CardPaid { readonly card: AccountId; readonly payment: CardPayment; readonly from: AccountId | undefined }
+
+/** Leaves the setup, with what was kept scheduled. With no account made, the household starts with an empty one. */
+export const finishing = (h: Household, found: ReadonlyArray<FoundItem>, { fresh, today }: { readonly today: Day; readonly fresh: () => Fresh }, cards: ReadonlyArray<CardPaid> = []): HouseholdCommand => {
+  const done: HouseholdCommand = { domain: "preferences", command: { kind: "finishSetup" } }
+  if (h.ledger.accounts.length === 0) {
+    const account: Account = { id: fresh().id() as AccountId, name: "Chequing", kind: "chequing", known: { amount: Money.zero, day: today }, includeInCash: true, waitingForBalance: true }
+    return together([done, { domain: "ledger", command: { kind: "openAccount", account, entry: fresh().id() as EntryId } }])
   }
-  const account: Account = { id: fresh().id() as AccountId, name: "Chequing", kind: "chequing", known: { amount: Money.zero, day: today }, includeInCash: true, waitingForBalance: true }
-  return Result.getOrThrow(change(ready, { domain: "ledger", command: { kind: "openAccount", account, entry: fresh().id() as EntryId } }))
+  // Overview follows the first chequing account, so that's the one they were just shown.
+  const main = mainAccount(h), everyday = everydayAccount(h), isMoved = main && everyday?.kind === "chequing" && everyday.id !== main.id
+  const first = together([
+    done, ...(isMoved ? [{ domain: "ledger", command: { kind: "moveAccount", account: everyday.id, onto: main.id } } as const] : []),
+    ...cards.map(({ card, from, payment }) => ({ domain: "ledger", command: { kind: "setCardPayment", card, habit: habitOf(payment), from } }) as const)
+  ])
+  // Each is scheduled in what the ones before it left.
+  return together(found.filter((f) => f.isOn).reduce<{ readonly so: Household; readonly commands: ReadonlyArray<HouseholdCommand> }>(({ commands, so }, { item }) => {
+    const { command } = scheduleRegular(so, item, fresh())
+    return { so: Result.getOrThrow(change(so, command)), commands: [...commands, command] }
+  }, { so: Result.getOrThrow(change(h, first)), commands: [first] }).commands)
 }
+/** The household as setting up leaves it. */
+export const finish = (h: Household, found: ReadonlyArray<FoundItem>, work: Parameters<typeof finishing>[2], cards?: ReadonlyArray<CardPaid>): Household =>
+  Result.getOrThrow(change(h, finishing(h, found, work, cards)))

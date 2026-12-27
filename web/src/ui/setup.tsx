@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Button, Dialog, FileTrigger, Heading, Modal } from "react-aria-components"
-import { build, dropped, emptyDraft, type SetupDraft } from "../application/setup/draft.ts"
+import { build, dropped, emptyDraft, saying, type SetupDraft } from "../application/setup/draft.ts"
 import { finish, foundItems, type Looked, lookedAt, turned } from "../application/setup/reviewing.ts"
 import type { Province } from "../contexts/calendar/index.ts"
 import type { AccountId } from "../shared-kernel/index.ts"
-import { Check, Eye, Lock, Tray } from "./icons.tsx"
+import { Eye, Hand, Lock, Tray } from "./icons.tsx"
 import { KeptCopies } from "./kept-copies.tsx"
 import { useOpenFile } from "./open-file.ts"
 import { Problem } from "./problem.tsx"
 import { type Session, useServices } from "./services.ts"
 import { SetupAccounts } from "./setup-accounts.tsx"
 import { SetupForecast } from "./setup-forecast.tsx"
-import { DropZone } from "./setup-parts.tsx"
+import { DropZone, SetupRail } from "./setup-parts.tsx"
 import { SetupRegular } from "./setup-regular.tsx"
 import { useDrop } from "./use-importing.tsx"
 
@@ -22,7 +22,6 @@ import { useDrop } from "./use-importing.tsx"
 
 type Step = "welcome" | "accounts" | "regular" | "forecast"
 const steps = [{ id: "accounts", name: "Your accounts" }, { id: "regular", name: "What repeats" }, { id: "forecast", name: "Your forecast" }] as const satisfies ReadonlyArray<{ readonly id: Step; readonly name: string }>
-const at = (step: Step): number => steps.findIndex((s) => s.id === step)
 
 const Private = ({ onClose }: { readonly onClose: () => void }) => {
   const { keptIn } = useServices()
@@ -38,8 +37,10 @@ const Private = ({ onClose }: { readonly onClose: () => void }) => {
   )
 }
 
-const Welcome = ({ onFiles, onStart, problem, session, stillWanted }: {
+const Welcome = ({ onAssistant, onFiles, onStart, problem, session, stillWanted }: {
   readonly session: Session; readonly problem: string | undefined; readonly onFiles: (files: ReadonlyArray<File>) => void; readonly onStart: () => void
+  /** Missing where no assistant can reach. */
+  readonly onAssistant: (() => void) | undefined
   /**
    * Asked when something starts to load, and gives whether it's still wanted once it has. Someone who has gone on to set up their own doesn't want
    * what they left loading, also not when they come back here.
@@ -74,6 +75,7 @@ const Welcome = ({ onFiles, onStart, problem, session, stillWanted }: {
       <p className="hint">From your bank's website, not its phone app: 6 months of each account, as QFX or OFX (it may say Quicken or Money), or else CSV.</p>
       <div className="links">
         <Button className="link" isDisabled={loading === "file"} isPending={loading === "sample"} onPress={() => void load("sample", openSample)}><Eye />Try a sample household</Button>
+        {onAssistant && <Button className="link" isDisabled={loading !== undefined} onPress={onAssistant}><Hand />Let an AI assistant set it up</Button>}
         <Button className="link" onPress={() => setShows("private")}><Lock />What stays private</Button>
         <Button className="link" onPress={onStart}>No downloads? Start without</Button>
       </div>
@@ -93,32 +95,13 @@ const Welcome = ({ onFiles, onStart, problem, session, stillWanted }: {
   )
 }
 
-const Rail = ({ isOpening, onStep, step }: { readonly step: Step; readonly isOpening: boolean; readonly onStep: (step: Step) => void }) => (
-  <nav className="setup-rail" aria-label="Setting up">
-    <p className="app-name">Financy</p>
-    <ol>
-      {steps.map(({ id, name }, i) => {
-        const isDone = at(step) > i
-        return (
-          <li key={id}>
-            <Button className={isDone ? "done" : ""} isDisabled={isOpening} aria-label={`Step ${i + 1}: ${name}${isDone ? ", done" : ""}`} {...(step === id ? { "aria-current": "step" } : {})} onPress={() => onStep(id)}>
-              <span className="number" aria-hidden="true">{isDone ? <Check /> : i + 1}</span>{name}
-            </Button>
-          </li>
-        )
-      })}
-    </ol>
-    <p className="hint private"><Lock />Nothing leaves this computer. No sign-up.</p>
-  </nav>
-)
-
-export const Setup = ({ isOpening, problem, session }: {
-  readonly session: Session; readonly problem: string | undefined
+export const Setup = ({ isOpening, problem, session, startsAt }: {
+  readonly session: Session; readonly problem: string | undefined; readonly startsAt: "welcome" | "accounts"
   /** What was set up, or picked, is being put in place. */
   readonly isOpening: boolean
 }) => {
-  const { fresh, guessedProvince, readText, today: dayNow } = useServices(), today = dayNow()
-  const [step, setStep] = useState<Step>("welcome")
+  const { assistants, fresh, guessedProvince, readText, today: dayNow } = useServices(), today = dayNow()
+  const [step, setStep] = useState<Step>(startsAt)
   const [draft, setDraft] = useState<SetupDraft>(() => emptyDraft(guessedProvince()))
   /** How many lots of files are still being read. */
   const [reading, setReading] = useState(0)
@@ -174,7 +157,8 @@ export const Setup = ({ isOpening, problem, session }: {
       document.title = "Financy"
     }
   }, [])
-  const last = useRef(step)
+  // Coming back from the assistant's way, the keyboard is with what went away.
+  const last = useRef<Step>("welcome")
   useEffect(() => {
     if (last.current === step) return
     last.current = step
@@ -182,17 +166,20 @@ export const Setup = ({ isOpening, problem, session }: {
     page.current?.querySelector<HTMLElement>("h1")?.focus()
   }, [step])
 
+  /** What was dropped so far goes along. The assistant adds to a household, so there's one from here on. */
+  const withAssistant = () => session.send({ type: "adopt", household: { ...household, preferences: { ...household.preferences, setupPending: true } } })
+
   return (
     <div className="setup">
-      <Rail step={step} isOpening={isOpening} onStep={go} />
+      <SetupRail steps={steps} step={step} isOff={isOpening} onStep={go}>Nothing leaves this computer. No sign-up.</SetupRail>
       <main ref={page}>
         <div className="setup-page" inert={isOpening && step !== "welcome"}>
           {step !== "welcome" && problem && <Problem text={problem} />}
-          {step === "welcome" ? <Welcome stillWanted={stillWanted} session={session} problem={problem} onFiles={(some) => void add(some)} onStart={() => go("accounts")} />
+          {step === "welcome" ? <Welcome stillWanted={stillWanted} session={session} problem={problem} onFiles={(some) => void add(some)} onStart={() => go("accounts")} onAssistant={assistants && withAssistant} />
             : step === "accounts" ? <SetupAccounts draft={draft} built={{ accounts, files, household }} onChange={setDraft} onFiles={(some) => void add(some)} />
             : step === "regular"
             ? <SetupRegular found={found} household={household} hasFiles={accounts.some((a) => a.transactions > 0)} onTurn={(one, isOn) => setLooked(lookedAt(looked, turned(found, one, isOn)))} />
-            : ready && <SetupForecast household={ready} accounts={accounts} draft={draft} unseen={unseen} onChange={setDraft} today={today} onAccounts={() => go("accounts")} onProvince={(province: Province) => setDraft({ ...draft, province })} />}
+            : ready && <SetupForecast household={ready} accounts={accounts} province={draft.province} unseen={unseen} onSay={(card, more) => setDraft(saying(draft, card.key, more))} today={today} onAccounts={() => go("accounts")} onProvince={(province: Province) => setDraft({ ...draft, province })} />}
         </div>
         {step !== "welcome" && (
           <footer className="setup-footer">

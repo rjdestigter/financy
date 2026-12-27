@@ -12,6 +12,8 @@ import type { Province } from "../contexts/calendar/index.ts"
 import type { Household } from "../contexts/household/index.ts"
 import type { Day, EntryId, Moment } from "../shared-kernel/index.ts"
 
+export interface AssistantsHere { readonly desk: Desk; readonly connecting: ConnectingApps }
+
 /** What the screens need from outside. They get it here, so they never reach for a clock, a disk or a file format. */
 export interface Services {
   readonly today: () => Day
@@ -44,7 +46,7 @@ export interface Services {
   /** Signs in to Wealthsimple and reads there. Only the desktop app can. */
   readonly wealthsimple?: Wealthsimple
   /** Where assistants are answered, and what connects them. Only the desktop app has these. */
-  readonly assistants?: { readonly desk: Desk; readonly connecting: ConnectingApps }
+  readonly assistants?: AssistantsHere
   /** Works out what a retirement plan does, away from the window. */
   readonly planner: Planner
   /** Where this computer's clock says it is, for a new household. */

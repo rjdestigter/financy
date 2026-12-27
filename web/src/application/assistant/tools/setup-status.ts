@@ -1,14 +1,15 @@
 import { monthOf, planRows } from "../../../contexts/budgeting/index.ts"
 import { provinceNames } from "../../../contexts/calendar/index.ts"
-import { type Household, jobsOf, schedulingFacts } from "../../../contexts/household/index.ts"
+import { type Household, jobsOf } from "../../../contexts/household/index.ts"
 import { kindName } from "../../../contexts/importing/index.ts"
 import { type Account, isCash, isImported, register, type RegisterRow } from "../../../contexts/ledger/index.ts"
 import { yearTables } from "../../../contexts/payroll/index.ts"
-import { goesOn, type ScheduledItem, timesAYear } from "../../../contexts/scheduling/index.ts"
+import type { ScheduledItem } from "../../../contexts/scheduling/index.ts"
 import { isOn, switchNames } from "../../../contexts/assistance/index.ts"
 import { type AccountId, type Day, Days } from "../../../shared-kernel/index.ts"
 import { billersHere } from "../../bills/history.ts"
 import { budgetFor } from "../../budget/budget.ts"
+import { type Regular, regularIn, regularWords } from "../../setup/scheduled-already.ts"
 import { type Asked, nothing, shows, tool, whereSwitches } from "../tool.ts"
 import { counted, iso, mediumDate } from "../words.ts"
 
@@ -62,18 +63,10 @@ const statements = ({ ledger: { accounts: all } }: Household, rows: ReadonlyArra
     "The person downloads each account's transactions from their bank's website as CSV, OFX or QFX (a few months is enough) and drops the files on the app window. For a statement they have only as a PDF or on paper, read it and use add_statement.", true)
 }
 
-interface Regular { readonly income: ReadonlyArray<ScheduledItem>; readonly expense: ReadonlyArray<ScheduledItem>; readonly transfer: ReadonlyArray<ScheduledItem>; readonly over: ReadonlyArray<ScheduledItem> }
-/** What still repeats. A one-time item, or one past its last date, puts nothing regular in the forecast. */
-const regularIn = (h: Household, today: Day): Regular => {
-  const { calendar } = schedulingFacts(h), active = h.scheduling.items.filter((i) => i.isActive), repeats = (i: ScheduledItem) => timesAYear(i.schedule) !== undefined && goesOn(i.schedule, today, calendar)
-  const of = (kind: ScheduledItem["flow"]["kind"]) => active.filter((i) => i.flow.kind === kind && repeats(i))
-  return { income: of("income"), expense: of("expense"), transfer: of("transfer"), over: active.filter((i) => !repeats(i)) }
-}
-const regularItems = ({ expense, income, over, transfer }: Regular): Part => {
-  const n = income.length + expense.length + transfer.length
-  const some = [...(income.length > 0 ? [counted(income.length, "income")] : []), ...(expense.length > 0 ? [counted(expense.length, "bill or payment", "bills and payments")] : []), ...(transfer.length > 0 ? [counted(transfer.length, "transfer")] : [])]
+const regularItems = (regular: Regular): Part => {
+  const { expense, income, over, transfer } = regular, n = income.length + expense.length + transfer.length
   return part("regularItems", "Regular income and bills", n === 0 ? "not yet" : income.length === 0 || expense.length === 0 ? "partly" : "set up", [
-    n === 0 ? "Nothing is scheduled." : `${some.join(", ")} scheduled.`, ...(n > 0 && income.length === 0 ? ["No income is scheduled, so the forecast only goes down."] : []),
+    n === 0 ? "Nothing is scheduled." : `${regularWords(regular)} scheduled.`, ...(n > 0 && income.length === 0 ? ["No income is scheduled, so the forecast only goes down."] : []),
     ...(n > 0 && expense.length === 0 ? ["No bill or payment is scheduled."] : []), ...(over.length > 0 ? [`Not counted, being one-time or past their last date: ${names(over)}.`] : [])
   ].join(" "), "find_regular_items lists what repeats in the statements, and schedule_regular_items schedules the ones the person keeps (the first-run setup's “What repeats” step does the same on screen). set_up_biller adds a utility bill and add_pay_statement links pay to its income. Anything the statements don't show, the person adds on the app's Scheduled screen.", true)
 }
