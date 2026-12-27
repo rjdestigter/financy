@@ -1,7 +1,4 @@
 import Foundation
-#if canImport(Android)
-import Android
-#endif
 
 /// Worker slots shared by every run of the checks on this machine, so that several runs at once (from several
 /// worktrees, say) share half the cores between them instead of each taking half.

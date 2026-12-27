@@ -16,7 +16,7 @@ import { RetirementPlan } from "../../contexts/retirement/index.ts"
 import { Amount, AmountStep, Ends, MonthDay, PaymentMove, Recurrence, Rise, Season } from "../../contexts/scheduling/index.ts"
 
 /*
- * The shape of a version 5 file: what the Mac and Android apps write. Nothing past this folder knows it.
+ * The shape of a version 5 file: what the Mac app writes. Nothing past this folder knows it.
  * Its choices are objects with one key, the choice's name, with unnamed values inside as `_0` and `_1`.
  */
 

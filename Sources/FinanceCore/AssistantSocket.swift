@@ -3,8 +3,6 @@ import Foundation
 import Darwin
 #elseif canImport(Glibc)
 import Glibc
-#elseif canImport(Android)
-import Android
 #endif
 
 // The local connection between financy-mcp and the running app: a Unix domain socket beside the data file
@@ -217,8 +215,7 @@ public enum AssistantSocket {
     }
 
     #if !canImport(Darwin)
-    /// Glibc spells SOCK_STREAM as an enum and Android's Bionic as a number: either way, the number `socket` takes.
-    static func socketType(_ type: Int32) -> Int32 { type }
+    /// Glibc spells SOCK_STREAM as an enum: the number `socket` takes.
     static func socketType<T: RawRepresentable>(_ type: T) -> Int32 where T.RawValue: BinaryInteger { Int32(type.rawValue) }
     #endif
 
@@ -247,10 +244,8 @@ public enum AssistantSocket {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { p in
                 #if canImport(Darwin)
                 Darwin.connect(fd, p, socklen_t(MemoryLayout<sockaddr_un>.size))
-                #elseif canImport(Glibc)
-                Glibc.connect(fd, p, socklen_t(MemoryLayout<sockaddr_un>.size))
                 #else
-                Android.connect(fd, p, socklen_t(MemoryLayout<sockaddr_un>.size))
+                Glibc.connect(fd, p, socklen_t(MemoryLayout<sockaddr_un>.size))
                 #endif
             }
         }
@@ -320,10 +315,8 @@ public enum AssistantSocket {
         chmod(path, 0o600)
         #if canImport(Darwin)
         let listening = Darwin.listen(fd, 8)
-        #elseif canImport(Glibc)
-        let listening = Glibc.listen(fd, 8)
         #else
-        let listening = Android.listen(fd, 8)
+        let listening = Glibc.listen(fd, 8)
         #endif
         guard listening == 0 else { close(fd); throw AssistantError("Couldn't listen on \(path) (\(errno)).") }
         let uid = getuid()

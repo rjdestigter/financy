@@ -1,8 +1,4 @@
 import Foundation
-#if canImport(Android)
-// Foundation brings in the C library on the Mac and Linux, not on Android.
-import Android
-#endif
 import FinanceCore
 
 /// The connection between an AI app's connector (financy-mcp) and the app, and the inbox older connectors used.

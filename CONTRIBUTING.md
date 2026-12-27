@@ -127,8 +127,8 @@ one to three minutes, most of it the build. Skip the hook for one push with `git
 ### On GitHub
 
 GitHub runs the workflow `.github/workflows/checks.yml` on `main`, on pull requests, and on any branch when you start
-it by hand from the Actions tab (Run workflow). On pull requests only the three jobs on GitHub's Linux machines run,
-and only when the pull request changes something they build or read: GitHub's Macs are often all busy, and the Mac jobs were cancelled
+it by hand from the Actions tab (Run workflow). On pull requests only the job on GitHub's Linux machines runs,
+and only when the pull request changes something it builds or reads: GitHub's Macs are often all busy, and the Mac jobs were cancelled
 before they started about one run in five. The hook above does what the first Mac job does.
 
 - **Checks**, on a Mac, not on pull requests: everything built in release mode with the toolchain the app is
@@ -144,15 +144,11 @@ before they started about one run in five. The hook above does what the first Ma
   folder instead of moving it to the Trash, and uses Glibc for the assistant socket. Anything Apple-only in
   `FinanceCore` (Security, Darwin, `FileManager.trashItem`) goes behind `#if canImport(…)`, with the Mac's
   behaviour kept as it is.
-- **Checks on Android**: the same, built with the Swift SDK for Android and run on an Android emulator
-  (`scripts/android-checks.sh`).
-- **Android app**: the phone app in `android/`, built, with its unit tests and its Compose tests on an emulator
-  ([docs/android.md](docs/android.md)).
 
 A job that shows as cancelled with no steps never got a machine from GitHub. Re-run it; there's nothing to fix.
 
 Some of GitHub's machines take twice as long as others, so a job's time limit has to fit the slowest: 45 minutes for
-the Linux checks and 60 for the Android ones.
+the Linux checks.
 
 ## The guide
 

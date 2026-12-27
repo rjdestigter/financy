@@ -1,7 +1,7 @@
 name: Checks
 
-# On pull requests, on main, and when started by hand (Run workflow) on any branch: runs the checks on Linux and on
-# an Android emulator, and builds and tests the Android app, all on GitHub's Linux machines, which are seldom busy.
+# On pull requests, on main, and when started by hand (Run workflow) on any branch: runs the checks on Linux,
+# on one of GitHub's Linux machines, which are seldom busy.
 # On main and by hand only: runs the checks on a Mac, and builds the app with last year's Xcode. Not on pull requests:
 # GitHub's Macs are often all busy and those jobs are cancelled before they start, so the checks run on your own Mac
 # before each push instead (scripts/git-hooks/pre-push, see CONTRIBUTING.md).
@@ -19,8 +19,6 @@ on:
       - Package.resolved
       - docs/app-states.md
       - docs/example-receipt.json
-      - android/**
-      - scripts/android-*.sh
       - .github/workflows/checks.yml
   workflow_dispatch:
 
@@ -90,125 +88,6 @@ jobs:
           grep -E "✘|failed|passed" checks.txt || true
           echo "Linux: $(grep -c '^✔' checks.txt) checks passed, $(grep -c '^✘' checks.txt) failed" >> "$GITHUB_STEP_SUMMARY"
           exit "${status:-0}"
-
-  android:
-    name: Checks on Android
-    # The engine and its checks built with the Swift SDK for Android (the same Swift as the Linux job, in the same
-    # image) and run on an Android emulator: proof the engine can run inside a phone version of the app.
-    # scripts/android-checks.sh does the building and the running.
-    runs-on: ubuntu-24.04
-    # The slower machines need more than 45 minutes, as in the Linux job.
-    timeout-minutes: 60
-    env:
-      SWIFT_IMAGE: swift:6.4.3-noble@sha256:2bc2056cd84d930f86b8a292858f7696b0e469e95d06cd74f4a542666dd32222
-      API_LEVEL: 34
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # The NDK the Swift SDK for Android builds against: the newest r30 from Google, checksummed by sdkmanager.
-      - name: Android NDK
-        run: |
-          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          ndk=$("$sdkmanager" --list 2>/dev/null | grep -o 'ndk;30\.[0-9.]*' | sort -V | tail -1)
-          [[ -n "$ndk" ]] || { echo "No NDK r30 on Google's list"; "$sdkmanager" --list | grep 'ndk;'; exit 1; }
-          echo "Installing $ndk"
-          yes | "$sdkmanager" --install "$ndk" > /dev/null
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/${ndk/;//}" >> "$GITHUB_ENV"
-
-      - name: Build the checks for Android
-        run: |
-          docker run --rm -v "$PWD:/data/local/tmp/financy" -v "$ANDROID_NDK_HOME:/ndk:ro" -e ANDROID_NDK_HOME=/ndk \
-            "$SWIFT_IMAGE" /data/local/tmp/financy/scripts/android-checks.sh build
-
-      # The emulator needs /dev/kvm, which the runner's user can't open by default.
-      - name: Let the emulator use KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Run the checks on an emulator
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        with:
-          api-level: ${{ env.API_LEVEL }}
-          target: default
-          arch: x86_64
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: scripts/android-checks.sh run
-
-      - name: Checks summary
-        run: scripts/android-checks.sh verdict
-
-  android-app:
-    name: Android app
-    # The phone app in android/: its native libraries built in the Swift image (scripts/android-libs.sh), then the
-    # APK, its unit tests and its Compose tests on an Android emulator, and the release APK (unsigned), which R8
-    # shrinks (.github/workflows/android.yml makes the one a release carries).
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    env:
-      SWIFT_IMAGE: swift:6.4.3-noble@sha256:2bc2056cd84d930f86b8a292858f7696b0e469e95d06cd74f4a542666dd32222
-      API_LEVEL: 34
-      # Relative to android/app, where the Gradle task buildFinanceLibs copies them from.
-      LIBS: build/financy-libs
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # As in the "Checks on Android" job.
-      - name: Android NDK
-        run: |
-          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          ndk=$("$sdkmanager" --list 2>/dev/null | grep -o 'ndk;30\.[0-9.]*' | sort -V | tail -1)
-          [[ -n "$ndk" ]] || { echo "No NDK r30 on Google's list"; "$sdkmanager" --list | grep 'ndk;'; exit 1; }
-          echo "Installing $ndk"
-          yes | "$sdkmanager" --install "$ndk" > /dev/null
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/${ndk/;//}" >> "$GITHUB_ENV"
-
-      - name: Build the native libraries
-        run: |
-          docker run --rm -v "$PWD:/src" -v "$ANDROID_NDK_HOME:/ndk:ro" -e ANDROID_NDK_HOME=/ndk "$SWIFT_IMAGE" \
-            bash -c "cd /src && scripts/android-checks.sh sdk && scripts/android-libs.sh android/app/$LIBS \
-              && chmod -R a+rwX .build android/app/build"
-
-      - name: Build the app and run its unit tests
-        working-directory: android
-        run: |
-          export JAVA_HOME="$JAVA_HOME_17_X64"
-          ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest \
-            :app:assembleRelease -Pfinancy.jniLibs="$LIBS"
-
-      # The emulator needs /dev/kvm, which the runner's user can't open by default.
-      - name: Let the emulator use KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Run the Compose tests on an emulator
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        with:
-          api-level: ${{ env.API_LEVEL }}
-          target: default
-          arch: x86_64
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          working-directory: android
-          script: JAVA_HOME="$JAVA_HOME_17_X64" ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pfinancy.jniLibs="$LIBS"
-
-      - name: Tests summary
-        if: always()
-        working-directory: android/app/build
-        run: |
-          count() { cat $1 2>/dev/null | grep -o "$2=\"[0-9]*\"" | grep -o '[0-9]*' | paste -sd+ - | bc; }
-          unit=test-results/testDebugUnitTest/*.xml
-          ui=outputs/androidTest-results/connected/debug/*.xml
-          echo "Android app: unit tests $(count "$unit" tests) run, $(count "$unit" failures) failed;" \
-            "Compose tests $(count "$ui" tests) run, $(count "$ui" failures) failed" | tee -a "$GITHUB_STEP_SUMMARY"
 
   older-xcode:
     name: Builds with Xcode 26
