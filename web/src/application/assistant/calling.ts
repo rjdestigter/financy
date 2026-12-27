@@ -14,7 +14,7 @@ export type Called =
 
 /** A tool that could have changed something says that it didn't. */
 export const withNothingChanged = (tool: ToolName, why: string): string =>
-  onlyLooks(tool) || /\b[Nn]othing (was )?\w+\.$/.test(why) ? why : `${why} Nothing was ${tool.startsWith("add_") && wordsOf(tool).kind === "adds" ? "added" : "changed"}.`
+  onlyLooks(tool) || /\b[Nn]othing (was )?\w+( up)?\.$/.test(why) ? why : `${why} Nothing was ${tool === "set_up_mortgage" ? "set up" : tool.startsWith("add_") && wordsOf(tool).kind === "adds" ? "added" : "changed"}.`
 
 export const callTool = (name: string, sent: unknown, asked: Asked): Called => {
   const tool = isTool(name) ? tools[name] : undefined

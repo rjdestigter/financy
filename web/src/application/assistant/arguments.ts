@@ -81,6 +81,12 @@ export const money = (description = "Dollars, e.g. 12.98"): Argument<Cents | und
 
 export const number = (description?: string): Argument<number | undefined> =>
   argument({ type: "number" }, description, "a number", (sent) => (typeof sent === "number" && Number.isFinite(sent) ? sent : undefined))
+/** A yearly rate, "4.29%" too. */
+export const percent = (description: string): Argument<number | undefined> =>
+  argument({ type: "number" }, description, "the yearly rate in percent: 4.29 for 4.29%", (sent) => {
+    const rate = typeof sent === "string" && /^\d+(\.\d+)?\s*%?$/.test(sent.trim()) ? Number.parseFloat(sent) : sent
+    return typeof rate === "number" && Number.isFinite(rate) ? rate : undefined
+  })
 export const whole = (description: string, from: number, to: number): Argument<number | undefined> =>
   argument({ type: "integer" }, description, `a whole number from ${from} to ${to}`, (sent) =>
     typeof sent === "number" && Number.isInteger(sent) && sent >= from && sent <= to ? sent : undefined)

@@ -37,7 +37,7 @@ export interface StatementRow {
 /** How long before a row its payment can have been due, and how long after, in days. */
 export const recognisedFrom = 9, recognisedThrough = 6
 /** The same without any words to go by. */
-const withoutWords = 3
+export const withoutWords = 3
 
 const room = (expected: number, isRough: boolean): number =>
   isRough ? Math.max(Math.trunc(expected * 45 / 100), 2_000) : Math.max(Math.trunc(expected / 50), 100)

@@ -1,8 +1,9 @@
 import { type Household, type HouseholdCommand, jobsOf } from "../../contexts/household/index.ts"
-import type { Category, CategoryRole } from "../../contexts/ledger/index.ts"
+import type { CategoryRole } from "../../contexts/ledger/index.ts"
 import { type Job, mostGross } from "../../contexts/payroll/index.ts"
 import { type ScheduledItem, timesAYear } from "../../contexts/scheduling/index.ts"
-import { type CategoryId, type Cents, type Day, Money, nameKey, type ScheduledItemId } from "../../shared-kernel/index.ts"
+import { type CategoryId, type Cents, type Day, Money, type ScheduledItemId } from "../../shared-kernel/index.ts"
+import { hasNoRole, withRole } from "../category-roles.ts"
 import { type Dealing, doing, type Fresh, refuse, together } from "../dealing.ts"
 import { inflationOf } from "../looking-ahead.ts"
 
@@ -24,15 +25,8 @@ const groupName = "Payroll deductions"
 /** The categories that a pay needs and that aren't here yet. One that has the name already gets the job. */
 export const categoriesForPay = ({ ledger: { categories } }: Household, { id }: Pick<Fresh, "id">): ReadonlyArray<HouseholdCommand> => {
   const has = (role: CategoryRole): boolean => categories.some((c) => c.role === role)
-  const isNamed = (name: string) => (c: Category): boolean => c.role === undefined && nameKey(c.name) === nameKey(name)
-  const inside = (group: CategoryId | undefined) => categories.filter((c) => c.kind === "inside" && c.parent === group)
-  const under = (group: CategoryId, role: CategoryRole, name: string): ReadonlyArray<HouseholdCommand> => {
-    const there = inside(group).find(isNamed(name))
-    return has(role) ? [] : [{
-      domain: "ledger", command: there ? { kind: "giveRole", category: there.id, role } : { kind: "addCategory", category: { id: id() as CategoryId, name, parent: group, role } }
-    }]
-  }
-  const income = categories.find((c) => c.kind === "top" && c.isIncome), group = categories.find((c) => c.kind === "top" && isNamed(groupName)(c))
+  const under = (group: CategoryId, role: CategoryRole, name: string) => withRole(categories, group, role, name, id)
+  const income = categories.find((c) => c.kind === "top" && c.isIncome), group = categories.find((c) => c.kind === "top" && hasNoRole(c, groupName))
   const missing = offThePay.filter(([role]) => !has(role)), of = group?.id ?? (id() as CategoryId)
   return [
     ...(income ? under(income.id, "salary", "Salary") : []),

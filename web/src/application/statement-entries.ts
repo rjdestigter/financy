@@ -7,7 +7,8 @@ import {
   postingFor, refiled, type RecordedEntry, register, type RegisterRow, registerRows, type RowPart, type Settles, withAmount, withTheBanksSide, withoutOtherSide
 } from "../contexts/ledger/index.ts"
 import { paymentOn, splitter } from "../contexts/mortgage/index.ts"
-import { amountOn, isRoughlyMatched, occurrences, paymentsNear, type Recognisable, recognise, recognisedFrom, recognisedThrough, scheduledAmount } from "../contexts/scheduling/index.ts"
+import { answered } from "../contexts/regularity/index.ts"
+import { amountOn, isIn, isRoughlyMatched, occurrences, paymentsNear, type Recognisable, recognise, recognisedFrom, recognisedThrough, scheduledAmount, withoutWords } from "../contexts/scheduling/index.ts"
 import { type AccountId, type CategoryId, type Cents, type Day, Days, type EntryId, type LineId, Money, type RowId, type ScheduledItemId } from "../shared-kernel/index.ts"
 import type { Fresh } from "./dealing.ts"
 import { asLines, chargedOn, comesFromBills } from "./bills/expected-bills.ts"
@@ -213,12 +214,54 @@ export const statementEntries = (h: Household, rows: ReadonlyArray<NewRow>, { id
 export const splitAgain = (h: Household, { id }: Fresh): HouseholdCommand | undefined => {
   const now: Working = new Map()
   splitPayments(h, now, id)
-  const revised = [...now.values()].flatMap((e) => e ?? []), sides = revised.reduce((n, e) => n + accountPostings(e).length, 0)
-  return revised.length === 0 ? undefined
-    : { domain: "ledger", command: { kind: "recordStatement", added: [], revised, removed: [], adjustments: Array.from({ length: 2 * sides + 2 * revised.length }, () => id() as EntryId) } }
+  return revising(now, id)
 }
 
+/** Every entry that's changed, as it is now, or undefined for one that goes. */
 type Working = Map<EntryId, RecordedEntry | undefined>
+
+/** What's here already, as it's now said to be. */
+const revising = (now: Working, id: Fresh["id"]): HouseholdCommand | undefined => {
+  const revised = [...now.values()].flatMap((e) => e ?? []), removed = [...now].flatMap(([entry, e]) => (e ? [] : [entry]))
+  // One for each account an entry was in, and is in now: two at the most.
+  const adjustments = Array.from({ length: 4 * now.size }, () => id() as EntryId)
+  return now.size === 0 ? undefined : { domain: "ledger", command: { kind: "recordStatement", added: [], revised, removed, adjustments } }
+}
+
+export interface TiedPayments { readonly command: HouseholdCommand; readonly count: number }
+/**
+ * Says of what's here already that it's the mortgage's regular payments: for exactly what's paid, near a day it was due, and by its words
+ * when those are known. Each becomes a move to the mortgage, split into what it's made of. Lines that someone wrote stay.
+ */
+export const tiedToMortgage = (h: Household, { id }: Fresh): TiedPayments | undefined => {
+  const { ledger: { categories, entries }, mortgage } = h
+  if (!mortgage) return undefined
+  const { accountID, matchText, payer, rule } = { ...mortgage, matchText: mortgage.paymentMatchText.filter((t) => t !== ""), payer: mortgage.payFromAccountID, rule: mortgage.paymentRuleID }
+  const before = new Map(entries.flatMap((e) => (e.kind === "recorded" ? [[e.id, e] as const] : [])))
+  const staysHome = (r: RegisterRow): boolean => accountPostings(before.get(r.entry)!).every((p) => p.account === payer || p.account === accountID)
+  const open = register(h.ledger).filter((r) =>
+    r.account === payer && r.amount < 0 && !r.posting.settles && -r.amount === paymentOn(mortgage, r.day)?.amount && staysHome(r) && (matchText.length === 0 || isIn(`${r.payee} ${r.memo}`, matchText))
+  ).toSorted((a, b) => a.day - b.day)
+  const days = open.map((r) => r.day), first = days[0], last = days.at(-1), within = matchText.length === 0 ? withoutWords : recognisedThrough
+  if (first === undefined || last === undefined) return undefined
+  const due = answered(days, occurrences(mortgage.paymentSchedule, Days.addDays(first, -within), Days.addDays(last, within), businessCalendar(h.daysOff)), within)
+  const now: Working = new Map(), tied = open.filter((_, i) => due[i])
+  open.forEach((r, i) => {
+    const nominal = due[i]?.nominal, was = before.get(r.entry)!
+    if (nominal === undefined) return
+    const isTheirs = r.parts.some((p) => p.line && !p.line.workedOut) || accountPostings(was).length > 1
+    const filed = isTheirs ? was : refiled(was, r.row, { category: categoryIn(categories, "mortgage"), isMove: true })
+    now.set(r.entry, { ...filed, postings: filed.postings.map((p) => {
+      if (p.to !== "account" || p.row !== r.row) return p
+      const { awaitingReview: _, needsReview: __, ...posting } = p
+      return { ...posting, settles: { item: rule, nominal } }
+    }) })
+  })
+  joinTransfers(h, before, now, new Set(tied.map((r) => r.row)), days)
+  splitPayments(h, now, id)
+  const command = revising(now, id)
+  return command && { command, count: tied.length }
+}
 
 /**
  * A transfer's two sides, whichever a bank showed first, become one move. For a scheduled one that's the row that stands for

@@ -14,6 +14,8 @@ export type TermDetails = {
 export type ExtraDetails = Partial<Omit<ExtraPlan, "id">>
 
 export type MortgageCommand =
+  /** A mortgage where there's none. A household has one. */
+  | { readonly kind: "setUp"; readonly mortgage: Mortgage }
   /** What's owed, as known on a day. Its account is told the same, which is what the rest is for. */
   | {
     readonly kind: "setBalance"; readonly owed: Cents; readonly known: Day; readonly since?: HeldBalance | undefined
@@ -30,7 +32,7 @@ export type MortgageCommand =
   | { readonly kind: "removeExtra"; readonly extra: ScheduledItemId }
 
 export class MortgageRefusal extends Schema.TaggedError<MortgageRefusal>()("MortgageRefusal", {
-  reason: Schema.Literals(["noMortgage", "newerBalance", "badFigure", "badDates", "unknownPayment", "unknownExtra", "noName"]),
+  reason: Schema.Literals(["noMortgage", "alreadySetUp", "newerBalance", "badFigure", "badDates", "unknownPayment", "unknownExtra", "noName"]),
   message: Schema.String
 }) {}
 type Decided<A> = Result.Result<A, MortgageRefusal>
@@ -39,7 +41,7 @@ const refuse = (reason: MortgageRefusal["reason"], message: string) => Result.fa
 // ── Whether a payment covers its interest ───────────────────────────────────────────────────────────────────────────
 
 /** About what one regular payment has of interest in it, at today's balance and rate. */
-export const interestPerPayment = (m: Mortgage): Cents | undefined => {
+export const interestPerPayment = (m: Pick<Mortgage, "annualRate" | "balance" | "compounding" | "daysPerYear" | "paymentSchedule">): Cents | undefined => {
   const times = timesAYear(m.paymentSchedule)
   return times === undefined ? undefined : Money.rounded(m.balance * dailyRate(m) * 365 / times)
 }
@@ -114,7 +116,13 @@ const edited = (m: Mortgage, details: TermDetails): Mortgage =>
 
 const noExtra = () => refuse("unknownExtra", "That extra payment isn't there any more.")
 
+const setUp = (m: Mortgage): Decided<Mortgage> =>
+  m.balance <= 0 ? refuse("badFigure", "What's owed should be more than zero.")
+    : m.payments.length === 0 ? refuse("unknownPayment", "A mortgage needs its regular payment.")
+    : Result.flatMap(Result.all(m.payments.map(checkedPayment)), (payments) => checkedTerms({ ...m, payments }))
+
 export const handle = (m: Mortgage | undefined, command: MortgageCommand, calendar: BusinessCalendar): Decided<Mortgage> => {
+  if (command.kind === "setUp") return m ? refuse("alreadySetUp", "A mortgage is set up already.") : setUp(command.mortgage)
   if (!m) return refuse("noMortgage", "There's no mortgage set up.")
   return Match.value(command).pipe(Match.discriminatorsExhaustive("kind")({
     setBalance: ({ isCorrection, known, owed, since, today }): Decided<Mortgage> => {

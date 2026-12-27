@@ -47,7 +47,7 @@ export type ExtraPlan = Mortgage["extras"][number]
 export type RegularPayment = Mortgage["payments"][number]
 
 /** Interest for one day. A Canadian fixed mortgage compounds twice a year, so its days are worked back from that. */
-export const dailyRate = ({ annualRate: r, compounding, daysPerYear: n }: Mortgage): number =>
+export const dailyRate = ({ annualRate: r, compounding, daysPerYear: n }: Pick<Mortgage, "annualRate" | "compounding" | "daysPerYear">): number =>
   compounding === "semiAnnual"
     ? Math.pow(1 + r / 2, 2 / n) - 1
     : compounding === "monthly"
