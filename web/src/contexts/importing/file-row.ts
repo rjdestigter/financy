@@ -22,6 +22,8 @@ export interface FileRow {
   readonly isBalanceOnly?: true
   /** What it is by itself, whatever it's called. What the household says of it goes before this. */
   readonly filedAs?: { readonly kind: "move" } | { readonly kind: "category"; readonly category: CategoryId }
+  /** The account here that a move went to or came from, when what was read says so. */
+  readonly otherAccount?: AccountId
 }
 
 /** What a file's columns leave open. */
