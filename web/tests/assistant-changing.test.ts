@@ -154,6 +154,8 @@ describe("categorize_transaction", () => {
     const twice = bring(waiting, ["2026-12-05", "KIOSK 9", -7])
     expect(whyNot(twice, "categorize_transaction", { payee: "kiosk", date: "2026-12-05", category: "Coffee" })).toBe("2 transactions on Dec 5, 2026 match. Give the `amount` too. Nothing was changed.")
     expect(does(twice, "categorize_transaction", { payee: "kiosk", date: "2026-12-05", amount: 7, category: "Coffee" }).text).toContain("(−$7.00 from Everyday Chequing)")
+    const { row: id } = row(twice, "KIOSK 9"), guess = (amount: number) => does(twice, "categorize_transaction", { id, amount, category: "Coffee" }).text
+    expect([guess(1).includes("$"), guess(7).includes("−$7.00")]).toEqual([false, true])
   })
   it("leaves lines, moves and what's right already alone", () => {
     const as = (payee: string, category = "Coffee") => ({ id: row(start, payee).row, category })
