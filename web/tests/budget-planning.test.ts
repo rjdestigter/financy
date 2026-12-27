@@ -270,6 +270,13 @@ describe("what's in the month", () => {
     const { groceries, h, hobbies } = smallHome({ estimate: true }), r = rowFor(h, hobbies), all = entriesIn(h, today, december, new Set(r.categories))
     expect([Money.sum(all.map((e) => e.out)), r.spent + r.scheduled, unfiledIn(h, today).map((u) => [u.row.payee, u.amount, u.guess])]).toEqual([4500, 4500, [["corner store ", 3000, groceries.id]]])
   })
+  it("one that's filed in part has no guess, as filing the whole would move that part too", () => {
+    const { chequing, groceries, h, phone } = smallHome(), one = paid(chequing, -100, "2026-12-08")
+    if (one.kind !== "recorded") throw new Error("not a recorded one")
+    const [side] = one.postings, split = { ...one, postings: [side!, { to: "category" as const, category: phone.id, amount: $(80) }, { to: "unfiled" as const, amount: $(20) }] }
+    const guessed = (e: Entry) => unfiledIn(withEntries(h, paid(chequing, -5, "2026-11-20", groceries), e), today).filter((u) => u.row.entry === e.id).map((u) => [u.amount, u.guess])
+    expect([guessed(one), guessed(split)]).toEqual([[[10000, groceries.id]], [[2000, undefined]]])
+  })
 })
 
 describe("counted on top", () => {

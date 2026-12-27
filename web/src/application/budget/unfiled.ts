@@ -9,7 +9,7 @@ export interface Unfiled {
   readonly row: RegisterRow
   /** Of it all, or of the lines that aren't. */
   readonly amount: Cents
-  /** What its payee went under the last time. */
+  /** What its payee went under the last time. None when some of it is filed: filing the whole would move that too. */
   readonly guess: CategoryId | undefined
 }
 
@@ -25,6 +25,6 @@ export const unfiledIn = (h: Household, day: Day): ReadonlyArray<Unfiled> => {
     if (!known || known.day <= day) last.set(plain(payee), { day, category })
   }
   return rows.filter((r) => r.day >= month && r.day <= lastDayOf(month) && open.has(r.row) && !r.isMove)
-    .map((row): Unfiled => ({ row, amount: Money.sum(open.get(row.row)!.map((p) => p.out)), guess: last.get(plain(row.payee))?.category }))
+    .map((row): Unfiled => ({ row, amount: Money.sum(open.get(row.row)!.map((p) => p.out)), guess: row.parts.some((p) => p.category !== undefined) ? undefined : last.get(plain(row.payee))?.category }))
     .toSorted((a, b) => b.row.day - a.row.day)
 }
