@@ -58,6 +58,10 @@ const amountOf = (rows: Rows): { readonly amount: Cents; readonly varies: boolea
   return { varies, amount: Money.cents(varies ? recent.toSorted((a, b) => a - b)[Math.trunc(recent.length / 2)]! : recent.at(-1)!) }
 }
 
+const saysPayment = /payment|paiement|pymt/i
+/** Money in on a card that its statement calls a payment. A refund isn't one. */
+export const isCardPayment = ({ amount, memo, payee }: Pick<RegisterRow, "amount" | "memo" | "payee">): boolean => amount > 0 && saysPayment.test(`${payee} ${memo}`)
+
 interface Group {
   readonly account: AccountId
   readonly isIncome: boolean
@@ -130,9 +134,12 @@ const finder = ({ accounts, calendar, rows }: Searched, sides: ReadonlyMap<RowId
 /** What repeats and isn't scheduled. Income first, then by what it comes to in a year, the most first. */
 export const findRegular = (searched: Searched): ReadonlyArray<RegularItem> => {
   const { accounts, mortgage, rows, spokenFor } = searched, sides = otherSides(rows), { isLookedThrough, items } = finder(searched, sides)
+  const isCard = (id: AccountId): boolean => accounts.some((a) => a.id === id && a.kind === "creditCard")
   const isOpen = (r: RegisterRow): boolean => !r.posting.settles && !spokenFor.has(r.row)
   const groups = Map.groupBy(rows.filter((r) => {
     if (!isOpen(r) || r.amount === 0) return false
+    // How a card is paid, the card itself says, also when the account it was paid from isn't here.
+    if (isCard(r.account) && isCardPayment(r)) return false
     // From another account, such as an investment, only money that moved out into one of these. Its side stands for the move, unless what arrives is scheduled already.
     const side = sides.get(r.row)
     if (r.amount < 0 && side && !isOpen(side)) return false
