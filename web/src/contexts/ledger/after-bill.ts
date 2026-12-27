@@ -54,10 +54,11 @@ export type AfterBill =
 /** Whether it paid just what the bill charged. Only then were its lines what the money went to. */
 export const paysInFull = (paid: Cents, charged: Cents): boolean => Money.negate(paid) === charged
 
-/** The tax kept from a payment that the app wrote down: its last part. */
+/** The tax kept from a payment that the app wrote down: its last part. In older files that isn't a line yet, and all the bill's parts are. */
 const keptFrom = ({ parts }: RegisterRow, tax: KeptForTax | undefined): KeptForTax | undefined => {
   const last = parts.at(-1)
-  return tax && last?.line && parts.length > 1 && last.line.name === taxLine ? { amount: Money.negate(last.amount), category: last.category, line: last.line.id } : undefined
+  if (!tax || !last || parts.length < 2 || !(last.line ? last.line.name === taxLine : last.category === tax.category)) return undefined
+  return { amount: Money.negate(last.amount), category: last.category, line: last.line?.id ?? tax.line }
 }
 
 /** Whether what was paid has these lines already, whatever their ids. */
