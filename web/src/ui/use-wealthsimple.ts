@@ -41,25 +41,26 @@ export const useWealthsimple = (session: Session, household: Household): AtWealt
     setProblem(undefined)
     const fail = (why: string): void => {
       setProblem(why)
-      session.send({ type: "tell", notice: { kind: "problem", text: `Wealthsimple sync didn't finish: ${why}` } })
+      // The banner that says saving didn't work stays.
+      if (!isUnsaved()) session.send({ type: "tell", notice: { kind: "problem", text: `Wealthsimple sync didn't finish: ${why}` } })
     }
     const isHere = (): boolean => { const { household: h, opened: now } = here().context; return h !== undefined && now === opened && isOurs(h, as) }
     /** Not in the middle of what someone's doing, unless they asked. */
     const mayTake = (): boolean => (isAsked ? here().matches("ready") : here().matches({ ready: "saved" }) && !isBusy())
     try {
       const answer = await door.read(whatToRead(h.investments.wealthsimple, today()))
+      if (!answer.isDone) {
+        if (!isHere()) return
+        if (answer.why === "signedOut") setSignedIn(await door.signedIn())
+        return fail(answer.message)
+      }
       while (isHere() && !mayTake()) {
-        // The banner says that saving didn't work, so this doesn't take its place.
-        if (!isAsked && isUnsaved()) return setProblem("The last changes aren't saved yet. Sync again once they are.")
+        if (!isAsked && isUnsaved()) return fail("The last changes aren't saved yet. Sync again once they are.")
         await new Promise((done) => setTimeout(done, lookAgainIn))
       }
       // For the household that asked, as it is by now.
       const { household: current } = here().context
       if (!current || !isHere()) return
-      if (!answer.isDone) {
-        if (answer.why === "signedOut") setSignedIn(await door.signedIn())
-        return fail(answer.message)
-      }
       const dealt = takeSync(current, answer.value, today(), fresh(), dayOf)
       if (isAsked) {
         const refused = send(session, dealt)
