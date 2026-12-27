@@ -121,11 +121,12 @@ const withNewer = (known: ReadonlyArray<AccountHistory>, read: ReadonlyArray<Acc
 
 /**
  * A file from before each account's figures were kept has only their total. What that has more than what's listed comes to was in
- * an account that's gone, so one of those takes it.
+ * an account that's gone, so one of those takes it. With none of the accounts from before listed, it's somebody else's sign-in,
+ * and the total wasn't theirs.
  */
-const withOlderTotals = ({ seen = [], tax }: WealthsimpleLink, known: Seen, figures: ReadonlyMap<string, ReadonlyArray<TaxFigures>>): Seen => {
+const withOlderTotals = ({ accounts, seen = [], tax }: WealthsimpleLink, known: Seen, figures: ReadonlyMap<string, ReadonlyArray<TaxFigures>>): Seen => {
   const gone = known.find((s) => !figures.has(s.id))
-  if (gone === undefined || seen.some((s) => s.tax)) return known
+  if (gone === undefined || seen.some((s) => s.tax) || ![...seen, ...accounts].some((a) => figures.has(a.id))) return known
   const read = [...figures.values()].flat(), more = (was: Cents | undefined, now: Cents | undefined): Cents => Money.cents(Math.max(0, (was ?? 0) - (now ?? 0)))
   const rest = tax.flatMap((was): ReadonlyArray<TaxFigures> => {
     const now = together(was.year, read), tfsaContributions = more(was.tfsaContributions, now.tfsaContributions), tfsaWithdrawals = more(was.tfsaWithdrawals, now.tfsaWithdrawals)
