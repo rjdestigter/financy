@@ -201,6 +201,14 @@ test("UB-67: the menu bar has what's safe to spend, opens where a line comes fro
   const isVisible = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible())
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close())
   await expect.poll(isVisible).toBe(false)
+  // What's changed in the file from elsewhere is in the menu bar too, also with the window out of sight, which not every system tells the page.
+  await page.evaluate(() => Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true }))
+  const file = join(folder, "household", "household.json"), lowest = async () => (await lines()).find((l) => l.includes("Lowest in"))
+  const was = await lowest(), household = JSON.parse(await readFile(file, "utf8")) as { ledger: { accounts: ReadonlyArray<{ lowBalanceAlert?: number }> } }
+  delete household.ledger.accounts[0]!.lowBalanceAlert
+  await writeFile(file, JSON.stringify(household))
+  await expect.poll(lowest, { timeout: 15_000 }).not.toBe(was)
+  await page.evaluate(() => Reflect.deleteProperty(document, "visibilityState"))
   await choose("Lowest in")
   await expect.poll(isVisible).toBe(true)
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Overview")
