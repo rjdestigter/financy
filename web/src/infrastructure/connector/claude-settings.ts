@@ -159,7 +159,8 @@ export const connectClaude = async (file: string, started: Started, day: string,
     }
     // Someone who keeps it elsewhere and has a link here keeps the link.
     const to = await realpath(file).catch(() => file), copy = copyBeside(file, day), isFirst = before !== undefined && !(await isThere(copy))
-    const fresh = join(dirname(file), `.${basename(file)}.financy-${randomUUID()}`)
+    // Beside the real one, as a link can lead to another disk, and nothing is swapped from one to another.
+    const fresh = join(dirname(to), `.${basename(file)}.financy-${randomUUID()}`)
     try {
       await write(fresh, text)
       if (isFirst) await write(copy, before)
