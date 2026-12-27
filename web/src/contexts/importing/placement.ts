@@ -296,7 +296,9 @@ export const placeToSetUp = ({ isApart: said, positiveIs, text }: FileToSetUp, {
   const settled = (read: ReadAs, alike?: Alike): PlacedToSetUp => ({
     alike, read: read.rows.length === 0 ? empty() : Result.map(settleSign(read, text, isSaver(read.rows), positiveIs), ({ format, guess, rows }) => ({ format, rows, layout: guess?.layout }))
   })
-  const laidOut = fitting(text, accounts), read = readBankFile(text, keptLayouts(accounts), ownersAmong(accounts))
+  // Which way its amounts go, once the person has said, holds wherever it's put.
+  const asSaid = (a: AccountHere): AccountHere => positiveIs === undefined || a.layout?.amount === undefined ? a : { ...a, layout: readingPositiveAs(positiveIs, { layout: a.layout }) }
+  const laidOut = fitting(text, accounts.map(asSaid)), read = readBankFile(text, keptLayouts(accounts), ownersAmong(accounts))
   if (Result.isFailure(laidOut)) return refused(laidOut.failure)
   if (Result.isFailure(read) && (read.failure.reason !== "severalAccounts" || laidOut.success.length === 0)) return refused(read.failure)
   const known = Result.getOrUndefined(read), bare = known && isUnnamed(known) ? known : undefined

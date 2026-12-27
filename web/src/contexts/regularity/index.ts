@@ -1,4 +1,4 @@
-export { findRegular, otherSides, type Searched } from "./finding.ts"
+export { findRegular, isCardPayment, otherSides, type Searched } from "./finding.ts"
 export { answered } from "./fitting.ts"
 export { nameOf, withoutCodes } from "./payee-words.ts"
 export * from "./regular-item.ts"
