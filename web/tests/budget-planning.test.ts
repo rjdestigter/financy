@@ -90,6 +90,16 @@ describe("whether the plan fits", () => {
     const cuts = cutsFor(short, budgetFor(short, today)(today), found.fit.by), less = after(short, planLess(short, december, cuts))
     expect([found.low.balance < 180_000, found.fit.by % 1000, Money.sum(cuts.map((c) => c.amount)) === found.fit.by, fit(less).fit.kind, plannedIn(less.budget, groceries.id, january)]).toEqual([true, 0, true, "fits", 60_000])
   })
+  it("offers no more than it takes until payday when some of the plan is for a bill due after it", () => {
+    const daily = account("Chequing", 1000, "2026-12-09"), food = top("Food"), box = bill("Vegetable box", 100, monthly(21), daily, { category: food.id }), payday = d("2026-12-15")
+    const offers = [860, 900, 950].map((alert) => {
+      const home = withAlert(homeWith({ accounts: [daily], categories: [food], items: [box], plans: [plan(food, 600)] }), daily, alert), { fit } = fitOf(home, home.ledger.accounts[0]!, payday, today)!
+      if (fit.kind !== "tooMuch") return fit.kind
+      return [fit.by, fitOf(after(home, planLess(home, december, cutsFor(home, budgetFor(home, today)(today), fit.by))), { ...daily, lowBalanceAlert: $(alert) }, payday, today)!.fit.kind]
+    })
+    // Not the whole $500 that's left of it.
+    expect(offers).toEqual([[4000, "fits"], [18_000, "fits"], [34_000, "fits"]])
+  })
   it("BU-76: bills are bills, also when it's going fast; and any cut on offer works", () => {
     const fast = withEntries(h, paid(chequing, -600, "2026-12-08", groceries))
     expect(fit(withAlert(fast, chequing, 2500)).fit.kind).toBe("notFromSpending")
