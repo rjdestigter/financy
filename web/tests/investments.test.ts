@@ -71,10 +71,11 @@ describe("how the investments did", () => {
     expect(loss.timeWeighted).toBeCloseTo(-0.01, 10)
     expect(loss.rate).toBeCloseTo(0.06, 10)
   })
-  it("says the same both ways when no money moved (RI-71)", () => {
-    fc.assert(fc.property(fc.array(fc.integer({ min: 100, max: 1_000_000 }), { minLength: 2, maxLength: 20 }), (values) => {
+  it("says the same both ways when no money moved (RI-71)", async () => {
+    await fc.assert(fc.property(fc.array(fc.integer({ min: 100, max: 1_000_000 }), { minLength: 2, maxLength: 20 }), (values) => {
       const weeks = values.map((v, i): HistoryPoint => ({ date: Days.addDays(d("2026-01-02"), i * 7), value: Money.cents(v), netDeposits: $(1000) })), r = returnOver(weeks, weeks[0]!.date, weeks.at(-1)!.date)!
-      expect(r.timeWeighted).toBeCloseTo(r.rate!, 8)
+      // Of what it grew to, as a cent can become thousands of dollars.
+      expect((1 + r.timeWeighted!) / (1 + r.rate!)).toBeCloseTo(1, 8)
     }))
   })
   it("gives no figure for weeks it can't tell (RI-72)", () => {
@@ -109,9 +110,9 @@ describe("an account that's empty now, or gone", () => {
     const link = linkOf([account("tfsa", "SELF_DIRECTED_TFSA", undefined)], { history: [history("tfsa", at("2026-12-04", 11_000, 10_000))] })
     expect(histories(link, today)[0]!.points).toHaveLength(1)
   })
-  it("always leaves the whole and the chart's end the same", () => {
+  it("always leaves the whole and the chart's end the same", async () => {
     const weeks = ["2026-01-02", "2026-06-12", "2026-12-04"]
-    fc.assert(fc.property(fc.array(fc.record({ values: fc.array(fc.integer({ min: 1, max: 9000 }), { minLength: 3, maxLength: 3 }), put: fc.integer({ min: 1, max: 9000 }), state: fc.constantFrom("open", "empty", "gone"), weeks: fc.integer({ min: 1, max: 3 }) }), { minLength: 2, maxLength: 5 }), (all) => {
+    await fc.assert(fc.property(fc.array(fc.record({ values: fc.array(fc.integer({ min: 1, max: 9000 }), { minLength: 3, maxLength: 3 }), put: fc.integer({ min: 1, max: 9000 }), state: fc.constantFrom("open", "empty", "gone"), weeks: fc.integer({ min: 1, max: 3 }) }), { minLength: 2, maxLength: 5 }), (all) => {
       const link = linkOf(
         all.flatMap((a, i) => (a.state === "gone" ? [] : [account(`${i}`, "MANAGED_TFSA", a.state === "empty" ? 0 : a.values[a.weeks - 1]!)])),
         { history: all.map((a, i) => history(`${i}`, ...weeks.slice(0, a.weeks).map((w, n) => at(w, a.values[n]!, a.put)))) }

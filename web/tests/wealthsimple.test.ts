@@ -248,6 +248,8 @@ describe("reading what happened", () => {
     expect(one({ occurredAt: "2026-02-31T03:15:00Z" })).toBeUndefined()
   })
   it("knows which way money went", () => {
+    const wayOf = (type: string, subType: string) => one({ type, subType, amountSign: null })!.amount
+    expect([wayOf("INTERNAL_TRANSFER", "SOURCE"), wayOf("INTERNAL_TRANSFER", "DESTINATION"), wayOf("P2P_PAYMENT", "SEND"), wayOf("P2P_PAYMENT", "RECEIVE"), wayOf("INSTITUTIONAL_TRANSFER_INTENT", "TRANSFER_OUT")]).toEqual([$(-100), $(100), $(-100), $(100), $(-100)])
     expect([one({ amountSign: "negative" }), one({ type: "WITHDRAWAL", amountSign: null }), one({ amountSign: null }), one({ amount: { amount: "1.005", cents: 101 } })].map((f) => f?.amount)).toEqual([$(-100), $(-100), $(100), $(1.01)])
     expect([money("12.30"), money(5), money({ cents: "7" }), money("x"), money(null), money({})]).toEqual([1230, 500, 7, undefined, undefined, undefined])
   })
