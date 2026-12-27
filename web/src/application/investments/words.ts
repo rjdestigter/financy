@@ -15,6 +15,10 @@ export const feesSay = "Fees a year: management fees less rebates over the last 
 export const untaxedSays = "Dividends and interest inside RRSPs and TFSAs aren't taxed. What your other accounts paid goes to the tax estimate on Pay."
 export const gainSays = "Gain is what a holding is worth less what was paid for it; for a managed portfolio, its value less what you've put in. Wealthsimple doesn't list the funds inside managed portfolios, so they're named from the dividends they paid. Holdings in US dollars are shown in Canadian dollars."
 
+const listed = new Intl.ListFormat("en")
+export const untoldSays = (names: ReadonlyArray<string>): string => `Wealthsimple didn't say what ${listed.format(names)} ${names.length === 1 ? "is worth, so it isn't" : "are worth, so they aren't"} counted.`
+export const withoutHistorySays = (names: ReadonlyArray<string>): string => `Without ${listed.format(names)}, whose history hasn't come in yet. Returns for all accounts wait for it.`
+
 /** Behind a return: how much it was, and between which days. */
 export const returnSays = (r: PeriodReturn, isInvestments = false): string => {
   const days = `from ${Days.mediumDate(r.from)} to ${Days.mediumDate(r.to)}`
