@@ -135,8 +135,9 @@ test("fits a narrow window with a pay open", async ({ page }) => {
 })
 
 test("on a narrow screen the lists show less, and what's opened shows every amount", async ({ page }) => {
-  await page.setViewportSize({ width: 700, height: 800 })
   await open(page)
+  // Under 760 px the sidebar is out of the way until it's asked for, so Pay is opened first.
+  await page.setViewportSize({ width: 700, height: 800 })
   await expect(page.getByRole("columnheader", { name: "Gross" }).first()).toBeVisible()
   await expect(page.getByRole("columnheader", { name: "Income tax" }).first()).toBeHidden()
   await page.getByRole("button", { name: "Jan 15, 2027" }).click()
