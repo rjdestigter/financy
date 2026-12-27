@@ -1,12 +1,13 @@
-import { type Bill, type Biller, billHistory, type BillLine, type BillTemplate, type BillTemplateLine, changeOf, chargesOn, estimate, hasTemplate, type MeterHistory, type PriceChange, totalOfCharges } from "../../contexts/billing/index.ts"
+import { type Bill, type Biller, billHistory, type BillLine, type BillTemplate, type BillTemplateLine, changeOf, chargesOn, hasTemplate, type MeterHistory, type PriceChange, totalOfCharges } from "../../contexts/billing/index.ts"
 import type { ForecastItem } from "../../contexts/forecast/index.ts"
 import type { Household } from "../../contexts/household/index.ts"
 import type { ScheduledItem } from "../../contexts/scheduling/index.ts"
 import { type CategoryId, type Cents, type Day, Days, Money } from "../../shared-kernel/index.ts"
 import { colourKey } from "../colour.ts"
 import { outlook } from "../household-forecast.ts"
+import { inflationOf } from "../looking-ahead.ts"
 import { isOfMortgage, itemOf } from "../scheduled.ts"
-import { chargedOn } from "./expected-bills.ts"
+import { chargedOn, likelyCharges } from "./expected-bills.ts"
 
 /* What the Bills screen says of each utility: what its bills were made of, how prices moved, and how the next one is worked out. */
 
@@ -158,7 +159,7 @@ export interface EstimateSaid {
   readonly lines: ReadonlyArray<EstimateLine>
 }
 export const estimateOf = (h: Household, { biller: { received = [], template }, item }: BillerHere, today: Day): EstimateSaid => {
-  const day = estimatedFor(h, item, today), charges = estimate(template, day), colour = colourKey(h.ledger.categories)
+  const day = estimatedFor(h, item, today), charges = likelyCharges(h, item, template, day, inflationOf(h)), colour = colourKey(h.ledger.categories)
   return {
     day, total: totalOfCharges(charges),
     about: `${template.followsBills && received.length > 0 ? "Rates and seasonal use are worked out from your bills each time you add one. " : ""}Payments with a bill use the bill's amount; later ones use this.`,
