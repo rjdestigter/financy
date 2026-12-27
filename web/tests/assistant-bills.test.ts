@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, stat, truncate, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, readFile, stat, symlink, truncate, writeFile } from "node:fs/promises"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import { Result } from "effect"
@@ -184,6 +184,14 @@ describe("adding a bill", () => {
     expect(count(after)).toBe(count(h) + 1)
     expect(text).not.toContain("7788")
   })
+  it("adds the template to an item by the name it's told, and to none when two are told alike", () => {
+    const base = demo(), called = (names: Readonly<Record<string, string>>) => ({ ...base, scheduling: { ...base.scheduling, items: base.scheduling.items.map((i) => ({ ...i, name: names[i.name] ?? i.name })) } })
+    const sent = { name: "Netflix …", lines: [{ name: "Plan", charged: "fixed" }], firstBill: { date: "2026-11-20", lines: [{ name: "Plan", amount: 23 }], total: 23 } }
+    const h = called({ Netflix: "Netflix 4021-7788 90" }), { h: after, text } = does(h, "set_up_biller", sent, "2026-12-05")
+    expect(after.scheduling.items).toHaveLength(h.scheduling.items.length)
+    expect(text).toContain("Added a bill template to your existing scheduled item Netflix … (")
+    expect(refused(called({ Netflix: "Netflix 4021-7788 90", "Gym membership": "Netflix 5021-7788 91" }), "set_up_biller", sent, "2026-12-05")).toContain("2 scheduled items are called “Netflix …” here")
+  })
   it("replaces the one with its date, and says which lines the template doesn't have", () => {
     const { h, text } = does(demo(), "add_bill", telus(), "2026-12-07"), sent = telus()
     expect(text).not.toContain("replacing")
@@ -277,6 +285,20 @@ describe("copies of bills", () => {
     for (const name of ["../../stolen.pdf", join(dir, "stolen.pdf"), "..", "", "power/../../x.pdf"]) expect(await documents.keep(pdf, name), name).toMatchObject({ problem: expect.stringContaining("should be a PDF or a picture") })
     expect(await documents.find("../../bill.pdf")).toBeUndefined()
     expect(await documents.find(pdf)).toBeUndefined()
+  })
+
+  it("never go through a link to somewhere else, nor are found there", async () => {
+    const { dir, documents, path, pdf } = await setUp(), other = join(dir, "other")
+    await mkdir(other, { mode: 0o755 })
+    await mkdir(path, { recursive: true })
+    await symlink(other, join(path, "power"))
+    expect(await documents.keep(pdf, "power/a.pdf")).toEqual({ problem: "The folder for its copy, power, is a link to somewhere else." })
+    expect([await readdir(other), await mode(other)]).toEqual([[], 0o755])
+    await writeFile(join(other, "a.pdf"), "%PDF-1.7")
+    expect(await documents.find("power/a.pdf")).toBeUndefined()
+    // The whole folder can be one: the person keeps it elsewhere.
+    await symlink(path, join(dir, "linked"))
+    expect(await documentsFolder(join(dir, "linked")).keep(pdf, "gas/a.pdf")).toEqual({ as: "gas/a.pdf" })
   })
 
   it("go under the biller's name, made safe for a folder", () => {
