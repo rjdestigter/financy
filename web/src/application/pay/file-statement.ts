@@ -4,7 +4,7 @@ import { afterBill, type AfterBill, isImported, register, type RegisterRow } fro
 import {
   comparedWithCalculator, employmentOn, grossOf, hasQPIP, isNear, isOnlyOneTime, type Job, type PayLineKind, type PayStatement
 } from "../../contexts/payroll/index.ts"
-import type { ScheduledItem } from "../../contexts/scheduling/index.ts"
+import { isIn, type ScheduledItem } from "../../contexts/scheduling/index.ts"
 import { type Day, Days, type EntryId, Money, nameKey, type PartId } from "../../shared-kernel/index.ts"
 import { type Dealt, type Fresh, NotDealt } from "../dealing.ts"
 import { asLines } from "../expected-bills.ts"
@@ -74,7 +74,11 @@ const depositAlready = (h: Household, job: Job, s: PayStatement, { id }: Fresh):
   const { account } = item.flow, { categories } = h.ledger, ours = new Set(categories.flatMap((c) => (c.role && payRoles.has(c.role) ? [c.id] : [])))
   // Lines that someone wrote stay.
   const isOpen = ({ parts }: RegisterRow): boolean => parts.every((p) => !p.line || (p.category !== undefined && ours.has(p.category)))
-  const near = register(h.ledger).filter((r) => r.account === account && !r.isMove && r.amount > 0 && isNear(s, r.day) && isOpen(r) && (r.posting.settles?.item ?? item.id) === item.id)
+  // One the app recorded can have been put at nothing by an earlier copy.
+  const isPay = ({ amount, posting }: RegisterRow): boolean => amount > 0 || (amount === 0 && posting.isEstimated === true && posting.settles !== undefined)
+  // The bank's own words say whether an unmatched one is the job's. What a person typed can be called anything.
+  const isSaid = ({ memo, payee, posting }: RegisterRow): boolean => posting.settles !== undefined || !isImported(posting) || item.matchText.length === 0 || isIn(`${payee} ${memo}`, item.matchText)
+  const near = register(h.ledger).filter((r) => r.account === account && !r.isMove && isPay(r) && isSaid(r) && isNear(s, r.day) && isOpen(r) && (r.posting.settles?.item ?? item.id) === item.id)
     .toSorted((a, b) => Math.abs(a.day - s.payDate) - Math.abs(b.day - s.payDate))
   const isWhole = (r: RegisterRow): boolean => r.amount === s.net
   const charged = { amount: Money.negate(s.net), lines: asLines(payCharges(categories, s), id) }, { category } = item
