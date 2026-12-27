@@ -45,15 +45,24 @@ const Welcome = ({ onFiles, onStart, problem, session }: {
   /** One at a time: what's picked first is what's opened. */
   const [loading, setLoading] = useState<"file" | "sample">()
   const [shows, setShows] = useState<"copies" | "private">()
+  /** Someone who has gone on to set up their own doesn't want what they left loading. */
+  const isHere = useRef(true), isWanted = () => isHere.current
+  useEffect(() => {
+    isHere.current = true
+    return () => {
+      isHere.current = false
+    }
+  }, [])
   const load = async (what: "file" | "sample", work: () => Promise<void>) => {
     setLoading(what)
     await work().finally(() => setLoading(undefined))
   }
   const openSample = async () => {
     try {
-      session.send({ type: "adopt", household: await sample() })
+      const household = await sample()
+      if (isWanted()) session.send({ type: "adopt", household })
     } catch {
-      session.send({ type: "tell", notice: { kind: "problem", text: "The sample household couldn't be loaded. Check your connection and try again." } })
+      if (isWanted()) session.send({ type: "tell", notice: { kind: "problem", text: "The sample household couldn't be loaded. Check your connection and try again." } })
     }
   }
   return (
@@ -74,7 +83,7 @@ const Welcome = ({ onFiles, onStart, problem, session }: {
         <h2 id="had">Used Financy before?</h2>
         <p className="hint">The file you pick is only read, never changed. On a Mac, it's finances.json in Library › Application Support › Finances, inside your home folder.</p>
         <div className="links">
-          <FileTrigger acceptedFileTypes={[".json", "application/json"]} onSelect={(files) => void load("file", () => openFile(files?.[0]))}>
+          <FileTrigger acceptedFileTypes={[".json", "application/json"]} onSelect={(files) => void load("file", () => openFile(files?.[0], isWanted))}>
             <Button className="link" isDisabled={loading === "sample"} isPending={loading === "file"}>Open a Financy file…</Button>
           </FileTrigger>
           <Button className="link" onPress={() => setShows("copies")}>Kept copies…</Button>
@@ -105,10 +114,16 @@ const Rail = ({ onStep, step }: { readonly step: Step; readonly onStep: (step: S
   </nav>
 )
 
-export const Setup = ({ problem, session }: { readonly session: Session; readonly problem: string | undefined }) => {
+export const Setup = ({ isOpening, problem, session }: {
+  readonly session: Session; readonly problem: string | undefined
+  /** What was set up, or picked, is being put in place. */
+  readonly isOpening: boolean
+}) => {
   const { fresh, guessedProvince, readText, today: dayNow } = useServices(), today = dayNow()
   const [step, setStep] = useState<Step>("welcome")
   const [draft, setDraft] = useState<SetupDraft>(() => emptyDraft(guessedProvince()))
+  /** How many lots of files are still being read. */
+  const [reading, setReading] = useState(0)
   const [looked, setLooked] = useState<ReadonlyArray<Looked>>([])
   const [ids] = useState(() => new Map<string, AccountId>()), page = useRef<HTMLElement>(null)
   const { accounts, files, household } = useMemo(() => build(draft, {
@@ -130,9 +145,14 @@ export const Setup = ({ problem, session }: { readonly session: Session; readonl
     setStep(to)
   }
   const add = async (picked: ReadonlyArray<File>) => {
-    if (picked.length === 0) return
-    const read = await Promise.all(picked.map(async (f) => ({ id: fresh().id(), name: f.name, text: await readText(f) })))
-    setDraft((now) => dropped(now, read))
+    if (picked.length === 0 || isOpening) return
+    setReading((n) => n + 1)
+    try {
+      const read = await Promise.all(picked.map(async (f) => ({ id: fresh().id(), name: f.name, text: await readText(f) })))
+      setDraft((now) => dropped(now, read))
+    } finally {
+      setReading((n) => n - 1)
+    }
     go("accounts")
   }
   const isOver = useDrop((some) => void add(some))
@@ -155,11 +175,12 @@ export const Setup = ({ problem, session }: { readonly session: Session; readonl
       <Rail step={step} onStep={go} />
       <main ref={page}>
         <div className="setup-page">
+          {step !== "welcome" && problem && <Problem text={problem} />}
           {step === "welcome" ? <Welcome session={session} problem={problem} onFiles={(some) => void add(some)} onStart={() => go("accounts")} />
             : step === "accounts" ? <SetupAccounts draft={draft} built={{ accounts, files, household }} onChange={setDraft} onFiles={(some) => void add(some)} />
             : step === "regular"
             ? <SetupRegular found={found} household={household} hasFiles={accounts.some((a) => a.transactions > 0)} onTurn={(one, isOn) => setLooked(lookedAt(looked, turned(found, one, isOn)))} />
-            : ready && <SetupForecast household={ready} accounts={accounts} draft={draft} unseen={unseen} onChange={setDraft} today={today} onProvince={(province: Province) => setDraft({ ...draft, province })} />}
+            : ready && <SetupForecast household={ready} accounts={accounts} draft={draft} unseen={unseen} onChange={setDraft} today={today} onAccounts={() => go("accounts")} onProvince={(province: Province) => setDraft({ ...draft, province })} />}
         </div>
         {step !== "welcome" && (
           <footer className="setup-footer">
@@ -167,7 +188,7 @@ export const Setup = ({ problem, session }: { readonly session: Session; readonl
             {step === "accounts" ? <Button className={accounts.length === 0 ? "button" : "button prominent"} onPress={() => go("regular")}>{accounts.length === 0 ? "Skip for now" : "Continue"}</Button>
               : step === "regular" ? <Button className="button prominent" onPress={() => go("forecast")}>Show my forecast</Button>
               : unseen > 0 ? <Button className="button prominent" onPress={() => go("regular")}>Check what repeats</Button>
-              : <Button className="button prominent" onPress={() => ready && session.send({ type: "adopt", household: ready })}>Open Financy</Button>}
+              : <Button className="button prominent" isDisabled={reading > 0} isPending={isOpening} onPress={() => ready && session.send({ type: "adopt", household: ready })}>Open Financy</Button>}
           </footer>
         )}
       </main>

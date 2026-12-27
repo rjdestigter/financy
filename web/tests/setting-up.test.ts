@@ -7,7 +7,7 @@ import { firstForecast } from "../src/application/setup/first-forecast.ts"
 import { nextSteps } from "../src/application/setup/next-steps.ts"
 import { finish, foundItems, lookedAt, turned } from "../src/application/setup/reviewing.ts"
 import { change, type Household } from "../src/contexts/household/index.ts"
-import { accountPostings, isBalanced } from "../src/contexts/ledger/index.ts"
+import { accountPostings, isBalanced, register } from "../src/contexts/ledger/index.ts"
 import { read, writeHousehold } from "../src/infrastructure/household-file/codec.ts"
 import { type AccountId, Money } from "../src/shared-kernel/index.ts"
 import { bareCard, bareChequing, day, draftWith, fresh, halfAYear, made, purchasesPositive, today, uuid } from "./support/setting-up.ts"
@@ -130,6 +130,12 @@ describe("files that name no account", () => {
     const row = made(draftWith(["0", bareChequing], ["1", `11/24/2026,IRON GYM,42.00,,1608.63\n${pharmacy}`, { isApart: true }], ["2", `${pharmacy}12/05/2026,COFFEE SHOP,4.50,,1584.13\n`]))
     expect([counts(row), row.files[2]!.duplicates]).toEqual([[5, 3], 1])
   })
+  it("which way its amounts go, once said, holds in the account it's more of too", () => {
+    const bank = "Date,Date Processed,Description,Amount\n04 Nov 2026,04 Nov 2026,CORNER GROCER,-54.20\n01 Nov 2026,01 Nov 2026,RENT MAPLE COURT,\"-1,650.00\"\n30 Oct 2026,30 Oct 2026,PAYROLL NORTHWIND,\"2,480.12\"\n"
+    const b = made(draftWith(["bank.csv", bank], ["card.csv", purchasesPositive, { positiveIs: "moneyOut", isApart: false }]))
+    expect(counts(b)).toEqual([6])
+    expect(register(b.household.ledger).filter((r) => r.day > day("2026-11-10")).map((r) => r.amount).toSorted((x, y) => x - y)).toEqual([-123_456, -4200, 50_000])
+  })
   it("an account of its own is read by its own layout or not at all", () => {
     const bank = "Date,Date Processed,Description,Amount\n04 Dec 2026,04 Dec 2026,CORNER GROCER,-54.20\n01 Dec 2026,01 Dec 2026,RENT MAPLE COURT,\"-1,650.00\"\n27 Nov 2026,27 Nov 2026,PAYROLL NORTHWIND,\"2,480.12\"\n"
     const draft = draftWith(["bank.csv", bank], ["card.csv", purchasesPositive]), b = made(draft)
@@ -216,6 +222,11 @@ describe("how cards are paid", () => {
     const go = made(saying(draft, key, { payment: { kind: "asYouGo" }, paidFrom: uuid() as AccountId }))
     expect(inLedger(go, 1)).toEqual([{ kind: "payAsYouGo", lagDays: 2 }, go.accounts[0]!.id])
     expect(inLedger(made(withoutFile(draft, "0")), 0)).toEqual([undefined, undefined])
+  })
+  it("payments into a card aren't regular income, also with no bank account to show for them", () => {
+    const rows = ["09", "10", "11"].map((m) => `2026-${m}-20,PAYMENT - THANK YOU,,300.00\n2026-${m}-03,CLOUD STORAGE,3.99,\n`).join("")
+    const draft = draftWith(["card.csv", `Date,Description,Withdrawals,Deposits\n${rows}`]), [a] = made(draft).accounts
+    expect(foundItems(made(saying(draft, a!.key, { kind: "creditCard" })).household, []).map((f) => f.item.name)).toEqual(["Cloud Storage"])
   })
   it("a refund's day isn't the day it's paid", () => {
     const rows = (pays: string) => ["09", "10", "11"].map((m) => `2026-${m}-20,${pays},,300.00\n2026-${m}-25,HARDWARE STORE REFUND,,20.00\n2026-${m}-26,BOOK NOOK,45.00,\n`).join("")

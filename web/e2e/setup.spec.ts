@@ -117,3 +117,54 @@ test("without downloads it starts with an empty account, and nothing is cut off 
   await expect(heading(page)).toHaveText("Overview")
   await expect(page.getByRole("region", { name: "Next steps" })).toContainText("Add your bank downloads")
 })
+
+test("with no balance to start from it asks for it, and makes no forecast of nothing", async ({ page }) => {
+  await start(page, file("other.csv", purchasesPositive))
+  await press(page, "No, money out")
+  await press(page, "Continue")
+  await press(page, "Show my forecast")
+  await expect(heading(page)).toHaveText("One thing is missing.")
+  await expect(page.getByRole("img", { name: /over the next six weeks/ })).toHaveCount(0)
+  await press(page, "Type in the balance")
+  await page.getByPlaceholder("Type it in").fill("250")
+  await press(page, "Continue")
+  await press(page, "Show my forecast")
+  await expect(heading(page)).toHaveText("You're set. Here are your next six weeks.")
+})
+
+test("a sample that's still loading doesn't take the place of what's being set up", async ({ page }) => {
+  let letGo = () => {}
+  const held = new Promise<void>((done) => (letGo = done))
+  await page.route(/household-/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto("/?today=2026-12-07")
+  const asked = page.waitForRequest(/household-/)
+  await press(page, "Try a sample household")
+  const got = (await asked).response()
+  await press(page, "No downloads? Start without")
+  letGo()
+  await got
+  await press(page, "Skip for now")
+  await expect(heading(page)).toHaveText("These look regular. Keep the ones that are.")
+})
+
+test("what was set up is still there when it can't be saved", async ({ page }) => {
+  await start(page, file("chequing.qfx", halfAYear))
+  await press(page, "Continue")
+  await press(page, "Show my forecast")
+  await page.evaluate(() => {
+    const own = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = () => {
+      throw new DOMException("Full", "QuotaExceededError")
+    }
+    Object.assign(window, { letSave: () => (IDBObjectStore.prototype.put = own) })
+  })
+  await press(page, "Open Financy")
+  await expect(page.getByRole("alert")).toBeVisible()
+  await expect(heading(page)).toHaveText("You're set. Here are your next six weeks.")
+  await page.evaluate(() => (window as unknown as { letSave: () => void }).letSave())
+  await press(page, "Open Financy")
+  await expect(heading(page)).toHaveText("Overview")
+})
