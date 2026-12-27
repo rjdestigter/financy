@@ -38,6 +38,9 @@ describe("the headline", () => {
     // UA-69: a purchase that's in the bank's file only later.
     const later = { ...closed, ledger: { ...closed.ledger, entries: [...closed.ledger.entries, paid(chequing, -35, "2026-11-20", groceries)] } }
     expect(told(later)[4]).toBe("Since you closed it: $35 more spent, carried into December.")
+    // With December closed as well, it went on to January.
+    const both = Result.getOrThrow(change(later, Result.getOrThrow(closeMonth(later, budgetFor(later, today)(d("2026-12-01")), { name: "January's day to day", to: { kind: "room" } }, fresh)).command))
+    expect(told(both)[4]).toBe("Since you closed it: $35 more spent, carried into January.")
     expect(ownPlan(later, budgetFor(later, today)(november))).toEqual({ plan: ownPlan(h, nov).plan, left: nov.left })
   })
   it("until payday", () => {
