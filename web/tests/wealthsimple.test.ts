@@ -504,6 +504,8 @@ describe("the year's figures for tax", () => {
     const { h } = await sync(start(), both, feed, "2026-06-10"), link = h.investments.wealthsimple!, old: Household = { ...h, investments: { ...h.investments, wealthsimple: { ...link, seen: link.seen!.map(({ id, type }) => ({ id, type })) } } }
     const later = [...feed, happened("c", "rB", "DEPOSIT/EFT", 100, "2026-07-20")], after = await inOrder(old, [[both[1]!], feed, "2026-07-10"], [[both[1]!], later, "2026-08-10"])
     expect(figures(after)?.rrsp).toBe(5100)
+    // Somebody else's accounts say nothing of what was in these.
+    expect(figures(await inOrder(old, [[typed("rC", "SELF_DIRECTED_RRSP")], [], "2026-07-10"]))?.rrsp).toBe(0)
   })
   it("fill in the accounts seen, for a file from before they were kept (RI-95)", async () => {
     const { h } = await sync(start(), three, [], "2026-06-10"), { seen: _, ...link } = h.investments.wealthsimple!, old: Household = { ...h, investments: { ...h.investments, wealthsimple: link } }
