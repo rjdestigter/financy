@@ -83,6 +83,9 @@ test("a schedule is added, changed past the limit, and deleted", async ({ page }
 
 test("without a limit it's held against the usual one, which can be taken", async ({ page }) => {
   await open(page)
+  await fill(page, "Prepay limit a year", "-1")
+  await expect(terms(page)).toContainText("The amount can't be less than zero.")
+  await expect(extras(page)).toContainText("your prepayment limit")
   await fill(page, "Prepay limit a year", "0")
   await expect(extras(page)).toContainText("Within the usual 20% limit")
   await extras(page).getByRole("button", { name: "Use $74,400" }).click()
