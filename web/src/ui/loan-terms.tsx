@@ -88,7 +88,7 @@ export const LoanTerms = (of: Of) => {
         <AmountInPlace label="Original amount" value={m.originalAmount} onSave={(originalAmount) => edit({ originalAmount })} />
         <TextInPlace label="Term" value={m.termName} placeholder="e.g. 2-year closed" onSave={(termName) => edit({ termName })} />
         <DayInPlace label="Renews" value={m.renewalDate} onSave={(renewalDate) => edit({ renewalDate })} onNone={() => { edit({ renewalDate: undefined }) }} />
-        <AmountOrNone showsLabel label="Prepay limit a year" value={m.prepaymentLimitPerYear} placeholder={`Usual: ${Money.formatMoney(usualPrepaymentLimit(m), { decimals: false })}`} onSave={(limit) => { send(session, setPrepaymentLimit(household, limit, fresh())) }} />
+        <AmountOrNone showsLabel label="Prepay limit a year" value={m.prepaymentLimitPerYear} placeholder={`Usual: ${Money.formatMoney(usualPrepaymentLimit(m), { decimals: false })}`} onSave={(limit) => send(session, setPrepaymentLimit(household, limit, fresh()))} />
       </div>
     </aside>
   )
