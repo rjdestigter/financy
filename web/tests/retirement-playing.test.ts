@@ -99,6 +99,9 @@ describe("the sample household, played", () => {
       return questionIn(now, forecast(now))!.accounts.some((x) => x.id === a.id)
     }
     expect([emptied("2031-06-01"), emptied("2028-06-01")]).toEqual([true, false])
+    // Skipped, nothing left it.
+    const move = transfer("All of it", 0, on("2028-06-01"), a, b, { sizing: "wholeBalance" }), skipped = withItem(h, { ...move, schedule: { ...move.schedule, start: today }, skipped: [d("2028-06-01")] })
+    expect(questionIn(skipped, forecast(skipped))!.accounts.some((x) => x.id === a.id)).toBe(true)
   }, 30_000)
 })
 
