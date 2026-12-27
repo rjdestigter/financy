@@ -27,11 +27,13 @@ export interface CountedRow {
 
 /** Every row of the accounts that are here, with what counts of it as spending or money in. */
 export const countedRows = remembered((h: Household): ReadonlyArray<CountedRow> => {
-  const accounts = new Map(h.ledger.accounts.map((a) => [a.id, a])), departures = departuresOf(h.ledger), savings = savingsTransfers(h)
+  const accounts = new Map(h.ledger.accounts.map((a) => [a.id, a])), departures = departuresOf(h.ledger), savings = savingsTransfers(h), known = new Set(h.ledger.categories.map((c) => c.id))
+  // Filed under a category that's gone is not filed, so its money isn't lost.
+  const filed = ({ category, ...p }: RowPart): RowPart => (category === undefined || !known.has(category) ? p : { ...p, category })
   // What was in an account that's gone counts nowhere, as in the balances.
   return register(h.ledger).filter((r) => accounts.has(r.account)).map((row) => {
     const left = departures.get(row.entry), { settles } = row.posting
-    return { row, parts: settles && savings.has(settles.item) ? [] : moneyInOrOut(row, accounts.get(row.account), left !== undefined && left !== row.row) }
+    return { row, parts: settles && savings.has(settles.item) ? [] : moneyInOrOut(row, accounts.get(row.account), left !== undefined && left !== row.row).map(filed) }
   })
 })
 
@@ -87,7 +89,7 @@ const spendingIn = (h: Household, account?: AccountId): PastSpending => {
     spent.set(key, month)
     for (const { amount, category } of parts) if (category !== undefined) month.set(category, Money.subtract(month.get(category) ?? Money.zero, amount))
   }
-  const none: ReadonlyMap<CategoryId, Cents> = new Map(), days = register(h.ledger).map((r) => r.day)
+  const none: ReadonlyMap<CategoryId, Cents> = new Map(), days = register(h.ledger).flatMap((r) => (account === undefined || r.account === account ? [r.day] : []))
   return { firstDay: days.length === 0 ? undefined : days.reduce(Days.earliest), spentIn: (month) => spent.get(monthOf(month)) ?? none }
 }
 export const pastSpending = remembered((h: Household) => spendingIn(h))
