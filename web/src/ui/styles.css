@@ -1164,7 +1164,8 @@ button.item-row[data-hovered] { background: var(--soft); }
 }
 @media (max-width: 760px) {
   .pay-screen .fields.three { grid-template-columns: 1fr; }
-  .pays :is(th, td):is(:nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6)) { display: none; }
+  .pays > thead > tr > :is(:nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6)),
+  .pays > tbody > .pay > :is(:nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6)) { display: none; }
   .pays .pay :is(.tag, .chip) { width: auto; white-space: normal; }
   .taken-off .about { display: none; }
   .taken-off .name { flex: 1; }
