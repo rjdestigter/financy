@@ -28,7 +28,7 @@ const setBalance = (h: Household, owed: Cents, known: Day, since: HeldBalance | 
 
 /** A new amount corrects what's owed on the day it was known for. `since` is the balance from before the first change of a visit. */
 export const setOwed = (h: Household, owed: Cents, since: HeldBalance | undefined, today: Day, fresh: Fresh): Dealing =>
-  withMortgage(h, (m) => setBalance(h, owed, Days.earliest(knownDay(m, businessCalendar(h.daysOff)), today), since, today, fresh))
+  withMortgage(h, (m) => setBalance(h, owed, Days.earliest(knownDay(m), today), since, today, fresh))
 export const setOwedOn = (h: Household, day: Day, since: HeldBalance | undefined, today: Day, fresh: Fresh): Dealing =>
   withMortgage(h, (m) => setBalance(h, m.balance, day, since, today, fresh))
 
@@ -53,7 +53,7 @@ const termWords = (d: TermDetails): string =>
 export const editTerms = (h: Household, details: TermDetails, fresh: Fresh): Dealing => mortgage(h, { kind: "editTerms", details }, fresh, termWords(details))
 
 /** What can be paid extra in a year. Nothing, or zero, goes by the usual limit. */
-export const setPrepaymentLimit = (h: Household, limit: Cents | undefined, fresh: Fresh): Dealing => editTerms(h, { prepaymentLimitPerYear: limit !== undefined && limit > 0 ? limit : undefined }, fresh)
+export const setPrepaymentLimit = (h: Household, limit: Cents | undefined, fresh: Fresh): Dealing => editTerms(h, { prepaymentLimitPerYear: limit === 0 ? undefined : limit }, fresh)
 
 /** The payments, the newest first, and which one is paid now. */
 export const paymentsOf = (m: Mortgage, today: Day): ReadonlyArray<{ readonly payment: RegularPayment; readonly when: "past" | "now" | "ahead" }> => {

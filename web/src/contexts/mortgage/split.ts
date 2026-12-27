@@ -280,9 +280,10 @@ const near = [0, -1, 1, -2, 2, -3, 3]
 
 /**
  * What each regular payment was made of, the best way the ledger allows: the bank's own figures, else the schedule for
- * payments after the known balance, else worked back from it. Undefined when nothing says what was owed.
+ * payments after the known balance, else worked back from it. Undefined when nothing says what was owed. By its terms alone it
+ * leaves the bank's figures out, to hold them against.
  */
-export const splitter = (m: Mortgage, rows: ReadonlyArray<RegisterRow>, calendar: BusinessCalendar, through: Day = m.balanceDate) => {
+export const splitter = (m: Mortgage, rows: ReadonlyArray<RegisterRow>, calendar: BusinessCalendar, through: Day = m.balanceDate, goesBy: "bank" | "terms" = "bank") => {
   const h = history(m, rows, calendar)
   const years = Math.min(mostYears, Math.max(1, Days.civil(through).year - Days.civil(m.balanceDate).year + 1))
   const schedule = payoffSchedule(m, calendar, { years })
@@ -296,7 +297,7 @@ export const splitter = (m: Mortgage, rows: ReadonlyArray<RegisterRow>, calendar
     // The bank has one figure for a day, so it can't say what each of two payments was made of.
     // The nearest payment it printed is this one, also when it says nothing of that one: the next one's is no guess at it.
     const printed = [day ?? scheduled, scheduled].flatMap((d) => near.map((off) => Days.addDays(d, off))).find((d) => h.bank.has(d))
-    const bank = printed === undefined || dueOn(m, scheduled, calendar) > 1 ? undefined : h.bank.get(printed)
+    const bank = goesBy === "terms" || printed === undefined || dueOn(m, scheduled, calendar) > 1 ? undefined : h.bank.get(printed)
     if (bank !== undefined) return made(bank)
     const recorded = h.regular.filter((p) => p.nominal === nominal)[turn - 1]
     if (scheduled > m.balanceDate && !(recorded && recorded.day <= m.balanceDate)) {
