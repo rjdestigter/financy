@@ -83,7 +83,7 @@ const depositAlready = (h: Household, job: Job, s: PayStatement, { id }: Fresh):
   const isWhole = (r: RegisterRow): boolean => r.amount === s.net
   const charged = { amount: Money.negate(s.net), lines: asLines(payCharges(categories, s), id) }, { category } = item
   if (isOnlyOneTime(s)) {
-    const known = near.find((r) => isWhole(r) && r.posting.settles && r.posting.settles.nominal === undefined)
+    const known = near.find((r) => isWhole(r) && bonusOf(job, r) === s && r.posting.settles && r.posting.settles.nominal === undefined)
     // For no payday, also one that was taken for one before anybody knew. Not the regular pay beside it, when that's as much.
     const found = near.find((r) => isWhole(r) && bonusOf(job, r) === s && (r.posting.settles?.nominal === undefined || !regularPayFor(h, job, r, s, ({ nominal }) => nominal === r.posting.settles?.nominal)))
     return afterBill(charged, { known, isEstimate: false, found }, { settles: { item: item.id }, category })
