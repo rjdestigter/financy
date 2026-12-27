@@ -160,6 +160,12 @@ describe("a deposit that comes in", () => {
       expect([dec(now, "2026-12-11"), partsOn(now, "2026-12-11")]).toEqual([undefined, [[[undefined, due, undefined]]]])
     })
   })
+  it("of one bonus stays that one's when another of as much is filed", () => {
+    const h = download(filed(known(), bonus("2026-12-08", 3000, 650)), ["2026-12-08", "MAPLE WIDGETS PAYROLL", 2350])
+    const both = filed(h, statement("2026-12-10", ["Back pay", "earning", 2500], ["Income tax", "incomeTax", 150]))
+    expect(partsOn(both, "2026-12-08")).toEqual([[["Bonus", 3000, "salary"], ["Income tax", -650, "incomeTax"]]])
+    expect(partsOn(download(both, ["2026-12-10", "MAPLE WIDGETS PAYROLL", 2350]), "2026-12-10")).toEqual([[["Back pay", 2500, "salary"], ["Income tax", -150, "incomeTax"]]])
+  })
   it("goes back to its payday when its statement was a bonus's by mistake", () => {
     const wrong = download(filed(known(), bonus("2026-12-15", 3000, 650)), ["2026-12-15", "MAPLE WIDGETS PAYROLL", 2350]), of = (h: Household) => register(h.ledger).at(-1)!.posting.settles
     const right = filed(wrong, statement("2026-12-15", ...usual))
