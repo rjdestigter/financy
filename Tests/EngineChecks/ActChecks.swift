@@ -137,6 +137,30 @@ struct ActChecks {
         if cards.count > 1 { expect(refused(d, "mark_paid", ["name": "payment"])?.contains("More than one item matches") == true) }
     }
 
+    /// The side a transfer arrives on, as a list for that account shows it, marks the transfer itself. Only a scheduled
+    /// item that isn't late can be skipped.
+    func shownSideMarksTheTransfer() {
+        let d = Demo.make(today: today), p = project(d)
+        var arriving = 0
+        for a in d.accounts {
+            for shown in p.items(for: a.id) {
+                let moved = p.items.first { $0.id == (shown.sideOf ?? shown.id) }
+                let own = moved.flatMap { Manual.entry(for: $0, in: d, today: today) }, marked = Manual.entry(forShown: shown.id, in: p, data: d)?.entry
+                expect((own == nil) == (marked == nil), "\(shown.id) marks differently")
+                if let x = own, let y = marked {
+                    if shown.sideOf != nil { arriving += 1 }
+                    expect(x.amount == y.amount && x.accountID == y.accountID && x.toAccountID == y.toAccountID && x.date == y.date
+                           && x.fulfils == y.fulfils && x.kind == y.kind, "\(shown.id) marks \(y), not \(x)")
+                }
+            }
+        }
+        expect(arriving > 0, "the demo has no transfer arriving in an account to check")
+        for it in p.items {
+            let isScheduled = if case .rule = it.source { true } else { false }
+            expect(Manual.canSkip(it) == (isScheduled && !it.isLate), "\(it.name) on \(it.date)")
+        }
+    }
+
     /// A transfer marked as done adds both sides.
     func markTransfer() throws {
         var d = allowed()
@@ -326,6 +350,7 @@ extension ActChecks: CheckList {
             ("markPaid", { try ActChecks().markPaid() }),
             ("markPaidFiling", { try ActChecks().markPaidFiling() }),
             ("markTransfer", { try ActChecks().markTransfer() }),
+            ("shownSideMarksTheTransfer", { ActChecks().shownSideMarksTheTransfer() }),
             ("skip", { try ActChecks().skip() }),
             ("categorize", { try ActChecks().categorize() }),
             ("setBalance", { try ActChecks().setBalance() }),
