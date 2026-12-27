@@ -3,7 +3,7 @@ import { type ForecastItem, wayOut } from "../contexts/forecast/index.ts"
 import { type Household, type HouseholdCommand, jobsOf, schedulingFacts } from "../contexts/household/index.ts"
 import { findAccount, register, type RegisterRow } from "../contexts/ledger/index.ts"
 import {
-  type Carried, changeDates, type Edit, type Flow, isOneTime, isRunning, itemOccurrences, type Occurrence, onceOn, perMonth, placedOn,
+  type Carried, changeDates, type Edit, type Flow, isOneTime, isRunning, itemOccurrences, type Occurrence, occurrenceKey, onceOn, perMonth, placedOn,
   riseFactor, scheduledAmount, scheduleLabel, type Schedule, type ScheduledItem, typicalAmount
 } from "../contexts/scheduling/index.ts"
 import { type AccountId, type Cents, type Day, Days, Money, type ScheduledItemId } from "../shared-kernel/index.ts"
@@ -173,7 +173,7 @@ const matchedRows = (h: Household, { flow, id }: ScheduledItem): ReadonlyArray<R
 export const scheduledDetails = (h: Household, item: ScheduledItem, today: Day): ScheduledDetails => {
   const { calendar } = schedulingFacts(h), { items } = outlook(h, today), { flow } = item
   const mine = items.filter((i) => itemOf(h, i) === item.id)
-  const inForecast = new Map(mine.map((i) => [i.nominal, Money.cents(Math.abs(i.amount))]))
+  const inForecast = new Map(mine.map((i) => [i.id, Money.cents(Math.abs(i.amount))]))
   /** What it comes to is worked out as the forecast goes, not what the item says. */
   const billed = sizeOfBill(h, inflationOf(h)), isWorkedOut = item.sizing !== undefined || jobOf(h, item) !== undefined
   const from = findAccount(h.ledger, firstAccount(flow))
@@ -181,7 +181,7 @@ export const scheduledDetails = (h: Household, item: ScheduledItem, today: Day):
   return {
     next: mine[0],
     dates: itemOccurrences(item, today, Days.addMonths(today, 24), calendar).toSorted((a, b) => a.actual - b.actual).slice(0, datesShown).map((o) => ({
-      ...o, amount: (isWorkedOut ? inForecast.get(o.nominal) : billed(item, o.nominal)?.amount) ?? scheduledAmount(item, o.nominal, inflationOf(h))
+      ...o, amount: (isWorkedOut ? inForecast.get(`${item.id}|${occurrenceKey(o)}`) : billed(item, o)?.amount) ?? scheduledAmount(item, o.nominal, inflationOf(h))
     })),
     matched: matchedRows(h, item),
     lockedIn: isLocked
