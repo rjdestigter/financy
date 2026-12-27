@@ -1,6 +1,6 @@
 import { Result } from "effect"
 import { change, type Household, type HouseholdCommand, jobsOf } from "../../contexts/household/index.ts"
-import { type FeedItem, type HeldAccount, type InvestmentsCommand, type SyncRead, taxFiguresOf, useOf } from "../../contexts/investments/index.ts"
+import { type FeedItem, type HeldAccount, type InvestmentsCommand, readWords, type SyncRead, taxFiguresOf, useOf } from "../../contexts/investments/index.ts"
 import { accountPostings, type Category, type Ledger, type RecordedEntry, refiled, register, type RegisterRow, registerRows, withoutOtherSide } from "../../contexts/ledger/index.ts"
 import { jobsIn } from "../../contexts/payroll/index.ts"
 import { type AccountId, type CategoryId, type Day, Days, type EntryId, type Moment, Money, nameKey, type RowId } from "../../shared-kernel/index.ts"
@@ -58,8 +58,8 @@ const putRight = (h: Household, feed: ReadonlyArray<FeedItem>, { id }: Fresh): R
   const before = new Map(ledger.entries.flatMap((e) => (e.kind === "recorded" ? [[e.id, e] as const] : []))), now = new Map<EntryId, RecordedEntry | undefined>()
   const ours = ledger.categories.find((c) => c.role === "interest")?.id
   const isUnfiled = (r: RegisterRow): boolean => {
-    // Interest and dividends were filed here by themselves, as long as nobody changed what the bank calls them.
-    const isAsItCame = r.payee === r.posting.bank?.description && r.memo === "", isOpen = (c: CategoryId | undefined): boolean => c === undefined || (isAsItCame && c === ours)
+    // Interest and dividends were filed here by themselves, as long as nobody changed what the bank calls them. Anything else in there a person filed.
+    const words = r.posting.bank?.description ?? "", isAsItCame = r.payee === words && r.memo === "" && ["interest", "stockLending", "dividend"].includes(readWords(words)?.kind ?? ""), isOpen = (c: CategoryId | undefined): boolean => c === undefined || (isAsItCame && c === ours)
     return isOpen(r.category) && r.posting.settles === undefined && r.parts.every((p) => isOpen(p.category) && p.line === undefined)
   }
   // Two of them can be the sides of one entry, so each goes by what the one before made of it.

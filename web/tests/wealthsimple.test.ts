@@ -451,6 +451,12 @@ describe("a sync", () => {
     const filed = Result.getOrThrow(change(h, { domain: "ledger", command: { kind: "fileRow", row: mine.row, payee: mine.payee, memo: "", parts: [{ amount: mine.amount, category: other.id }] } }))
     expect(rows((await sync(filed, three, paid.map((p) => ({ ...p, status: "cancelled" })), "2026-12-06")).h).map((r) => r.dollars)).toEqual([7])
   })
+  it("leaves alone what someone filed with the interest themselves", async () => {
+    const spent = [happened("i", "cash", "INTEREST", 5, "2026-12-02"), happened("s", "cash", "SPEND", -9, "2026-12-03")], { h } = await sync(start(), three, spent, "2026-12-05")
+    const interest = h.ledger.categories.find((c) => c.role === "interest")!, mine = register(h.ledger).find((r) => r.amount === $(-9))!
+    const filed = Result.getOrThrow(change(h, { domain: "ledger", command: { kind: "fileRow", row: mine.row, payee: mine.payee, memo: "", parts: [{ amount: mine.amount, category: interest.id }] } }))
+    expect(rows((await sync(filed, three, spent.map((p) => ({ ...p, status: "cancelled" })), "2026-12-06")).h).map((r) => r.dollars)).toEqual([-9])
+  })
   it("clears the other income typed on Pay once, when Wealthsimple has it", async () => {
     const h: Household = { ...start(), payroll: { main: jobOf({ otherIncome: $(300) }) } }, paid = [happened("i", "cash", "INTEREST", 40, "2026-11-30")]
     const first = await sync(h, three, paid, "2026-12-05")
@@ -557,6 +563,10 @@ describe("the year's figures for tax", () => {
     const { h } = await sync(start(), both, feed, "2026-06-10"), link = h.investments.wealthsimple!, { whose: _, ...withoutWhose } = link, old: Household = { ...h, investments: { ...h.investments, wealthsimple: { ...withoutWhose, seen: link.seen!.map(({ id, type }) => ({ id, type })) } } }
     const later = [...feed, happened("c", "rB", "DEPOSIT/EFT", 100, "2026-07-20")], after = await inOrder(old, [[both[1]!], feed, "2026-07-10"], [[both[1]!], later, "2026-08-10"])
     expect(figures(after)?.rrsp).toBe(5100)
+    // With both gone, each takes its own part along when it's listed again, and what's left is the other's.
+    const neither = [typed("cash", "CASH")], listed = { ...old, investments: { ...old.investments, wealthsimple: { ...old.investments.wealthsimple!, seen: [...old.investments.wealthsimple!.seen!, { id: "cash", type: "CASH" }] } } }
+    const months = [[neither, [], "2026-07-10"], [[...neither, both[0]!], feed, "2026-08-10"], [[...neither, both[0]!], feed, "2026-09-10"], [[...neither, ...both], feed, "2026-10-10"]] as const
+    for (const [i] of months.entries()) expect(figures(await inOrder(listed, ...months.slice(0, i + 1)))?.rrsp).toBe(5000)
     // What came in since isn't taken off what the one that's gone had.
     expect(figures((await sync(old, [both[1]!], later, "2026-08-10")).h)?.rrsp).toBe(5100)
     // A listed one that isn't named any more is what it was.
