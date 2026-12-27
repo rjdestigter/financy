@@ -12,7 +12,7 @@ import { yearsTax } from "../../pay/year-tax.ts"
 import { quebecRules } from "../../pay/year-tax-words.ts"
 import { asSent, day, type Given, group, listOf, money, needed, number, oneOf, text, whole } from "../arguments.ts"
 import { maybe } from "../finding.ts"
-import { type Asked, did, mayRead, tool } from "../tool.ts"
+import { type Asked, did, mayRead, nameOfCopy, tool } from "../tool.ts"
 import { formatMoney, listed, mediumDate } from "../words.ts"
 
 /* A pay statement an assistant read, and what the year's tax rests on beside them. */
@@ -52,7 +52,7 @@ const nextPay = ({ household: h, job, statement: s }: FiledStatement): string | 
 
 const add = ({ deposit, document, employer, items, net, payDate, ...period }: Sent, asked: Asked) => Result.gen(function*() {
   const { fresh, household: h } = asked, keeps = yield* maybe(document, (path): Result.Result<Keeping, NotDealt> => keptAs(path, "pay statements", payDate))
-  const statement: Omit<PayStatement, "id" | "items"> = { payDate, net, note: "", ...asSent(period), ...(keeps ? { document: keeps.as } : {}) }
+  const statement: Omit<PayStatement, "id" | "items"> = { payDate, net, note: "", ...asSent(period), ...(keeps ? { document: nameOfCopy(asked, keeps) } : {}) }
   const filed = yield* filingStatement(h, { employer, ...(deposit === undefined ? {} : { deposit }), statement: { ...statement, items: items.map(printed) } }, fresh), next = nextPay(filed)
   return yield* did(filed.command, [
     `${filedWords(filed)}${keeps ? " Kept a copy of the document with it." : ""}`, mayRead(asked) ? filed.deposit.full : filed.deposit.withoutAmounts, calculatorWords(filed.household, filed.job, filed.statement),

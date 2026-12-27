@@ -15,7 +15,7 @@ import { catalogue } from "./catalogue.ts"
 import { receiptMoves } from "./receipt-moves.ts"
 import { listLine, no, type Said, saidLine, tooOld, unreadable } from "./relay.ts"
 import { requestIn } from "./request.ts"
-import type { Answer, Deleting } from "./tool.ts"
+import type { Answer, Asked, Deleting } from "./tool.ts"
 
 /*
  * Where assistants are answered. Each call is run on the household that's open, one at a time, and what it changes goes in like the person's own
@@ -123,12 +123,11 @@ export const openDesk = ({ callForAttention, dayOf, fresh, keepDocument, learnsR
     return { ok: true, text: moved === undefined ? text : `${text}\n${moved}` }
   }
 
-  /** `kept`: the copy of a document that's in place already, by the name it was given. */
-  const call = async (tool: string, sent: unknown, assistant: string | undefined, kept?: string): Promise<Said> => {
+  const call = async (tool: string, sent: unknown, assistant: string | undefined, copied?: Asked["copied"]): Promise<Said> => {
     const household = await opened()
     if ("ok" in household) return household
     const { opened: which } = session.getSnapshot().context
-    const called = callTool(tool, sent, { household, today: today(), dayOf, fresh: fresh(), learnsRules: learnsRules(), assistant })
+    const called = callTool(tool, sent, { household, today: today(), dayOf, fresh: fresh(), learnsRules: learnsRules(), assistant, copied })
     if (called.kind === "refused") return no(called.text)
     const { now } = fresh()
     if (called.kind === "off") {
@@ -143,11 +142,14 @@ export const openDesk = ({ callForAttention, dayOf, fresh, keepDocument, learnsR
       callForAttention()
     }
     // First, so that a bill never says it has a copy that isn't there.
-    if (answer.keeps && answer.keeps.as !== kept) {
-      const problem = await keepDocument(answer.keeps.from, answer.keeps.as)
-      if (problem !== undefined) return no(withNothingChanged(called.tool, problem))
-      // Copying takes a while, and the household can be another by now: it's worked out from what's there.
-      if (session.getSnapshot().context.household !== household) return call(tool, sent, assistant, answer.keeps.as)
+    if (answer.keeps && answer.keeps.as !== copied?.wanted) {
+      const { as: wanted, from } = answer.keeps, copy = await keepDocument(from, wanted)
+      if ("problem" in copy) return no(withNothingChanged(called.tool, copy.problem))
+      // Copying takes a while. What changed in the household meanwhile is worked with, but what was asked of it isn't done to another.
+      const still = await opened()
+      if ("ok" in still) return still
+      if (session.getSnapshot().context.opened !== which) return no(withNothingChanged(called.tool, "Financy opened another copy of the household while the document was copied. Look again, and ask once more if it's still wanted."))
+      if (still !== household || copy.as !== wanted) return call(tool, sent, assistant, { wanted, as: copy.as })
     }
     if (answer.change) return make(answer, answer.change, called.tool, assistant, household)
     if (onlyLooks(called.tool)) remember(called.tool, assistant)
