@@ -3,6 +3,7 @@ import { connect, disconnect, isOurs, takeSync } from "../application/investment
 import { type SignedIn, type Wealthsimple, whatToRead } from "../application/investments/wealthsimple.ts"
 import type { Household, HouseholdCommand } from "../contexts/household/index.ts"
 import { isDue } from "../contexts/investments/index.ts"
+import { isBusy } from "./busy.ts"
 import { send } from "./dealing.tsx"
 import { type Session, useServices } from "./services.ts"
 
@@ -22,8 +23,6 @@ export interface AtWealthsimpleNow {
   readonly onSignOut: () => void
 }
 
-/** Someone is in the middle of something. */
-const isBusy = (): boolean => document.querySelector("[role=dialog], [role=alertdialog]") !== null
 const lookAgainIn = 500
 
 export const useWealthsimple = (session: Session, household: Household): AtWealthsimpleNow => {

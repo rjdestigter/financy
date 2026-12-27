@@ -5,14 +5,12 @@ import { receiptsAfter } from "../application/receipts.ts"
 import { completeOldPlan } from "../application/retirement/starting.ts"
 import { type Services, ServicesContext, type Session } from "./services.ts"
 import { Refused } from "./refused.tsx"
+import { isBusy } from "./busy.ts"
 import { Setup } from "./setup.tsx"
 import { Window } from "./window.tsx"
 
 /** How often a file that isn't being changed here is checked for changes from elsewhere. */
 const lookEvery = 5_000
-
-const isBusyTyping = (): boolean =>
-  document.querySelector("[role=dialog], [role=alertdialog]") !== null || document.activeElement instanceof HTMLInputElement
 
 /** In a browser only while it can be seen. The desktop's menu bar can show a figure of it while the window is out of sight. */
 const isSeen = (): boolean => document.visibilityState === "visible" || window.financyDesktop !== undefined
@@ -24,7 +22,7 @@ const useKeepingUp = (session: Session, { fresh, today }: Services): void => {
     const keepUp = () => {
       // As it is now, so nothing is recorded twice.
       const now = session.getSnapshot(), { household } = now.context, day = today()
-      if (!household || !now.matches("ready") || document.visibilityState !== "visible" || isBusyTyping()) return
+      if (!household || !now.matches("ready") || document.visibilityState !== "visible" || isBusy()) return
       if (last?.household === household && last.day === day) return
       const due = recordWhatsDue(household, day, fresh())
       const follows = due ? undefined : completeOldPlan(household, day) ?? receiptsAfter(household, fresh())
@@ -49,7 +47,7 @@ const useKeepingUp = (session: Session, { fresh, today }: Services): void => {
 const useWindowEvents = (session: Session): void => {
   useEffect(() => {
     const look = () => {
-      if (isSeen() && !isBusyTyping()) session.send({ type: "look" })
+      if (isSeen() && !isBusy()) session.send({ type: "look" })
     }
     const leave = () => {
       if (document.visibilityState === "hidden") session.send({ type: "saveNow" })
