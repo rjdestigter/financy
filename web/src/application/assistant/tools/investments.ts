@@ -13,7 +13,7 @@ const orNone = (c: Cents | undefined): number | null => (c === undefined ? null 
 const over = (r: PeriodReturn | undefined) => r === undefined ? null
   : { from: iso(r.from), to: iso(r.to), growth: dollars(r.gain), yourReturnPercent: percent(r.rate), investmentsReturnPercent: percent(r.timeWeighted) }
 const done = (name: string, p: Performance) => ({
-  name, worth: dollars(p.value), putIn: dollars(p.netDeposits), growth: dollars(p.growth), growthOnWhatWasPutInPercent: percent(p.growthRate), thisYear: over(p.thisYear), last12Months: over(p.lastYear)
+  name, worth: dollars(p.value), putIn: orNone(p.netDeposits), growth: orNone(p.growth), growthOnWhatWasPutInPercent: percent(p.growthRate), thisYear: over(p.thisYear), last12Months: over(p.lastYear)
 })
 
 const notes = [
