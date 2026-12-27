@@ -1,5 +1,5 @@
 import type { Result } from "effect"
-import { createContext, useContext } from "react"
+import { createContext, useContext, useEffect, useState } from "react"
 export type { Session, SessionSnapshot } from "../application/session.ts"
 import type { Fresh } from "../application/dealing.ts"
 import type { DownloadsFolder } from "../application/downloads.ts"
@@ -44,4 +44,21 @@ export const useServices = (): Services => {
   const services = useContext(ServicesContext)
   if (!services) throw new Error("There are no services around this screen.")
   return services
+}
+
+/** Looked at this often, so a window that's open past midnight goes on to the new day. */
+const dayLookedAtEvery = 30_000
+
+export const useToday = (): Day => {
+  const { today } = useServices(), [day, setDay] = useState(today)
+  useEffect(() => {
+    const look = () => setDay(today())
+    const timer = setInterval(look, dayLookedAtEvery)
+    addEventListener("focus", look)
+    return () => {
+      clearInterval(timer)
+      removeEventListener("focus", look)
+    }
+  }, [today])
+  return day
 }

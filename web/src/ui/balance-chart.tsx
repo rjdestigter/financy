@@ -5,22 +5,13 @@ import type { Household } from "../contexts/household/index.ts"
 import type { Account } from "../contexts/ledger/index.ts"
 import { type Cents, type Day, Days, Money } from "../shared-kernel/index.ts"
 import { MoneyText } from "./money.tsx"
+import { scaleOf } from "./chart-scale.ts"
 import { useWidth } from "./use-width.ts"
 
 const ranges = [{ days: 90, name: "3 months" }, { days: 182, name: "6 months" }, { days: 365, name: "1 year" }] as const
 
 const height = 240, top = 18, bottom = 20, right = 48
 const whole = (c: Cents) => Money.formatMoney(c, { decimals: false })
-
-/** Rounds the range out to friendly steps, so the gridlines land on round numbers. */
-const scaleOf = (values: ReadonlyArray<number>) => {
-  const low = Math.min(...values), high = Math.max(...values)
-  const raw = Math.max(high - low, 10_000) / 4
-  const size = 10 ** Math.floor(Math.log10(raw))
-  const step = [1, 2, 2.5, 5, 10].map((n) => n * size).find((n) => n >= raw) ?? raw
-  const from = Math.floor(low / step) * step, to = Math.max(Math.ceil((high > 0 ? high * 1.04 : high) / step) * step, from + step)
-  return { from, to, lines: Array.from({ length: Math.round((to - from) / step) + 1 }, (_, i) => from + i * step) }
-}
 
 /** A balance holds until it changes. */
 const steps = (points: ReadonlyArray<BalancePoint>, x: (d: Day) => number, y: (c: number) => number): string =>

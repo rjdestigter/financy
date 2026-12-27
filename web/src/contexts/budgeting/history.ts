@@ -35,6 +35,29 @@ export const historyBefore = ({ firstDay, spentIn }: PastSpending, categories: R
   })
 }
 
+/** A category's months up to one: those that are over, and today's as it goes. */
+export interface Trend {
+  /** Oldest first, up to twelve. One with nothing is there too. */
+  readonly months: ReadonlyArray<MonthSpent & { /** Today's, which isn't in the average. */ readonly isGoingOn: boolean }>
+  readonly average: Cents | undefined
+  /** The same month as the last one, a year before. */
+  readonly yearBefore: MonthSpent | undefined
+}
+
+const trendMonths = 12
+export const trendTo = (past: PastSpending, categories: ReadonlyArray<CategoryId>, month: Day, today: Day): Trend => {
+  const now = monthOf(today), last = Days.earliest(monthOf(month), now), isGoingOn = last === now && past.firstDay !== undefined && past.firstDay <= today
+  // One more than is shown, for the same month a year before.
+  const over = historyBefore(past, categories, nextMonth(last), today, trendMonths + 1), spent = past.spentIn(last)
+  const months = [
+    ...over.map((m) => ({ ...m, isGoingOn: false })), ...(isGoingOn ? [{ month: last, spent: Money.sum(categories.map((c) => spent.get(c) ?? Money.zero)), isGoingOn }] : [])
+  ].slice(-trendMonths), done = months.filter((m) => !m.isGoingOn)
+  return {
+    months, average: done.length === 0 ? undefined : Money.cents(Math.trunc(Money.sum(done.map((m) => m.spent)) / done.length)),
+    yearBefore: over.find((m) => m.month === nextMonth(last, -trendMonths))
+  }
+}
+
 const inOrder = (months: ReadonlyArray<MonthSpent>): ReadonlyArray<Cents> => months.map((m) => m.spent).toSorted((a, b) => a - b)
 
 export const lastThreeAverage = (months: ReadonlyArray<MonthSpent>): Cents | undefined => {

@@ -16,6 +16,7 @@ import { BudgetScreen } from "./budget.tsx"
 import { CalendarScreen } from "./calendar.tsx"
 import { ImportScreen } from "./import.tsx"
 import { ItemsScreen } from "./items.tsx"
+import { WhereItWentScreen } from "./where-it-went.tsx"
 import { useImporting } from "./use-importing.tsx"
 import { CashFlowScreen } from "./cash-flow.tsx"
 import { Check, Close, Magnifier, More, Warning } from "./icons.tsx"
@@ -24,7 +25,7 @@ import { FindTransaction } from "./find.tsx"
 import { whenFocusIsLost } from "./focus.ts"
 import { download, KeptCopies } from "./kept-copies.tsx"
 import { useOpenFile } from "./open-file.ts"
-import { type Session, type SessionSnapshot, useServices } from "./services.ts"
+import { type Session, type SessionSnapshot, useServices, useToday } from "./services.ts"
 import { OpenScheduled } from "./open-scheduled.ts"
 import { OverviewScreen } from "./overview.tsx"
 import { withoutSuggestion } from "./rules.tsx"
@@ -35,6 +36,8 @@ import { SuggestName } from "./suggest-name.ts"
 import { useTransactions } from "./transaction-sheet.tsx"
 import { useSheet } from "./use-sheet.ts"
 import { useDownloads } from "./use-downloads.ts"
+import { useCheckIn } from "./use-check-in.ts"
+import { type MenuBar, useMenuBar } from "./use-menu-bar.ts"
 import { useArrangement } from "./use-arrangement.ts"
 import { type Command, useCommands } from "./use-commands.ts"
 import { UpdateBalance } from "./update-balance.tsx"
@@ -81,8 +84,10 @@ const NoChequing = () => (
   </>
 )
 
-const HouseholdMenu = ({ household, isUsualOrder, onArrange, onReset, screenOrder, session, state }: {
+const HouseholdMenu = ({ household, isUsualOrder, menuBar, onArrange, onReset, screenOrder, session, state }: {
   readonly screenOrder: Arrangement<Screen>; readonly onArrange: (next: Arrangement<Screen>) => void
+  /** Missing in a browser, which has none. */
+  readonly menuBar: MenuBar | undefined
   readonly isUsualOrder: boolean; readonly onReset: () => void
   readonly household: Household; readonly session: Session; readonly state: SessionSnapshot
 }) => {
@@ -113,6 +118,7 @@ const HouseholdMenu = ({ household, isUsualOrder, onArrange, onReset, screenOrde
             {hiddenScreens(screenOrder).map((id) => (
               <MenuItem key={id} id={id} onAction={() => onArrange(toggled(screenOrder, id))}>Show {screenName(id)} in the sidebar</MenuItem>
             ))}
+            {menuBar && <MenuItem id="menuBar" onAction={() => menuBar.onShow(!menuBar.isShown)}>{menuBar.isShown ? "Hide" : "Show"} what's safe to spend in the menu bar</MenuItem>}
             <MenuItem id="reset" onAction={onReset}>Reset the sidebar to the usual order</MenuItem>
           </Menu>
         </Popover>
@@ -125,7 +131,7 @@ const HouseholdMenu = ({ household, isUsualOrder, onArrange, onReset, screenOrde
 export const Window = ({ household, session, state }: {
   readonly household: Household; readonly session: Session; readonly state: SessionSnapshot
 }) => {
-  const services = useServices(), today = services.today(), { dayOf } = services
+  const services = useServices(), today = useToday(), { dayOf } = services
   const [screen, setScreen] = useState<Screen>("overview")
   const [picked, setPicked] = useState<AccountId | "all">()
   const [looking, setLooking] = useState<{ readonly day: Day; readonly span: Span }>({ day: today, span: "day" })
@@ -152,6 +158,8 @@ export const Window = ({ household, session, state }: {
   const { onEdit, onRecord, sheet } = useTransactions({ household, session, today }, screen !== "cashFlow" ? main : picked === "all" ? undefined : selected)
   const statements = useMemo(() => freshness(household, today, dayOf), [household, today, dayOf])
   const over = useMemo(() => overview(household, today), [household, today])
+  const payday = useCheckIn(household, session, today)
+  const menuBar = useMenuBar(household, statements, today)
   const openAccount = (id: AccountId) => {
     setPicked(id)
     setScreen("cashFlow")
@@ -189,6 +197,10 @@ export const Window = ({ household, session, state }: {
     if (command === "find") findNow()
     else if (command === "record") onRecord()
     else if (command === "import") importing.onChoose()
+    else if (command === "review") {
+      open("import")
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(".review")?.focus())
+    }
     else if (command === "updateBalance") {
       const id = screen === "cashFlow" ? selected : main
       if (id) setUpdating(id)
@@ -223,7 +235,7 @@ export const Window = ({ household, session, state }: {
           {isSaving(state) && <span className="saving">Saving…</span>}
           <Button className="button icon" aria-label="Find a transaction" onPress={findNow}><Magnifier /></Button>
           <HouseholdMenu
-            household={household} session={session} state={state} screenOrder={screenOrder} onArrange={arrangeScreens}
+            household={household} session={session} state={state} menuBar={menuBar} screenOrder={screenOrder} onArrange={arrangeScreens}
             isUsualOrder={isUsual(screenOrder, usualScreens) && isUsual(groupOrder, usualGroups)}
             onReset={() => {
               arrangeScreens(usualArrangement(usualScreens))
@@ -236,7 +248,7 @@ export const Window = ({ household, session, state }: {
         <div className="page">
           {screen === "overview"
             ? over
-              ? <OverviewScreen view={over} household={household} session={session} today={today} onOpenAccount={openAccount} onOpenDay={openDay} onReview={() => open("import")} freshness={statements} onImport={importing.onChoose} onPage={setPaging} onOpen={open} onBuild={() => { open("budget"); setBuilds(true) }} />
+              ? <OverviewScreen view={over} payday={payday} household={household} session={session} today={today} onOpenAccount={openAccount} onOpenDay={openDay} onReview={() => open("import")} freshness={statements} onImport={importing.onChoose} onPage={setPaging} onOpen={open} onBuild={() => { open("budget"); setBuilds(true) }} />
               : <NoChequing />
             : screen === "calendar"
             ? (
@@ -249,6 +261,8 @@ export const Window = ({ household, session, state }: {
             ? <ScheduledScreen household={household} session={session} today={today} picked={scheduled} onPick={setScheduled} />
             : screen === "budget"
             ? <BudgetScreen household={household} session={session} today={today} startsBuilding={builds} onEdit={onEdit} onOpen={open} onOpenAccount={openAccount} />
+            : screen === "whereItWent"
+            ? <WhereItWentScreen groups={groups} household={household} session={session} today={today} onEdit={onEdit} />
             : screen === "items"
             ? <ItemsScreen household={household} session={session} today={today} onEdit={onEdit} />
             : screen === "import"

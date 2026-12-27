@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron"
 import type { Desktop } from "../src/desktop.d.ts"
 
-/** The only door between the page and the computer: what to do with the household's own folder, the bank files in Downloads, the menus, and closing. */
+/** The only door between the page and the computer: what to do with the household's own folder, the bank files in Downloads, the menus, the menu bar, and closing. */
 const desktop: Desktop = {
   folder: {
     read: (name) => ipcRenderer.invoke("folder:read", name),
@@ -21,6 +21,7 @@ const desktop: Desktop = {
       return () => ipcRenderer.off("menu:chosen", chosen)
     }
   },
+  menuBar: { show: (now) => ipcRenderer.send("menu-bar:show", now) },
   beforeClosing: (work) => {
     ipcRenderer.on("closing", () => void work().then((isSaved) => ipcRenderer.send("closed", isSaved), () => ipcRenderer.send("closed", false)))
   }

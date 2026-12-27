@@ -13,6 +13,8 @@ import { BalanceChart } from "./balance-chart.tsx"
 import { dotColour } from "./category-colour.ts"
 import { dealNow, MarkWithChanges, RowMenu } from "./dealing.tsx"
 import { Check, Clock, Tray, Warning } from "./icons.tsx"
+import { PaydayCheckIn } from "./payday-check-in.tsx"
+import type { PaydayNow } from "./use-check-in.ts"
 import { MoneyText } from "./money.tsx"
 import { ProgressBar } from "./progress-bar.tsx"
 import { NextSteps } from "./next-steps.tsx"
@@ -27,6 +29,7 @@ interface Dealing {
   readonly today: Day
 }
 interface ScreenProps extends Dealing {
+  readonly payday: PaydayNow | undefined
   readonly view: Overview
   readonly onOpenAccount: (id: AccountId) => void
   readonly onOpenDay: (day: Day) => void
@@ -200,6 +203,7 @@ export const OverviewScreen = (props: ScreenProps) => {
       <p className="subtitle">{Days.longDate(today)}</p>
       <Headline {...props} />
       <NextSteps household={household} session={props.session} onImport={onImport} onScheduled={() => props.onOpen("scheduled")} onBudget={() => props.onOpen("budget")} />
+      {props.payday && <PaydayCheckIn {...props.payday} />}
       <Today {...props} />
       <ToReviewCard household={household} onReview={props.onReview} />
       <BalanceChart household={household} account={view.account} today={today} onOpenDay={props.onOpenDay} />

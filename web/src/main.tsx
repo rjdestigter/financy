@@ -40,8 +40,11 @@ const session = createActor(sessionMachine, {
   }
 }).start()
 
-/** The desktop app waits for this before it closes the window, and asks first when something couldn't be saved. */
-desktop?.beforeClosing(() => finishSaving(session))
+/** The desktop app waits for this before it closes the window, and asks first when something couldn't be saved. A field keeps what's typed once it's left. */
+desktop?.beforeClosing(() => {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  return finishSaving(session)
+})
 
 // A browser won't wait for a save, so it's started and the person is asked. It's usually done before they answer, but
 // nothing says so: leaving anyway can lose the last change.

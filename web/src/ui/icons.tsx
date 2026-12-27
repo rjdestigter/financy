@@ -24,3 +24,4 @@ export const Lock = icon(<><rect x="3" y="7" width="10" height="7" rx="1.5" /><p
 export const Plus = icon(<path d="M8 3v10M3 8h10" />)
 export const Pie = icon(<><circle cx="8" cy="8" r="6" /><path d="M8 2v6l4.2 4.2" /></>)
 export const Repeat = icon(<><path d="M2.5 8a5.5 5.5 0 0 1 9.4-3.9L13.5 6M13.5 2.5V6H10M13.5 8a5.5 5.5 0 0 1-9.4 3.9L2.5 10M2.5 13.5V10H6" /></>)
+export const Bars = icon(<path d="M2.5 3.5h11M2.5 8h7.5M2.5 12.5h4" strokeWidth="2.2" />)

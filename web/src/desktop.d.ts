@@ -1,6 +1,20 @@
 import type { DownloadsFolder } from "./application/downloads.ts"
 import type { RawFolder } from "./infrastructure/household-file/folder.ts"
 
+export interface MenuBarLine {
+  readonly text: string
+  readonly isWarning: boolean
+  readonly command: string
+}
+export interface InMenuBar {
+  /** The figure alone. */
+  readonly title: string
+  readonly heading: string
+  readonly isWarning: boolean
+  /** What belongs together, with a name for it if it needs one. */
+  readonly groups: ReadonlyArray<{ readonly name?: string; readonly lines: ReadonlyArray<MenuBarLine> }>
+}
+
 /** What the desktop app adds to the page. Missing in a browser. */
 export interface Desktop {
   /** Without `alone`: there's one window, so nobody else to wait for, and what `work` gives wouldn't survive the crossing. */
@@ -14,6 +28,8 @@ export interface Desktop {
     /** Gives the way to stop listening. */
     readonly onChosen: (run: (command: string) => void) => () => void
   }
+  /** What's safe to spend, in the menu bar or by the clock. Its lines run a command, as the menus do. */
+  readonly menuBar: { readonly show: (now: InMenuBar | undefined) => void }
   /** `work` says whether everything is saved. */
   readonly beforeClosing: (work: () => Promise<boolean>) => void
 }

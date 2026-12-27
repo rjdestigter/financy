@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect } from "react"
 import type { Screen } from "../application/arrangement.ts"
 
 /** What can be asked from the keyboard anywhere, and from the desktop app's menus. */
-export type Command = "find" | "record" | "updateBalance" | "import" | `open:${Screen}`
+export type Command = "find" | "record" | "updateBalance" | "import" | "review" | `open:${Screen}`
 
 /** What a key is, whatever layout it's on: a digit may be elsewhere or take Shift there, and a letter may be of another alphabet. */
 const keyOf = ({ code, key }: KeyboardEvent): string => {
@@ -35,7 +35,7 @@ export const useCommands = (shown: ReadonlyArray<Screen>, hidden: ReadonlyArray<
     const runNow = (command: Command) => {
       if (document.querySelector("[role=dialog], [role=alertdialog]")) return
       // What's half typed is saved when its field is left, and a screen that goes away takes the field with it.
-      if (command.startsWith("open:") && document.activeElement instanceof HTMLElement) document.activeElement.blur()
+      if ((command === "review" || command.startsWith("open:")) && document.activeElement instanceof HTMLElement) document.activeElement.blur()
       run(command)
     }
     const onKey = (e: KeyboardEvent) => {
