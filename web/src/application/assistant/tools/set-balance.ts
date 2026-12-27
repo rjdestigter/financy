@@ -18,8 +18,8 @@ const set = ({ account: name, balance }: Given<typeof takes>, asked: Asked) => R
   const { fresh, household: h, today } = asked, a = yield* accountNamed(h, name), owes = isDebt(a), amount = owes ? Money.negate(balance) : balance
   const now = groupsToday(h, today).flatMap((g) => g.accounts).find((x) => x.account.id === a.id)?.balance
   const shown = (c: Cents): string => (owes ? `${formatMoney(Money.negate(c))} owed` : formatMoney(c))
-  // One that waits for its first balance shows zero without having it: zero, said, is a balance.
-  if (amount === now && !a.waitingForBalance) return yield* answers(`${a.name} already shows ${shown(amount)}. Nothing changed.`)
+  // One that nobody gave a balance yet shows zero without having it: zero, said, is a balance.
+  if (amount === now && !a.waitingForBalance && a.known.setAt !== undefined) return yield* answers(`${a.name} already shows ${shown(amount)}. Nothing changed.`)
   return yield* did(
     { domain: "ledger", command: { kind: "setKnownBalance", account: a.id, known: { amount, day: today, setAt: fresh.now }, adjustment: fresh.id() as EntryId, today } },
     [
