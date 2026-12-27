@@ -179,6 +179,8 @@ describe("what's in an account", () => {
     expect(typed.accounts[0]).toMatchObject({ balance: 91_240, hasBalance: false, id: bare!.id })
     expect(typed.household.ledger.accounts[0]!.known.day).toBe(today)
     expect(balances(made(saying(draft, bare!.key, { balance: Money.cents(91_240), kind: "creditCard" })))).toEqual([-91_240])
+    // Paid too much, it's the card that owes.
+    expect(balances(made(saying(draft, bare!.key, { balance: Money.cents(-10_000), kind: "creditCard" })))).toEqual([10_000])
   })
   it("is what the bank says in any of its files, never what's typed", () => {
     const newer = "\"FullAccount\",Date,\"Description\",\"ChequeNumber\",\"DebitAmount\",\"CreditAmount\"\n\"100-CHQ-7\",12/03/2026,\"FUEL STOP\",\"\",61.75,\n\"100-CHQ-7\",12/02/2026,\"CORNER GROCER\",\"\",54.20,\n"

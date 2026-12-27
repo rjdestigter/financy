@@ -129,7 +129,8 @@ interface So {
 const doing = (h: Household, ...commands: ReadonlyArray<HouseholdCommand>): Household => Result.getOrThrow(change(h, { domain: "together", commands }))
 
 const keyOf = ({ accountText, importKey }: UnknownAccount, drop: DroppedStatement): string => (importKey === undefined ? `${drop.id}|${accountText}` : `named|${importKey}`)
-const signed = (kind: AccountKind, amount: Cents): Cents => (debtKinds.has(kind) ? Money.negate(Money.cents(Math.abs(amount))) : amount)
+/** What is owed is typed as it is on the statement. Below zero, the card owes the person. */
+const signed = (kind: AccountKind, amount: Cents): Cents => (debtKinds.has(kind) ? Money.negate(amount) : amount)
 
 /** These rows' account is known not to be a debt: one made here from a guess at its kind doesn't say, nor does a file of two. */
 const isSaver = ({ h, made }: So, drop: DroppedStatement, { said }: SetupDraft, today: Day) => (rows: ReadonlyArray<FileRow>): boolean => {
