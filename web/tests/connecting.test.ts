@@ -81,7 +81,9 @@ describe("the text of a settings file", () => {
     expect(entryText(here)).toBe(`"mcpServers": {\n  "financy": ${over("  ", "  ")}\n}`)
     expect(claudeCodeLine({ ...here, command: "/Users/sam/Sam's Apps/Financy" }, "darwin")).toBe(`claude mcp add --env ELECTRON_RUN_AS_NODE=1 --scope user financy -- '/Users/sam/Sam'\\''s Apps/Financy' ${script}`)
     expect(claudeCodeLine({ ...here, command: "C:\\Program Files\\Financy.exe", args: ["C:\\f.js"] }, "win32")).toBe(`claude mcp add --env ELECTRON_RUN_AS_NODE=1 --scope user financy -- "C:\\Program Files\\Financy.exe" C:\\f.js`)
-    expect([command, "/Volumes/Financy/Financy.app/x", "/private/var/folders/ab/T/AppTranslocation/1/d/x"].map(staysPut)).toEqual([true, false, false])
+    expect([command, "/Volumes/Financy/Financy.app/x", "/private/var/folders/ab/T/AppTranslocation/1/d/x"].map((c) => staysPut({ command: c }))).toEqual([true, false, false])
+    // An AppImage unpacks itself wherever temporary files go.
+    expect(["/run/user/1000/.mount_FinXy/financy-desktop", "/opt/Financy Desktop/financy-desktop"].map((c) => staysPut({ command: c, mountedAt: "/run/user/1000/.mount_FinXy" }))).toEqual([false, true])
   })
 })
 
@@ -91,6 +93,12 @@ describe.skipIf(process.platform === "win32")("on disk", () => {
     const folder = await mkdtemp(join(tmpdir(), "financy-connect-")), file = join(folder, "config.json")
     return { file, folder, read: () => readFile(file, "utf8"), copy: () => readFile(copyBeside(file, day), "utf8"), names: async () => (await readdir(folder)).toSorted() }
   }
+  it("changes nothing for a copy that runs from somewhere temporary", async () => {
+    const { file, names } = await place(), mounted = { ...here, mountedAt: "/Applications" }
+    expect(await lookAtClaude(file, mounted)).toEqual({ kind: "temporary" })
+    await expect(connectClaude(file, mounted, day, shown)).rejects.toThrow("somewhere temporary")
+    expect(await names()).toEqual([])
+  })
   it("makes nothing where the AI app isn't", async () => {
     const { folder, names } = await place(), file = join(folder, "NotInstalled", "config.json")
     expect(await lookAtClaude(file, here)).toEqual({ kind: "noApp" })
