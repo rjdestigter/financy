@@ -34,12 +34,12 @@ const Section = ({ children, controls, id, says, title }: { readonly id: string;
 
 const Figures = ({ household, today, whole: { growth, growthRate, netDeposits, thisYear, value } }: Pick<Of, "household" | "today"> & { readonly whole: Performance }) => {
   const { now } = useServices(), synced = household.investments.wealthsimple?.lastSync
-  const figure = (label: string, amount: Cents, note: string | undefined, tone = "") => <div className={tone}><dt className="label">{label}</dt><dd className="figure">{wholeMoney(amount)}</dd>{note !== undefined && <dd className="label">{note}</dd>}</div>
+  const figure = (label: string, amount: Cents | undefined, note: string | undefined, tone = "") => <div className={tone}><dt className="label">{label}</dt><dd className="figure">{amount === undefined ? <Missing /> : wholeMoney(amount)}</dd>{note !== undefined && <dd className="label">{note}</dd>}</div>
   return (
     <dl className="stats sum">
       {figure("Worth now", value, synced === undefined ? undefined : `Synced ${howLongAgo(synced, now())}`)}
       {figure("You've put in", netDeposits, "Deposits less withdrawals")}
-      {figure("Growth", growth, growthRate === undefined ? undefined : `${percent(growthRate)} on what you put in`, toneOf(growth))}
+      {figure("Growth", growth, growthRate === undefined ? undefined : `${percent(growthRate)} on what you put in`, growth === undefined ? "" : toneOf(growth))}
       {thisYear && figure(`${Days.civil(today).year} so far`, thisYear.gain, thisYear.rate === undefined ? undefined : `Your return ${percent(thisYear.rate)}`, toneOf(thisYear.gain))}
     </dl>
   )
@@ -75,8 +75,8 @@ const ByAccount = ({ rows, today }: { readonly rows: ReadonlyArray<PerformanceRo
           {rows.map(({ fees, id, name, note, performance: p }) => (
             <tr key={id} className={id === "all" ? "total" : ""}>
               <th scope="row">{name}{note !== undefined && <span className="hint">{note}</span>}</th>
-              <td>{wholeMoney(p.value)}</td><td className="mute">{wholeMoney(p.netDeposits)}</td>
-              <td className={toneOf(p.growth)}>{Money.formatMoney(p.growth, { sign: true, decimals: false })}{p.growthRate !== undefined && <span className="hint">{percent(p.growthRate)}</span>}</td>
+              <td>{wholeMoney(p.value)}</td><td className="mute">{p.netDeposits === undefined ? <Missing /> : wholeMoney(p.netDeposits)}</td>
+              {p.growth === undefined ? <td><Missing /></td> : <td className={toneOf(p.growth)}>{Money.formatMoney(p.growth, { sign: true, decimals: false })}{p.growthRate !== undefined && <span className="hint">{percent(p.growthRate)}</span>}</td>}
               <Rate of={p.thisYear} /><Rate of={p.lastYear} /><Rate of={p.lastYear} isInvestments />
               <td className="mute">{fees === undefined ? <Missing /> : percent(fees, 2)}</td>
             </tr>
@@ -103,7 +103,7 @@ const PaidAndCharged = ({ household, today }: Pick<Of, "household" | "today">) =
         <IncomeChart income={income} year={year} />
         <table className="charged">
           <tbody>
-            {line("Dividends", income.allDividends)}{line("Interest", income.allInterest)}{line("Management fees", income.fees)}{line("Fee rebates", income.rebates)}{line("Net fees", Money.negate(income.netFees), true)}
+            {line("Dividends", income.allDividends)}{line("Interest", income.allInterest)}{line("Fees", income.fees)}{line("Fee rebates", income.rebates)}{line("Net fees", Money.negate(income.netFees), true)}
             {line("US tax withheld", income.foreignTax)}
           </tbody>
         </table>
