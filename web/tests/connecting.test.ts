@@ -132,10 +132,11 @@ describe.skipIf(process.platform === "win32")("on disk", () => {
     expect([saves, await read(), await names()]).toEqual([3, `${pretty}\n\n\n`, ["config.before-financy-2026-12-07.json", "config.json"]])
   })
   it("goes to where a link leads, and leaves the link", async () => {
-    const { file, folder } = await place(), kept = join(folder, "kept.json")
+    const { file } = await place(), { folder } = await place(), kept = join(folder, "kept.json")
     await writeFile(kept, pretty)
     await symlink(kept, file)
-    await connectClaude(file, here, day, shown)
+    // The new one waits there too, since a link can lead to another disk.
+    await connectClaude(file, here, day, shown, async () => expect((await readdir(folder)).filter((n) => n.startsWith(".kept") || n.startsWith(".config"))).toHaveLength(1))
     expect([(await lstat(file)).isSymbolicLink(), await readFile(kept, "utf8")]).toEqual([true, changed(pretty, here).text])
   })
   it("says so when it can't be opened", async () => {
