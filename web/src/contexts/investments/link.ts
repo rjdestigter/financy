@@ -83,7 +83,9 @@ export const WealthsimpleLink = Schema.Struct({
     id: Schema.String, type: Schema.String,
     /** What its activity came to in the years that had any, which still counts once it can't be read any more. */
     tax: opt(Schema.Array(TaxFigures))
-  })))
+  }))),
+  /** From a file that had only totals: what came to those in accounts that are gone. Which one had what isn't known. */
+  olderTax: opt(Schema.Array(TaxFigures))
 })
 export type WealthsimpleLink = typeof WealthsimpleLink.Type
 
