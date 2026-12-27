@@ -290,6 +290,13 @@ describe("a mortgage payment that nothing can split", () => {
     }
     expect([plannedWith(1, true), plannedWith(20, false), plannedWith(1, true, { plans: [plan(home, 200)] })]).toEqual([["fixed", 150_000], ["fixed", 0], ["fixed", 150_000]])
   })
+
+  it("isn't day to day in the months a forecast spends either, so no more than the payment leaves", () => {
+    const chequing = account("Chequing", 4000, "2026-12-09"), house = account("Mortgage", -300_000, "2026-12-09", { kind: "mortgage", includeInCash: false }), home = top("Mortgage", { role: "mortgage" }), food = top("Food")
+    const h: Household = { ...homeWith({ accounts: [chequing, house], categories: [home, food], items: [], plans: [plan(home, 2000), plan(food, 300)] }), mortgage: mortgageOf(house, chequing, { paymentSchedule: monthly(1) }) }
+    expect(budgetFor(h, today)(d("2027-02-01")).nodes.find((n) => n.category.id === home.id)!.section).toBe("fixed")
+    expect(spentIn(h, "2027-02")).toBe(300)
+  })
 })
 
 describe("counted on top", () => {
