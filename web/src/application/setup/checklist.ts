@@ -41,7 +41,7 @@ export const setupChecklist = (h: Household, today: Day, found: number): SetupCh
   const paid = jobsOf(h).filter((j) => j.statements.length > 0), billers = billersHere(h).map((b) => b.item), scheduled = regularWords(regularIn(h, today))
   const payer = h.mortgage && findAccount(h.ledger, h.mortgage.payFromAccountID), isThere = (is: boolean): ChecklistRow["mark"] => (is ? "done" : "notYet")
   return {
-    isWaiting: h.ledger.accounts.length === 0 && h.scheduling.items.length === 0 && paid.length === 0 && !h.mortgage,
+    isWaiting: h.ledger.accounts.length === 0 && h.scheduling.items.length === 0 && paid.length === 0 && !h.mortgage && (h.purchases.receipts ?? []).length === 0,
     rows: [
       // No tool sets it. It's shown with the forecast, where it can be changed.
       { id: "province", title: "Province", detail: provinceWords(h.daysOff.province), mark: "done" },

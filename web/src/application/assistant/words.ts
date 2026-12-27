@@ -1,5 +1,5 @@
 import type { Household } from "../../contexts/household/index.ts"
-import { categoryPath, findAccount, type RegisterRow } from "../../contexts/ledger/index.ts"
+import { type Account, categoryPath, findAccount, type RegisterRow } from "../../contexts/ledger/index.ts"
 import type { Receipt } from "../../contexts/purchases/index.ts"
 import { type AccountId, type CategoryId, type Cents, type Day, Days, Money } from "../../shared-kernel/index.ts"
 
@@ -33,3 +33,6 @@ export const paidWith = ({ payment }: Receipt): { readonly paymentMethod?: strin
   const method = payment?.method?.trim(), last4 = payment?.last4?.replace(/\D/g, "").slice(-4)
   return { ...(method ? { paymentMethod: method } : {}), ...(last4 && last4.length === 4 ? { paymentLast4: last4 } : {}) }
 }
+
+/** Of something recorded that's from before what an account is known to hold. */
+export const heldAlready = ({ known, name }: Pick<Account, "known" | "name">): string => `It's from before ${name}'s balance was last given (as of ${mediumDate(known.day)}), so that balance has it already and stays the same.`

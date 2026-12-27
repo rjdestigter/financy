@@ -102,9 +102,12 @@ export const openDesk = ({ callForAttention, dayOf, fresh, keepDocument, learnsR
   }
 
   const make = async ({ text }: Answer, { command, did }: NonNullable<Answer["change"]>, tool: ToolName, assistant: string | undefined, before: Household): Promise<Said> => {
-    const { opened: which } = session.getSnapshot().context
+    const { opened: which, household: was } = session.getSnapshot().context
     session.send({ type: "assisted", command, by: assistant, did })
-    const after = session.getSnapshot().context.household ?? before, isSaved = await finishSaving(session)
+    const after = session.getSnapshot().context.household
+    // Between two states of the app nothing is taken, and what no longer fits is left.
+    if (after === undefined || after === was) return no(withNothingChanged(tool, "What it was about changed in the app meanwhile. Look again, and ask once more if it's still wanted."))
+    const isSaved = await finishSaving(session)
     if (session.getSnapshot().context.opened !== which) {
       return no("Not done: this data file was just changed somewhere else, so Financy opened those changes instead. Ask again to make the change on them.")
     }
@@ -115,7 +118,8 @@ export const openDesk = ({ callForAttention, dayOf, fresh, keepDocument, learnsR
     return { ok: true, text: moved === undefined ? text : `${text}\n${moved}` }
   }
 
-  const call = async (tool: string, sent: unknown, assistant: string | undefined): Promise<Said> => {
+  /** `kept`: the copy of a document that's in place already, by the name it was given. */
+  const call = async (tool: string, sent: unknown, assistant: string | undefined, kept?: string): Promise<Said> => {
     const household = await opened()
     if ("ok" in household) return household
     const called = callTool(tool, sent, { household, today: today(), dayOf, fresh: fresh(), learnsRules: learnsRules(), assistant })
@@ -133,8 +137,12 @@ export const openDesk = ({ callForAttention, dayOf, fresh, keepDocument, learnsR
       callForAttention()
     }
     // First, so that a bill never says it has a copy that isn't there.
-    const problem = answer.keeps && await keepDocument(answer.keeps.from, answer.keeps.as)
-    if (problem !== undefined) return no(withNothingChanged(called.tool, problem))
+    if (answer.keeps && answer.keeps.as !== kept) {
+      const problem = await keepDocument(answer.keeps.from, answer.keeps.as)
+      if (problem !== undefined) return no(withNothingChanged(called.tool, problem))
+      // Copying takes a while, and the household can be another by now: it's worked out from what's there.
+      if (session.getSnapshot().context.household !== household) return call(tool, sent, assistant, answer.keeps.as)
+    }
     if (answer.change) return make(answer, answer.change, called.tool, assistant, household)
     if (onlyLooks(called.tool)) remember(called.tool, assistant)
     return { ok: true, text: answer.text }

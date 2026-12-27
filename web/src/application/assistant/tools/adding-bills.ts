@@ -177,7 +177,7 @@ const existing = (h: Household, item: ScheduledItem): Result.Result<ScheduledIte
     : Result.succeed(item)
 
 const madeNew = (h: Household, sent: SettingUp, total: Cents, { fresh, today }: Asked): Result.Result<ScheduledItem, NotDealt> => Result.gen(function*() {
-  const { matchText, name } = sent, account = yield* accountTyped(h, sent.account ?? ""), category = yield* maybe(sent.category, (c) => categoryNamed(h, "category", c)), { recurrence, start } = yield* whenPaid(sent, today)
+  const { matchText, name } = sent, account = yield* sent.account === undefined ? refuse("It needs the `account` it's paid from.") : accountTyped(h, sent.account), category = yield* maybe(sent.category, (c) => categoryNamed(h, "category", c)), { recurrence, start } = yield* whenPaid(sent, today)
   if (category !== undefined && isIncomeCategory(h, category)) return yield* refuse(`${pathOf(h, category)} is an income category; a bill needs a spending category.`)
   return {
     id: fresh.id() as ScheduledItemId, name, detail: "", note: "", amount: { kind: "fixed", amount: total }, flow: { kind: "expense", account: account.id }, isEstimate: false, isActive: true,

@@ -121,11 +121,11 @@ interface AtDesk {
 const open = (household: Household, save: (h: Household) => Promise<void> = async () => undefined) => ({
   session: createActor(sessionMachine, { input: { open: async () => household, save, putInPlace: async () => undefined, fileNow: async () => "same" as const, whatFollows: () => undefined } }).start()
 })
-const atDesk = (household: Household = h, save?: (h: Household) => Promise<void>): AtDesk => {
+const atDesk = (household: Household = h, save?: (h: Household) => Promise<void>, keepDocument: () => Promise<string | undefined> = async () => undefined): AtDesk => {
   const { session } = open(household, save)
   let n = 0, calls = 0, now = 700_000_000
   const desk = openDesk({
-    session, today: () => d("2026-12-07"), dayOf: () => d("2026-12-07"), learnsRules: () => true, callForAttention: () => void calls++, keepDocument: async () => undefined,
+    session, today: () => d("2026-12-07"), dayOf: () => d("2026-12-07"), learnsRules: () => true, callForAttention: () => void calls++, keepDocument,
     fresh: () => ({ now: now as Moment, id: () => `00000000-0000-4000-9000-${String(++n).padStart(12, "0")}` })
   })
   return { desk, session, called: () => calls, later: (minutes) => void (now += minutes * 60) }
@@ -179,6 +179,35 @@ describe("the desk", () => {
     await ask(at, "get_budget")
     await ask(at, "get_budget", { month: "2026-13" })
     expect(assistanceIn(at).activity).toMatchObject([{ tool: "get_budget", times: 2, assistant: "Claude", changed: false }])
+  })
+  it("works a bill out again when the household changed while its document was copied", async () => {
+    const sent = { biller: "Telus", date: "2026-11-26", total: 243.5, document: "/made/up.pdf", lines: [{ name: "Internet 1 Gbps", amount: 85 }, { name: "Mobile, 2 lines", amount: 115 }, { name: "Phone payment", amount: 33.5 }, { name: "GST", amount: 10 }] }
+    const billOf = ({ session }: AtDesk) => JSON.stringify(session.getSnapshot().context.household).includes("2026-11-26.pdf")
+    let copies = 0
+    const meanwhile = (what: (at: AtDesk) => void) => {
+      const at: AtDesk = atDesk(h, undefined, async () => {
+        copies++
+        what(at)
+        return undefined
+      })
+      return at
+    }
+    const other = meanwhile(({ session }) => session.send({ type: "change", command: { domain: "assistance", command: { kind: "allow", which: "reading", isOn: true } }, says: "" }))
+    expect(await ask(other, "add_bill", sent)).toMatchObject({ ok: true })
+    expect([copies, billOf(other), assistanceIn(other).mayRead]).toEqual([1, true, true])
+
+    const telus = h.scheduling.items.find((i) => i.name === "Telus")!.id
+    const gone = meanwhile(({ session }) => session.send({ type: "change", command: { domain: "scheduling", command: { kind: "removeItems", items: [telus] } }, says: "" }))
+    expect(await ask(gone, "add_bill", sent)).toMatchObject({ ok: false, text: expect.stringContaining("Nothing was added.") })
+    expect([billOf(gone), assistanceIn(gone).activity]).toEqual([false, undefined])
+
+    const over = meanwhile(({ session }) => session.send({ type: "startOver" }))
+    expect(await ask(over, "add_bill", sent)).toMatchObject({ ok: false, text: expect.stringContaining("no household") })
+  })
+  it("refuses what a tool doesn't take, and dates that aren't whole", async () => {
+    const at = atDesk(allowing(h, { changing: true }))
+    expect((await ask(at, "update_mortgage", { extra: { amount: 1500, frequency: "once", date: "2026-12-07" } })).text).toMatch(/^`extra\.date` isn't something this takes there: it takes .*`startDate`/)
+    for (const date of ["2026-1-5", "0001-01-01", "2026-02-30"]) expect((await ask(at, "record_transaction", { amount: 1, account: "Everyday Chequing", date })).text).toContain("`date` should be a date like 2026-12-15.")
   })
   it("answers one call at a time, however many come at once", async () => {
     const at = atDesk(reading), all = await Promise.all(Array.from({ length: 5 }, () => ask(at, "get_balances")))

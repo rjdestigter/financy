@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "react-aria-components"
-import { type ChecklistRow, setupChecklist } from "../application/setup/checklist.ts"
+import { type ChecklistRow, type SetupChecklist, setupChecklist } from "../application/setup/checklist.ts"
 import { type AccountSaid, paymentOf } from "../application/setup/draft.ts"
 import { finish, finishing, foundItems, type Looked, lookedAt, turned } from "../application/setup/reviewing.ts"
 import { nameInASentence } from "../contexts/calendar/index.ts"
@@ -64,25 +64,22 @@ const Handing = () => {
 const marks: Readonly<Record<ChecklistRow["mark"], { readonly says: string; readonly tone: string }>> = {
   done: { says: "Done", tone: " accent" }, needsYou: { says: "Needs your OK", tone: " warn" }, notYet: { says: "Not yet", tone: "" }
 }
-const Checking = ({ household, onReview, found }: { readonly household: Household; readonly found: number; readonly onReview: () => void }) => {
-  const today = useToday(), { isWaiting, rows } = useMemo(() => setupChecklist(household, today, found), [household, today, found])
-  return (
-    <section aria-labelledby="check">
-      <h2 id="check">4. Check what it did</h2>
-      {isWaiting ? <p className="mute">Nothing yet. This fills in as your assistant works.</p> : (
-        <ul className="setup-rows checklist">
-          {rows.map(({ detail, id, mark, title }) => (
-            <li key={id}>
-              <div className="what"><strong>{title}</strong><span className="detail">{detail}</span></div>
-              <span className={`chip${marks[mark].tone}`}>{marks[mark].says}</span>
-              {mark === "needsYou" && <Button className="button" aria-label="Review what repeats" onPress={onReview}>Review</Button>}
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  )
-}
+const Checking = ({ list: { isWaiting, rows }, onReview }: { readonly list: SetupChecklist; readonly onReview: () => void }) => (
+  <section aria-labelledby="check">
+    <h2 id="check">4. Check what it did</h2>
+    {isWaiting ? <p className="mute">Nothing yet. This fills in as your assistant works.</p> : (
+      <ul className="setup-rows checklist">
+        {rows.map(({ detail, id, mark, title }) => (
+          <li key={id}>
+            <div className="what"><strong>{title}</strong><span className="detail">{detail}</span></div>
+            <span className={`chip${marks[mark].tone}`}>{marks[mark].says}</span>
+            {mark === "needsYou" && <Button className="button" aria-label="Review what repeats" onPress={onReview}>Review</Button>}
+          </li>
+        ))}
+      </ul>
+    )}
+  </section>
+)
 
 export const SetupWithAssistant = ({ assistants, household, onWizard, session, state }: {
   readonly assistants: AssistantsHere; readonly household: Household; readonly session: Session; readonly state: SessionSnapshot
@@ -104,7 +101,7 @@ export const SetupWithAssistant = ({ assistants, household, onWizard, session, s
   })), [accounts, household, said, today])
   const cards = useMemo(() => shown.flatMap((a) => ("payment" in a && a.payment ? [{ card: a.id, payment: a.payment, from: a.paidFrom }] : [])), [shown])
   const ready = useMemo(() => (step === "forecast" && accounts.length > 0 ? finish(household, found, { fresh, today }, cards) : household), [step, accounts, household, found, fresh, today, cards])
-  const province = household.daysOff.province, isEmpty = accounts.length === 0
+  const province = household.daysOff.province, list = useMemo(() => setupChecklist(household, today, found.length), [household, today, found]), isEmpty = list.isWaiting
 
   const go = (to: Step) => {
     // Everything on What repeats has been in front of them once they leave it.
@@ -142,7 +139,7 @@ export const SetupWithAssistant = ({ assistants, household, onWizard, session, s
                   <p className="hint">Both start off. Without them it can still add what you hand it. Change them later in Settings → AI assistants.</p>
                 </Box>
                 <Handing />
-                <Checking household={household} found={found.length} onReview={() => go("regular")} />
+                <Checking list={list} onReview={() => go("regular")} />
               </>
             )
             : step === "regular"

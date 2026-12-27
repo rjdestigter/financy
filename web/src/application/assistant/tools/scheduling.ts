@@ -1,6 +1,6 @@
 import { Result } from "effect"
 import { change, type Household, type HouseholdCommand, schedulingFacts } from "../../../contexts/household/index.ts"
-import { amountFrom, type Edit, isOneTime, itemOccurrences, type MonthDay, monthDayLabel, placedOn, type Recurrence, scheduledAmount, type Schedule, type ScheduledItem } from "../../../contexts/scheduling/index.ts"
+import { amountFrom, type Edit, isOneTime, itemOccurrences, type MonthDay, monthDayLabel, periodDays, placedOn, type Recurrence, scheduledAmount, type Schedule, type ScheduledItem } from "../../../contexts/scheduling/index.ts"
 import { type Day, Days, Money, nameKey, type ScheduledItemId } from "../../../shared-kernel/index.ts"
 import { comesFromBills } from "../../bills/expected-bills.ts"
 import { choicesFor, doing, moveThisOne, type NotDealt, refuse, together } from "../../dealing.ts"
@@ -253,8 +253,11 @@ const edit = (given: Changing, asked: Asked) => Result.gen(function*() {
   const { command } = yield* doing(h, together(commands), ""), after = Result.getOrElse(change(h, command), () => h), now = after.scheduling.items.find((i) => i.id === item.id)!
   // A payment already dealt with this period isn't expected again, so the forecast says which is next.
   const next = now.isActive ? outlook(after, today).items.find((i) => itemOf(after, i) === item.id && i.day <= Days.addMonths(today, lookAhead)) : undefined, each = next && Math.abs(next.amount)
+  const first = isMoved && next ? outlook(h, today).items.find((i) => itemOf(h, i) === item.id) : undefined
+  // Dates that skip over one that wasn't paid leave it out, which is easily missed.
+  const dropped = first && next && next.day - first.day > periodDays(schedule) / 2 ? [`The payment that was expected ${mediumDate(first.day)} isn't any more: if it's still to be paid, start from its date instead.`] : []
   return yield* did(command, [
-    `Changed ${item.name}:`, ...all.flatMap((x) => x.says ?? []),
+    `Changed ${item.name}:`, ...all.flatMap((x) => x.says ?? []), ...dropped,
     ...(next && each !== undefined ? [`Next: ${mediumDate(next.day)}${mayRead(asked) || each === given.amount ? `, ${formatMoney(Money.cents(each))}` : ""}.`] : now.isActive ? [`Nothing is due in the next ${lookAhead} months.`] : [])
   ].join(" "), `changed ${now.name}: ${all.map((x) => x.what).join(", ")}.`)
 })

@@ -3,12 +3,15 @@ import { Button } from "react-aria-components"
 import { canUndo } from "../application/session.ts"
 import { Check, Close, Warning } from "./icons.tsx"
 import type { Session, SessionSnapshot } from "./services.ts"
+import { useSettled } from "./use-settled.ts"
 
 /** One place that says what just happened, with the way back while there is one. */
 export const Banner = ({ session, state }: { readonly session: Session; readonly state: SessionSnapshot }) => {
   const { notice } = state.context
   const [hidden, setHidden] = useState<object>()
   const [last, setLast] = useState(state.context.undo)
+  // An assistant's change comes when it comes, also under a hand that's on its way to undo one's own.
+  const isSettled = useSettled(state.context.undo), canPress = state.context.undo?.run === undefined || isSettled
   // The words stay after Undo is withdrawn, until something replaces them.
   if (state.context.undo && state.context.undo !== last) setLast(state.context.undo)
   if (notice) {
@@ -31,7 +34,7 @@ export const Banner = ({ session, state }: { readonly session: Session; readonly
     <div className="banner" role="status">
       <Check />
       <span className="message">{last.of}</span>
-      {canUndo(state.context) && <Button className="link" onPress={() => session.send({ type: "undo" })}>Undo</Button>}
+      {canUndo(state.context) && <Button className="link" isDisabled={!canPress} onPress={() => session.send({ type: "undo" })}>Undo</Button>}
       <Button className="close" aria-label="Dismiss" onPress={() => setHidden(last)}><Close /></Button>
     </div>
   )

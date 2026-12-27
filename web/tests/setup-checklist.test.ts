@@ -26,6 +26,11 @@ describe("the setup's checklist", () => {
     expect(row(empty(), "accounts").detail).toBe("None yet. They're made from the statements you hand your assistant.")
     expect(row(empty(), "regularItems").detail).toBe("Nothing yet. Financy finds them in your statements.")
   })
+  it("a receipt is something added too, also without an account", () => {
+    const given = call(empty(), "add_receipt", { store: "Corner Grocer", date: "2026-12-05", total: 12.5, lines: [{ name: "Apples", amount: 12.5 }] })
+    expect(given.ok, given.text).toBe(true)
+    expect(list(given.h).isWaiting).toBe(false)
+  })
   it("says what isn't built for Quebec, and nothing more of the others", () => {
     expect(row(empty("ON"), "province").detail).toBe("Ontario.")
     expect(row(empty("QC"), "province").detail).toMatch(/^Quebec\. Income tax .*retirement plan/)

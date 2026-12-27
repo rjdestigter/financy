@@ -1,13 +1,13 @@
 import { Result } from "effect"
 import { canMark, type ForecastItem, verbOf } from "../../../contexts/forecast/index.ts"
-import type { Household } from "../../../contexts/household/index.ts"
-import { findAccount, register } from "../../../contexts/ledger/index.ts"
+import { change, type Household } from "../../../contexts/household/index.ts"
+import { balanceOn, findAccount, register } from "../../../contexts/ledger/index.ts"
 import { type Cents, type Day, Money } from "../../../shared-kernel/index.ts"
-import { dontSkip, markAsDone, type NotDealt, refuse, skipThisOne } from "../../dealing.ts"
+import { dontSkip, markAsDone, NotDealt, refuse, skipThisOne } from "../../dealing.ts"
 import { outlook } from "../../household-forecast.ts"
 import { day, flag, type Given, money, text } from "../arguments.ts"
 import { type Asked, did, mayRead, tool } from "../tool.ts"
-import { formatMoney, mediumDate, shownMove } from "../words.ts"
+import { formatMoney, heldAlready, mediumDate, shownMove } from "../words.ts"
 
 /* What the forecast expects, dealt with by an assistant as the person would on screen: it happened, or not this one. */
 
@@ -52,10 +52,11 @@ const markPaid = ({ amount, date, ...of }: Given<typeof marking>, asked: Asked) 
   if (date !== undefined && date > today) return yield* refuse("`date` is after today. Something that hasn't happened yet can't be marked.")
   const { command, says } = yield* markAsDone(h, item, today, fresh, { ...(amount === undefined ? {} : { amount }), ...(date === undefined ? {} : { day: date }) })
   const paid = amount === undefined ? item.amount : item.amount > 0 ? amount : Money.negate(amount), reads = mayRead(asked), isOther = paid !== item.amount
+  const from = findAccount(h.ledger, item.account)!, after = yield* Result.mapError(change(h, command), ({ message }) => new NotDealt({ message })), moves = balanceOn(after.ledger, from.id, today) !== balanceOn(h.ledger, from.id, today)
   return yield* did(command, [
     `Marked ${item.name} as ${verbOf(h.ledger, item)}: ${where(asked, item, paid, reads || amount !== undefined)}${date === undefined ? "" : `, dated ${mediumDate(date)}`}.`,
     `It was expected ${item.isLate ? `${mediumDate(item.lateSince ?? item.nominal)} and was overdue` : mediumDate(item.day)}.`,
-    ...(isOther && reads ? [`The expected amount was ${formatMoney(Money.cents(Math.abs(item.amount)))}.`] : []), "It now counts in the balance and is off the forecast."
+    ...(isOther && reads ? [`The expected amount was ${formatMoney(Money.cents(Math.abs(item.amount)))}.`] : []), moves ? "It now counts in the balance and is off the forecast." : `It's off the forecast. ${heldAlready(from)}`
   ].join(" "), `m${says.slice(1)}`)
 })
 const nameOfPay = (h: Household, { source }: ForecastItem): string => (source.kind === "alongside" ? h.scheduling.items.find((i) => i.id === source.item)?.name : undefined) ?? "its pay"
