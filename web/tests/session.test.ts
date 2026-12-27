@@ -240,7 +240,7 @@ describe("a session", () => {
     const { actor, now } = await start({ putInPlace: () => new Promise((r) => setTimeout(() => r(undefined), 1000)) })
     actor.send({ type: "adopt", household })
     actor.send(setBalance(1))
-    expect(now().context.notice?.kind).toBe("problem")
+    expect(now().context.notice?.text).toContain("wasn't done. Try it again.")
   })
   it("closing waits for the saves under way, and says when one didn't work", async () => {
     const saved: Array<number | undefined> = []

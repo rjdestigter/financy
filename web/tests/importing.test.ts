@@ -493,9 +493,9 @@ it("IM-33: a household with one unused chequing account has it filled, and a car
   expect([two.record.added, two.unknown.map((u) => u.name)]).toEqual([0, ["Credit card ••5560"]])
 })
 
-it("IM-48: whatever order a file is in, the same days pair with what was typed in, the nearest first, and the money adds up", () => {
+it("IM-48: whatever order a file is in, the same days pair with what was typed in, the nearest first, and the money adds up", async () => {
   const start = d("2026-11-01"), amounts = [$(-10), $(-20), $(10)], one = fc.record({ off: fc.nat(29), amount: fc.constantFrom(...amounts), words: fc.constantFrom("BAKERY", "GARAGE", "ROW") })
-  fc.assert(fc.property(fc.array(one, { minLength: 1, maxLength: 6 }), fc.array(one, { minLength: 1, maxLength: 8 }).chain((rows) => fc.tuple(fc.constant(rows), fc.shuffledSubarray(rows, { minLength: rows.length }))), (typed, [rows, shuffled]) => {
+  await fc.assert(fc.property(fc.array(one, { minLength: 1, maxLength: 6 }), fc.array(one, { minLength: 1, maxLength: 8 }).chain((rows) => fc.tuple(fc.constant(rows), fc.shuffledSubarray(rows, { minLength: rows.length }))), (typed, [rows, shuffled]) => {
     const account = "A" as AccountId, dated = ({ amount, off, words }: typeof typed[number]) => ({ account, amount, day: Days.addDays(start, off), words, names: [words] })
     const pairs = (file: typeof rows) => [...typedInPairs(file.map(dated), typed.map(dated))].map(([row, entry]) => ({ r: file[row]!, t: typed[entry]!, entry, row }))
     const mine = pairs(rows)

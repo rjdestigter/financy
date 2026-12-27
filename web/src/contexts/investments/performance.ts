@@ -76,7 +76,7 @@ const performance = (value: Cents, netDeposits: Cents | undefined, points: Reado
 export const performances = (link: WealthsimpleLink, today: Day, syncedOn: Day | undefined): Performances => {
   const weeks = new Map(histories(link, syncedOn).map((h) => [h.accountID, h.points])), pointsOf = (a: HeldAccount) => weeks.get(a.id) ?? []
   const putIn = (a: HeldAccount): Cents | undefined => a.netDeposits ?? pointsOf(a).at(-1)?.netDeposits
-  const counted = link.accounts.filter(isInvested), open = counted.filter((a) => (a.value ?? 0) !== 0), emptied = counted.filter((a) => a.value === 0 && weeks.has(a.id))
+  const counted = link.accounts.filter(isInvested), open = counted.filter((a) => (a.value ?? 0) !== 0), emptied = counted.filter((a) => a.value === 0 && (weeks.has(a.id) || (a.netDeposits ?? 0) !== 0))
   const gone = [...weeks].filter(([id]) => !link.accounts.some((a) => a.id === id)).map(([, points]) => points)
   const each = open.map((account) => ({ account, ...performance(account.value ?? Money.zero, putIn(account), pointsOf(account), today) })).toSorted((a, b) => b.value - a.value)
   const withoutHistory = open.filter((a) => pointsOf(a).length === 0)

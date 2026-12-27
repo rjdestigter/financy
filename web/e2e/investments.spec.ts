@@ -56,3 +56,15 @@ test("which account first opens and folds", async ({ page }) => {
   await expect(fold).toHaveAttribute("aria-expanded", "true")
   await expect(page.getByRole("heading", { name: "How people often choose" })).toBeVisible()
 })
+
+test("Wealthsimple is only signed in to in the desktop app, and what it keeps can be changed here", async ({ page }) => {
+  await open(page)
+  const section = page.getByRole("region", { name: "Wealthsimple", exact: true }).first()
+  await expect(section).toContainText("Signing in to Wealthsimple takes Financy's desktop app.")
+  await expect(section.getByRole("button", { name: /Sign in|Sync now/ })).toHaveCount(0)
+  await section.getByRole("button", { name: /The account that TFSA keeps up to date/ }).click()
+  await page.getByRole("option", { name: "Not linked" }).click()
+  await expect(page.locator(".banner .message")).toHaveText("TFSA isn't linked any more.")
+  await page.locator(".banner").getByRole("button", { name: "Undo" }).click()
+  await expect(section.getByRole("button", { name: /The account that TFSA keeps up to date/ })).toContainText("TFSA")
+})

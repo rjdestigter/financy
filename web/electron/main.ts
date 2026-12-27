@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url"
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, protocol, session, shell } from "electron"
 import { showMenus } from "./menu.ts"
 import { type MenuBarItem, showInMenuBar } from "./menu-bar.ts"
+import { handleWealthsimple } from "./wealthsimple.ts"
 import type { TextFile } from "../src/infrastructure/household-file/folder.ts"
 import type { FileSeen } from "../src/application/downloads.ts"
 import { downloadsFolder } from "../src/infrastructure/downloads-folder.ts"
@@ -181,7 +182,7 @@ else {
   app.on("window-all-closed", () => app.quit())
   void app.whenReady().then(() => {
     protocol.handle("app", servePage)
-    // Nothing here needs a camera, a location or the network.
+    // The page needs no camera, location or network. What's read at Wealthsimple is asked for by the app, in a session of its own.
     session.defaultSession.setPermissionRequestHandler((_, __, answer) => answer(false))
     session.defaultSession.setPermissionCheckHandler(() => false)
     session.defaultSession.webRequest.onBeforeRequest(({ url }, answer) =>
@@ -191,6 +192,8 @@ else {
     if (showsMenuBar) menuBar = showInMenuBar(isOwnPage, bringForward)
     handleFolder()
     handleDownloads()
+    // A copy for checks never comes near anyone's sign-in.
+    handleWealthsimple(app.getPath("userData"), testFolder ? { standIn: process.env.FINANCY_WEALTHSIMPLE } : undefined, fromPage)
     openWindow()
     app.on("activate", () => void bringForward())
   })

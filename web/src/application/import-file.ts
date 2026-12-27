@@ -83,7 +83,7 @@ const newBalance = (h: Household, account: Account, rows: ReadonlyArray<FileRow>
 const names = new Intl.ListFormat("en", { type: "conjunction", style: "long" })
 const count = (n: number, one: string, more = `${one}s`): string => `${n} ${n === 1 ? one : more}`
 
-const saying = (file: string, format: BankFile["format"], { accountNames, added, duplicates, matched, needsReview, receiptsMatched = 0 }: ImportRecord, made: ReadonlyArray<string>, unknown: ReadonlyArray<string>): string => {
+const saying = (file: string, format: From, { accountNames, added, duplicates, matched, needsReview, receiptsMatched = 0 }: ImportRecord, made: ReadonlyArray<string>, unknown: ReadonlyArray<string>): string => {
   const into = accountNames.filter((n) => !made.includes(n))
   const parts = [
     `${added} added${into.length > 0 ? ` to ${names.format(into)}` : ""}${made.length > 0 ? `${into.length > 0 ? " and" : " to"} the new ${made.length === 1 ? "account" : "accounts"} ${names.format(made)}` : ""}`,
@@ -93,6 +93,9 @@ const saying = (file: string, format: BankFile["format"], { accountNames, added,
   return `${file} (${format}): ${parts.join(", ")}.${unknown.length > 0 ? ` No account for: ${unknown.join(", ")}.` : ""}`
 }
 
+/** What it came as: a kind of file, or straight from where it's kept. */
+type From = BankFile["format"] | "Wealthsimple"
+
 const noAccount = "No account matched, so nothing was added. Say which account it's for, or import it again to be asked."
 /** What a file calls an account, for the person. */
 export const calledInFile = ({ accountText }: Pick<UnknownAccount, "accountText">): string => (accountText === "" || accountText === unnamedAccount ? "an account it doesn't name" : accountText)
@@ -101,7 +104,7 @@ export const calledInFile = ({ accountText }: Pick<UnknownAccount, "accountText"
 const waitingAmong = (h: Household, rows: ReadonlySet<RowId>): number => register(h.ledger).filter((r) => rows.has(r.row) && r.posting.needsReview).length
 
 /** Brings rows in, each to the account it's given or that answers to what the file calls it. */
-export const withRows = (h: Household, { format, rows }: Pick<PlacedFile, "format" | "rows">, file: Pick<FileToImport, "name" | "whose">, made: ReadonlyArray<string>, today: Day, fresh: Fresh): Imported => {
+export const withRows = (h: Household, { format, rows }: Pick<PlacedFile, "rows"> & { readonly format: From }, file: Pick<FileToImport, "name" | "whose">, made: ReadonlyArray<string>, today: Day, fresh: Fresh, saidHere?: ReadonlyMap<RowId, AccountId>): Imported => {
   const accounts = accountsHere(h), owners = new Map([...ownersAmong(accounts)(rows), ...(file.whose ?? [])])
   const own = rows.toSorted(oldestFirst).flatMap((row) => {
     const account = findAccount(h.ledger, (row.account ?? owners.get(row.accountText)) as AccountId)
@@ -113,7 +116,7 @@ export const withRows = (h: Household, { format, rows }: Pick<PlacedFile, "forma
     const f = found[i]!
     return f.isHere ? [] : [{ ...r, fingerprint: f.fingerprint }]
   })
-  const { needCategory, matched, replaced, ...entries } = statementEntries(h, added, fresh)
+  const { needCategory, matched, replaced, ...entries } = statementEntries(h, added, fresh, saidHere)
   const sides = (some: typeof entries.added): number => some.reduce((n, e) => n + e.postings.filter((p) => p.to === "account").length, 0)
   const recorded: HouseholdCommand = {
     domain: "ledger",

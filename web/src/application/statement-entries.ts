@@ -87,8 +87,8 @@ const matchTextOf = (h: Household, item: ScheduledItemId | undefined): ReadonlyA
 
 // ── All of a statement ──────────────────────────────────────────────────────────────────────────────────────────────
 
-/** The entries for rows that aren't here yet, the oldest first. */
-export const statementEntries = (h: Household, rows: ReadonlyArray<NewRow>, { id }: Fresh): StatementEntries => {
+/** The entries for rows that aren't here yet, the oldest first. `saidHere` has the accounts that rows which are here were said to be moves with. */
+export const statementEntries = (h: Household, rows: ReadonlyArray<NewRow>, { id }: Fresh, saidHere: ReadonlyMap<RowId, AccountId> = new Map()): StatementEntries => {
   if (rows.length === 0) return { added: [], revised: [], removed: [], matched: 0, needCategory: new Set(), replaced: 0 }
   const { categories } = h.ledger, { mortgage } = h, days = rows.map((r) => r.row.day), before = new Map(h.ledger.entries.flatMap((e) => (e.kind === "recorded" ? [[e.id, e] as const] : [])))
   /** Every entry this makes, changes or takes out, as it is so far. */
@@ -137,8 +137,11 @@ export const statementEntries = (h: Household, rows: ReadonlyArray<NewRow>, { id
     const isExtra = settles !== undefined && mortgage?.extras.some((x) => x.id === settles.item), isRegular = settles !== undefined && settles.item === mortgage?.paymentRuleID
     // The statement's copy of something filed stays filed that way, whatever a rule says.
     const keeps = stood !== undefined && isFiled(stood)
-    const isMove = keeps ? stood.isMove : isDebtOfHome || (filedBy?.isTransfer ?? false) || item?.flow.kind === "transfer" || isExtra || isRegular
-    const category = filedBy?.categoryID ?? item?.category ?? (isExtra ? categoryIn(categories, "extraMortgage") : isRegular ? categoryIn(categories, "mortgage") : undefined)
+    const isPlannedMove = item?.flow.kind === "transfer" || isExtra || isRegular, planned = item?.category ?? (isExtra ? categoryIn(categories, "extraMortgage") : isRegular ? categoryIn(categories, "mortgage") : undefined)
+    // What it is by itself counts when neither a rule nor the schedule says.
+    const byItself = filedBy || isPlannedMove || planned !== undefined ? undefined : row.filedAs
+    const isMove = keeps ? stood.isMove : isDebtOfHome || (filedBy?.isTransfer ?? false) || isPlannedMove || byItself?.kind === "move"
+    const category = filedBy?.categoryID ?? planned ?? (byItself?.kind === "category" ? byItself.category : undefined)
     const bank: BankFacts = { fingerprint, description, ...(balance === undefined ? {} : { balance }) }
 
     const stands = ((): { readonly entry: RecordedEntry; readonly row: RowId } => {
@@ -179,7 +182,8 @@ export const statementEntries = (h: Household, rows: ReadonlyArray<NewRow>, { id
     return { entry: base.entry.id, row: base.row, isMatched: settles !== undefined }
   })
 
-  joinTransfers(h, before, now, new Set(made.map((m) => m.row)), days)
+  const said = new Map([...saidHere, ...made.flatMap((m, i) => { const other = rows[i]!.row.otherAccount; return other === undefined ? [] : [[m.row, other] as const] })])
+  joinTransfers(h, before, now, new Set(made.map((m) => m.row)), said, days)
   splitPayments(h, now, id)
 
   const changed = [...now].filter(([entry]) => before.has(entry))
@@ -202,12 +206,26 @@ export const splitAgain = (h: Household, { id }: Fresh): HouseholdCommand | unde
 
 type Working = Map<EntryId, RecordedEntry | undefined>
 
+/** A row that's here, and is a move now. */
+export interface MovedRow {
+  readonly row: RowId
+  readonly day: Day
+}
+/** What's changed so far, with the rows that became moves joined to their other sides. `said` is as for a statement's. */
+export const withMovesJoined = (h: Household, changed: ReadonlyMap<EntryId, RecordedEntry | undefined>, moved: ReadonlyArray<MovedRow>, said: ReadonlyMap<RowId, AccountId>): ReadonlyMap<EntryId, RecordedEntry | undefined> => {
+  if (moved.length === 0) return changed
+  const before = new Map(h.ledger.entries.flatMap((e) => (e.kind === "recorded" ? [[e.id, e] as const] : []))), now: Working = new Map(changed)
+  joinTransfers(h, before, now, new Set(moved.map((m) => m.row)), said, moved.map((m) => m.day))
+  return now
+}
+
 /**
  * A transfer's two sides, whichever a bank showed first, become one move. For a scheduled one that's the row that stands for
- * it, and the same amount into the account it goes to within a few days; for another, two that fit only each other. Only what's
+ * it, and the same amount into the account it goes to within a few days; for another, two of which one was said to be with the
+ * other's account (`said`, by row), or else two that fit only each other. Only what's
  * between accounts already, or not filed yet: one that was given a category keeps it.
  */
-const joinTransfers = (h: Household, before: ReadonlyMap<EntryId, RecordedEntry>, now: Working, fresh: ReadonlySet<RowId>, days: ReadonlyArray<Day>): void => {
+const joinTransfers = (h: Household, before: ReadonlyMap<EntryId, RecordedEntry>, now: Working, fresh: ReadonlySet<RowId>, said: ReadonlyMap<RowId, AccountId>, days: ReadonlyArray<Day>): void => {
   const { mortgage } = h
   // The mortgage's payments go to its own account, by terms that aren't on the schedule.
   const goesTo = new Map<ScheduledItemId, AccountId>([
@@ -239,10 +257,20 @@ const joinTransfers = (h: Household, before: ReadonlyMap<EntryId, RecordedEntry>
     now.set(entry.id, joined(entry, side.entry))
     take(side.entry.id)
   }
-  // Two that are moves by themselves and no schedule's, when there's nothing else that either could be the other side of.
+  // Two that are moves by themselves and no schedule's: the ones said to be with each other's account first, then those where there's nothing else that either could be the other side of.
   const loose = alone.filter(({ entry, r }) => !used.has(entry.id) && r.isMove && isImported(r.posting) && !r.posting.settles)
-  const couldBe = (one: RegisterRow) => loose.filter(({ r }) => r.account !== one.account && r.amount === -one.amount && Math.abs(r.day - one.day) <= clearsWithin)
-  for (const { entry, r } of loose.filter((x) => x.r.amount < 0)) {
+  const isSaid = (one: RegisterRow, other: RegisterRow): boolean => said.get(one.row) === other.account
+  const isSaidOtherwise = (one: RegisterRow, other: RegisterRow): boolean => said.has(one.row) && !isSaid(one, other)
+  const couldBe = (one: RegisterRow) => loose.filter(({ entry, r }) => !used.has(entry.id) && r.account !== one.account && r.amount === -one.amount && Math.abs(r.day - one.day) <= clearsWithin
+    && !isSaidOtherwise(one, r) && !isSaidOtherwise(r, one))
+  for (const { entry, r } of loose.filter((x) => x.r.amount < 0 && x.r.category === undefined)) {
+    const [side] = couldBe(r).filter((x) => x.r.category === undefined && (isSaid(r, x.r) || isSaid(x.r, r))).toSorted((a, b) => Math.abs(a.r.day - r.day) - Math.abs(b.r.day - r.day))
+    if (!side) continue
+    now.set(entry.id, joined(entry, side.entry))
+    take(side.entry.id)
+    used.add(entry.id)
+  }
+  for (const { entry, r } of loose.filter((x) => x.r.amount < 0 && !used.has(x.entry.id))) {
     const [side, ...others] = couldBe(r)
     if (!side || others.length > 0 || couldBe(side.r).length > 1 || side.r.category !== undefined || !(fresh.has(r.row) || fresh.has(side.r.row))) continue
     now.set(entry.id, joined(entry, side.entry))
