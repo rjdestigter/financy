@@ -48,7 +48,12 @@ const putRight = (h: Household, feed: ReadonlyArray<FeedItem>, { id }: Fresh): R
   const { investments: { links }, ledger } = h
   const here = syncedRows(ledger), linked = new Map(links.map((l) => [l.wealthsimple, l.account]))
   const before = new Map(ledger.entries.flatMap((e) => (e.kind === "recorded" ? [[e.id, e] as const] : []))), now = new Map<EntryId, RecordedEntry | undefined>()
-  const isUnfiled = (r: RegisterRow): boolean => r.category === undefined && r.posting.settles === undefined && r.parts.every((p) => p.category === undefined && p.line === undefined)
+  const ours = ledger.categories.find((c) => c.role === "interest")?.id
+  const isUnfiled = (r: RegisterRow): boolean => {
+    // Interest and dividends were filed here by themselves, as long as nobody changed what the bank calls them.
+    const isAsItCame = r.payee === r.posting.bank?.description && r.memo === "", isOpen = (c: CategoryId | undefined): boolean => c === undefined || (isAsItCame && c === ours)
+    return isOpen(r.category) && r.posting.settles === undefined && r.parts.every((p) => isOpen(p.category) && p.line === undefined)
+  }
   // Two of them can be the sides of one entry, so each goes by what the one before made of it.
   const moved = feed.flatMap((item): ReadonlyArray<MovedRow> => {
     const was = here.get(idOf(item)), use = useOf(item), entry = was && (now.has(was.entry) ? now.get(was.entry) : before.get(was.entry))

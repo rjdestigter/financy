@@ -155,15 +155,18 @@ export const afterSync = (link: WealthsimpleLink, read: SyncRead, { employers, n
   // Activity is only read in what's listed. What was in one that isn't any more was kept while it was, and still counts.
   const years = yearsRead(read.from, today), figures = figuresByAccount(read, known, { employers, throughPayroll }, years)
   // What somebody else paid in isn't added to this person's.
-  const kept: Seen = isSamePerson(link, read) ? withOlderTotals(link, known, figures) : known.map(({ id, type }) => ({ id, type }))
+  const isSame = isSamePerson(link, read), isTheirs = (h: { readonly accountID: string }): boolean => isSame || read.accounts.some((a) => a.id === h.accountID)
+  const kept: Seen = isSame ? withOlderTotals(link, known, figures) : known.map(({ id, type }) => ({ id, type }))
   const seen = kept.map(({ tax: before = [], ...s }): Seen[number] => {
     const now = figures.get(s.id), tax = now ? [...before.filter((t) => !years.includes(t.year)), ...now] : before
     return tax.length === 0 ? s : { ...s, tax }
   })
-  const { month, year } = Days.civil(today)
+  const { month, year } = Days.civil(today), { history: before = [], holdings: held, holdingsAsOf, ...rest } = link
+  const history = withNewer(before.filter(isTheirs), read.history ?? []), holdings = read.holdings ?? held?.filter(isTheirs), asOf = read.holdings ? now : holdingsAsOf
   return {
-    ...link, whose: read.whose, accounts: read.accounts.filter(isShown), seen, throughPayroll, lastSync: now, importFrom: link.importFrom ?? Days.day(year, month, 1),
-    tax: [...link.tax.filter((t) => !years.includes(t.year)), ...years.map((y) => together(y, seen.flatMap((s) => s.tax ?? [])))].toSorted((a, b) => a.year - b.year),
-    ...(read.history ? { history: withNewer(link.history ?? [], read.history) } : {}), ...(read.holdings ? { holdings: read.holdings, holdingsAsOf: now } : {})
+    ...rest, whose: read.whose, accounts: read.accounts.filter(isShown), seen, throughPayroll, lastSync: now, importFrom: link.importFrom ?? Days.day(year, month, 1),
+    tax: [...link.tax.filter((t) => isSame && !years.includes(t.year)), ...years.map((y) => together(y, seen.flatMap((s) => s.tax ?? [])))].toSorted((a, b) => a.year - b.year),
+    ...(read.history || history.length > 0 ? { history } : {}),
+    ...(holdings && (read.holdings || holdings.length > 0) ? { holdings, ...(asOf === undefined ? {} : { holdingsAsOf: asOf }) } : {})
   }
 }

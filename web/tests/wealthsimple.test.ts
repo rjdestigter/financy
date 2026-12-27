@@ -280,8 +280,10 @@ describe("reading what happened", () => {
     const at = { quantity: "3.5", percentageOfAccount: "27.0", totalValue: { amount: "2000.00", currency: "USD" }, bookValue: { amount: "1500.00", currency: "USD" }, security: { id: "sec-1", securityType: "EQUITY", stock: { symbol: "MPL", name: "Maple Inc." } } }
     expect(readHolding(held)(at)).toEqual({ accountID: "nr", securityID: "sec-1", symbol: "MPL", name: "Maple Inc.", securityType: "EQUITY", quantity: 3.5, value: $(2700), bookValue: $(2025), currency: "USD" })
     // US dollars are never taken for Canadian ones. One that's worth nothing is that in any currency.
-    expect(() => readHolding(held)({ ...at, percentageOfAccount: null })).toThrow("without its share")
+    expect(() => readHolding(held)({ ...at, percentageOfAccount: null })).toThrow("without what it's worth")
     expect(readHolding(held)({ ...at, percentageOfAccount: null, totalValue: { amount: "0", currency: "USD" } })).toMatchObject({ value: 0 })
+    expect(readHolding(held)({ ...at, totalValue: null })).toMatchObject({ value: $(2700) })
+    expect(() => readHolding(held)({ ...at, totalValue: null, percentageOfAccount: null })).toThrow("without what it's worth")
   })
   it("starts from January, of last year too until April ends (RI-89)", () => {
     const from = (today: string, bringIn?: string) => Days.toIso(readFrom(bringIn === undefined ? undefined : d(bringIn), d(today)))
@@ -414,6 +416,12 @@ describe("a sync", () => {
     expect([entries(cancelled), rows(cancelled)]).toEqual([0, []])
     expect([known(cancelled, names.cash), known(cancelled, names.tfsa)]).toEqual([5000, 10_000])
   })
+  it("takes out interest that was cancelled, unless someone filed it elsewhere", async () => {
+    const paid = [happened("i", "cash", "INTEREST", 5, "2026-12-02"), happened("j", "cash", "INTEREST", 7, "2026-12-03")], { h } = await sync(start(), three, paid, "2026-12-05")
+    const other = h.ledger.categories.find((c) => c.name === "Groceries")!, mine = register(h.ledger).find((r) => r.amount === $(7))!
+    const filed = Result.getOrThrow(change(h, { domain: "ledger", command: { kind: "fileRow", row: mine.row, payee: mine.payee, memo: "", parts: [{ amount: mine.amount, category: other.id }] } }))
+    expect(rows((await sync(filed, three, paid.map((p) => ({ ...p, status: "cancelled" })), "2026-12-06")).h).map((r) => r.dollars)).toEqual([7])
+  })
   it("clears the other income typed on Pay once, when Wealthsimple has it", async () => {
     const h: Household = { ...start(), payroll: { main: jobOf({ otherIncome: $(300) }) } }, paid = [happened("i", "cash", "INTEREST", 40, "2026-11-30")]
     const first = await sync(h, three, paid, "2026-12-05")
@@ -521,6 +529,11 @@ describe("the year's figures for tax", () => {
     const joint = typed("joint", "CASH"), mine = await inOrder(start(), [[typed("rA", "SELF_DIRECTED_RRSP"), joint], [happened("a", "rA", "DEPOSIT/EFT", 3000, "2026-02-03")], "2026-06-10"])
     const again = await sync(mine, [joint], [], "2026-07-10"), theirs = await sync(mine, [joint], [], "2026-07-10", { whose: "identity-2" })
     expect([figures(again.h)?.rrsp, figures(theirs.h)?.rrsp]).toEqual([3000, 0])
+    // Nor what the other's accounts were worth and held, or an earlier year's figures.
+    const at = (value: number) => ({ history: { rA: [["2026-06-05", value, value]], joint: [["2026-06-05", 1, 1]] } }) as const, holds = (id: string) => [{ quantity: "1", totalValue: { amount: "1", currency: "CAD" }, security: { id } }]
+    const theirsToo = await sync(start(), [typed("rA", "SELF_DIRECTED_RRSP"), joint], [happened("a", "rA", "DEPOSIT/EFT", 3000, "2025-12-03")], "2026-04-10", { ...at(5), holdings: { rA: holds("x"), joint: holds("y") } })
+    const after = (await sync(theirsToo.h, [joint], [], "2026-05-10", { whose: "identity-2", fails: ["FetchIdentityPositions", "FetchAccountHistoricalFinancials"] })).h.investments.wealthsimple!
+    expect([after.history?.map((x) => x.accountID), after.holdings?.map((x) => x.accountID), after.tax.map((t) => t.year)]).toEqual([["joint"], ["joint"], [2026]])
   })
   it("fill in the accounts seen, for a file from before they were kept (RI-95)", async () => {
     const { h } = await sync(start(), three, [], "2026-06-10"), { seen: _, ...link } = h.investments.wealthsimple!, old: Household = { ...h, investments: { ...h.investments, wealthsimple: link } }
