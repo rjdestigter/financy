@@ -2,7 +2,7 @@ import { type ReactNode, useMemo, useState } from "react"
 import { Button, Tooltip, TooltipTrigger } from "react-aria-components"
 import { activitySince, contributionRoom, incomeYears, investmentIncome, investmentReport, type InvestmentReport, type PerformanceRow, type Room, setTfsaRoom } from "../application/investments/report.ts"
 import { whichAccountFirst } from "../application/investments/which-account-first.ts"
-import { aLot, byAccountSays, feesSay, gainSays, inOnePlaceSays, percent, returnSays, untaxedSays, wholeMoney } from "../application/investments/words.ts"
+import { aLot, byAccountSays, feesSay, gainSays, inOnePlaceSays, percent, returnSays, untaxedSays, untoldSays, wholeMoney, withoutHistorySays } from "../application/investments/words.ts"
 import { setYearEnd } from "../application/pay/job-changes.ts"
 import { howLongAgo } from "../application/relative-day.ts"
 import type { Household } from "../contexts/household/index.ts"
@@ -47,11 +47,12 @@ const Figures = ({ household, today, whole: { growth, growthRate, netDeposits, t
 }
 
 const ranges = [{ id: "1", name: "1 year", years: 1 }, { id: "3", name: "3 years", years: 3 }, { id: "5", name: "5 years", years: 5 }, { id: "all", name: "All", years: undefined }] as const
-const OverTime = ({ history, today }: Pick<InvestmentReport, "history"> & Pick<Of, "today">) => {
+const OverTime = ({ history, today, withoutHistory }: Pick<InvestmentReport, "history" | "withoutHistory"> & Pick<Of, "today">) => {
   const [range, setRange] = useState<(typeof ranges)[number]["id"]>("3"), points = weeksOf(history, ranges.find((r) => r.id === range)?.years, today)
   return (
     <Section id="over-time" title="Value and what you put in" says="Week by week, across your Wealthsimple accounts. The gap between the lines is growth." controls={<Segments label="Range" options={ranges} value={range} onPick={setRange} />}>
       {points.length < 2 ? <p className="none">The history comes in with the next sync.</p> : <ValueChart key={range} points={points} />}
+      {withoutHistory.length > 0 && <p className="hint">{withoutHistorySays(withoutHistory)}</p>}
     </Section>
   )
 }
@@ -236,7 +237,8 @@ export const InvestmentsScreen = ({ at, household, session, today }: Of & { read
       ) : (
         <>
           {report.whole && <Figures household={household} today={today} whole={report.whole} />}
-          <OverTime history={report.history} today={today} />
+          {report.untold.length > 0 && <p className="hint">{untoldSays(report.untold)}</p>}
+          <OverTime history={report.history} withoutHistory={report.withoutHistory} today={today} />
           <ByAccount rows={report.rows} today={today} />
           <PaidAndCharged household={household} today={today} />
           <ContributionRoom household={household} session={session} today={today} />
