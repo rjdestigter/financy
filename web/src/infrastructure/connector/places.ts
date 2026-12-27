@@ -30,6 +30,9 @@ export const longestSocketPath = 103
 export const socketPath = (household: string, platform: NodeJS.Platform): string =>
   platform === "win32" ? `\\\\.\\pipe\\financy-${createHash("sha256").update(household.toLowerCase()).digest("hex").slice(0, 32)}` : posix.join(household, "finances.sock")
 
+/** Where the key to the app is kept, when the folder doesn't guard the way in by itself: see `key.ts`. */
+export const keyFile = (household: string, platform: NodeJS.Platform): string | undefined => (platform === "win32" ? win32.join(household, "assistants.key") : undefined)
+
 /** Why it can't be at a path, if it can't. */
 export const tooLong = (path: string, platform: NodeJS.Platform): string | undefined =>
   platform !== "win32" && Buffer.byteLength(path) > longestSocketPath ? `The socket path is too long: ${path}` : undefined

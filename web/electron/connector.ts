@@ -5,7 +5,7 @@ import { createInterface } from "node:readline"
 import { setTimeout as wait } from "node:timers/promises"
 import { type Catalogue, relayVersion } from "../src/application/assistant/relay.ts"
 import { askApp } from "../src/infrastructure/connector/asking.ts"
-import { householdFolder, socketPath } from "../src/infrastructure/connector/places.ts"
+import { householdFolder, keyFile, socketPath } from "../src/infrastructure/connector/places.ts"
 import { connectorOver } from "../src/infrastructure/connector/server.ts"
 
 /*
@@ -18,7 +18,7 @@ declare const builtInCatalogue: Catalogue
 
 const { env, execPath, platform } = process
 const isInstalled = import.meta.dirname.includes("app.asar"), testFolder = isInstalled ? undefined : env.FINANCY_FOLDER || undefined
-const path = socketPath(householdFolder({ platform, home: homedir(), env }, testFolder), platform)
+const household = householdFolder({ platform, home: homedir(), env }, testFolder), path = socketPath(household, platform), key = { keyFile: keyFile(household, platform) }
 const log = (said: string): void => void process.stderr.write(`financy-mcp: ${said}\n`)
 
 const openApp = (): void => {
@@ -34,7 +34,7 @@ const openApp = (): void => {
 
 const connector = connectorOver({
   builtIn: builtInCatalogue, relay: relayVersion, log, openApp, wait,
-  ask: (line) => askApp(path, platform, line),
+  ask: (line) => askApp(path, platform, line, key),
   send: (line) => void process.stdout.write(`${line}\n`)
 })
 
