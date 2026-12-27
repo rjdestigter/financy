@@ -47,9 +47,14 @@ const settingPlan = ({ amount, category, month, onlyThisMonth }: PlanTyped, fres
   budgeting({ kind: "setPlan", category, amount, month, onlyThisMonth, ...writing(fresh, 1) })
 
 export const planFor = (h: Household, typed: PlanTyped, today: Day, fresh: Fresh): Dealing => {
-  const month = Days.monthName(typed.month), follows = nowFollows(h, today)
-  return doing(h, settingPlan(typed, fresh), (after) =>
-    `Planned ${whole(typed.amount)} for ${named(h, typed.category)} ${typed.onlyThisMonth ? `for ${month}` : `a month from ${month}`}.${follows(after)}`)
+  const month = Days.monthName(typed.month), name = named(h, typed.category), follows = nowFollows(h, today)
+  return doing(h, settingPlan(typed, fresh), (after) => {
+    // A plan can't take back more than was planned: what was moved into it stays.
+    const shows = plannedIn(after.budget, typed.category, typed.month), keeps = shows > typed.amount
+    const stays = keeps ? `covering and closing moved ${whole(shows)} into it, and that stays` : ""
+    return typed.onlyThisMonth && keeps ? `${name} is planned at ${whole(shows)} for ${month}: ${stays}.${follows(after)}`
+      : `Planned ${whole(typed.amount)} for ${name} ${typed.onlyThisMonth ? `for ${month}` : `a month from ${month}`}.${keeps ? ` ${month} itself keeps ${whole(shows)}: ${stays}.` : ""}${follows(after)}`
+  })
 }
 
 /** The household's command for a plan that's still being typed, to see what it does. */
@@ -182,7 +187,10 @@ const cushionName = "Cushion"
 
 export const useBudget = (h: Household, plans: ReadonlyArray<Omit<Suggestion, "category"> & { readonly category: CategoryId }>, cushion: Cents, from: Day, today: Day, fresh: Fresh): Dealing => {
   const month = monthOf(from), old = cushionOf(h.ledger.categories), makes = old === undefined && cushion > 0, id = old?.id ?? (fresh.id() as CategoryId), follows = nowFollows(h, today)
+  // One that's archived isn't among what's suggested, and can still have a plan for a month to come.
+  const has = new Set(plans.flatMap((p) => [p.category, ...p.covers])), others = dayToDayPlans(h, month, today).filter((c) => !has.has(c) && c !== old?.id)
   const commands: ReadonlyArray<HouseholdCommand> = [
+    ...(others.length > 0 ? [goneFrom(others, month)] : []),
     ...(makes ? [{ domain: "ledger", command: { kind: "addCategory", category: { id, name: cushionName, parent: undefined } } } as const, budgeting({ kind: "placeCategory", category: id, section: "dayToDay" })] : []),
     budgeting({ kind: "replacePlans", month, plans: [...plans, ...(makes || old ? [{ category: id, amount: cushion, covers: [] }] : [])] })
   ]

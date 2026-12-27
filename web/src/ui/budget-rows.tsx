@@ -92,7 +92,7 @@ export const DayRow = ({ row, ...props }: RowProps & { readonly row: PlanRow }) 
       <div className="budget-row">
         <Opens name={category.name} detail={rowWords(row, parent)} colour={colour} isOpen={isOpen} onToggle={() => setIsOpen(!isOpen)} />
         <ProgressBar spent={row.spent} scheduled={row.scheduled} planned={row.planned} colour={colour} tick={isNow ? Days.civil(today).day / daysIn(b.month) : undefined} />
-        <span className="figure"><PlanButton {...props} category={category} amount={row.planned} label="Planned" /></span>
+        {can ? <span className="figure"><PlanButton {...props} category={category} amount={row.planned} label="Planned" /></span> : <Figure is="Planned">{whole(row.planned)}</Figure>}
         {row.left < 0 ? (
           <span className="figure over">
             <span className="warn">{whole(Money.negate(row.left))} over</span>
@@ -145,12 +145,12 @@ export const NotInBudget = (props: RowProps) => {
 // ── Set aside ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const PotRow = ({ pot, ...props }: RowProps & { readonly pot: Pot }) => {
-  const { b, household } = props, { balance, category, due } = pot, thisMonth = plannedIn(household.budget, category.id, b.month), state: Said = potWords(pot, thisMonth), colour = colourOf(household, category)
+  const { b, household, today } = props, { balance, category, due } = pot, thisMonth = plannedIn(household.budget, category.id, b.month), state: Said = potWords(pot, thisMonth), colour = colourOf(household, category)
   return (
     <li className="budget-row">
       <span className="row-name"><span className="dot" style={{ background: colour }} /><span className="what"><span className="name">{category.name}</span><span className={state.isWarning ? "detail warn" : "detail"}>{state.text}</span></span></span>
       {due ? <ProgressBar spent={Money.cents(Math.min(Math.max(balance, 0), due.amount))} scheduled={Money.zero} planned={due.amount} colour={state.isWarning ? "var(--warn)" : colour} /> : <span />}
-      <span className="figure"><PlanButton {...props} category={category} amount={thisMonth} label="This month" /></span>
+      {canChange(b, today) ? <span className="figure"><PlanButton {...props} category={category} amount={thisMonth} label="This month" /></span> : <Figure is="This month">{whole(thisMonth)}</Figure>}
       <span className="figure over"><Figure is="In the pot" isWarning={balance < 0}>{whole(balance)}</Figure>{due && <span className="detail">of {whole(due.amount)}</span>}</span>
     </li>
   )
