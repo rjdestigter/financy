@@ -1,12 +1,13 @@
 import { chmod, lstat, mkdir, rm } from "node:fs/promises"
 import { createServer, type Server, type Socket } from "node:net"
 import { dirname } from "node:path"
+import { askedWith, keptKey } from "./key.ts"
 import { firstLine } from "./lines.ts"
 import { tooLong } from "./places.ts"
 
 /*
  * The app's end of the connection. Node can't tell who connects, so the way in is the folder: only its owner can open that, and the socket itself is
- * the owner's alone too.
+ * the owner's alone too. Where there's no folder around it, there's a key in one.
  */
 
 /** The socket an earlier run left behind. Anything else at its path isn't the app's to remove. */
@@ -35,16 +36,17 @@ export interface Listening {
   readonly stop: () => void
 }
 
-/** Answers each connection's one line with one line. `answer` gives undefined when there's nobody to answer any more. Fails when it can't listen. */
-export const listenAt = async (path: string, platform: NodeJS.Platform, answer: (line: string) => Promise<string | undefined>): Promise<Listening> => {
+/** Answers each connection's one line with one line. `answer` gives undefined when there's nobody to answer any more. Fails when it can't listen. With a `keyFile`, only what comes with the key in it is answered. */
+export const listenAt = async (path: string, platform: NodeJS.Platform, answer: (line: string) => Promise<string | undefined>, keyFile?: string): Promise<Listening> => {
   const why = tooLong(path, platform)
   if (why !== undefined) throw new Error(why)
-  const open = new Set<Socket>()
+  const open = new Set<Socket>(), key = keyFile === undefined ? undefined : await keptKey(keyFile)
   const serve = async (one: Socket): Promise<void> => {
     open.add(one)
     // One that goes away early is no trouble: there's nobody left to tell.
     one.on("error", () => one.destroy()).on("close", () => open.delete(one))
-    const line = await firstLine(one), said = line === undefined ? undefined : await answer(line)
+    const sent = await firstLine(one), line = sent === undefined || key === undefined ? sent : askedWith(key, sent)
+    const said = line === undefined ? undefined : await answer(line)
     if (said === undefined) one.destroy()
     else one.end(`${said}\n`)
   }
