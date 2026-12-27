@@ -109,7 +109,9 @@ const nodesOf = ({ budget, facts, onlyDayToDay = false, setIn, today }: BudgetIn
         month < monthOf(today) ? month : undefined)
       const own = Money.add(basePlan(plan, key), movedInto(budget, { kind: "plan", category: category.id }, month))
       const planned = onlyDayToDay && section !== "dayToDay" ? Money.zero
-        : Money.add(whole, setBy !== undefined ? setAt(setBy, category) : section === "fixed" ? Money.cents(Math.max(own, of(regular, category))) : own)
+        : setBy !== undefined ? setAt(setBy, category)
+        // The mortgage's payment is one of the regular ones, once it's scheduled.
+        : section === "fixed" ? Money.cents(Math.max(own, of(regular, category), whole)) : whole === 0 ? own : Money.cents(Math.max(own, whole))
       const n: BudgetNode = {
         category, section, setBy, planned, spent: of(spent, category), scheduled: of(scheduled, category),
         isPlanned: planned !== 0 || (setBy === undefined && (basePlan(plan, key) !== 0 || plan.only?.[key] !== undefined)),
