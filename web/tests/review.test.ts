@@ -81,11 +81,11 @@ describe("the list", () => {
     expect([says, left, shown.length]).toEqual([`Kept ${shownAtOnce} transactions as your rules filed them.`, 5, 5])
     expect(shown.some((r) => reviewList(many).shown.some((x) => x.row === r.row))).toBe(false)
   })
-  it("IM-66: no choice changes an amount, a day, an account or a balance", () => {
+  it("IM-66: no choice changes an amount, a day, an account or a balance", async () => {
     const start = h(), rows = reviewList(start).shown.map((r) => r.row)
     const money = (x: Household) => [register(x.ledger).map((r) => [r.row, r.account, r.day, r.amount]), [...balancesOn(x.ledger, today)]]
     const choices: ReadonlyArray<ReviewChoice> = [to(groceries), to(coffee), { kind: "transfer" }, { kind: "leaveAsIs" }]
-    fc.assert(fc.property(fc.array(fc.tuple(fc.subarray(rows, { minLength: 1 }), fc.constantFrom(...choices)), { maxLength: 6 }), (made) => {
+    await fc.assert(fc.property(fc.array(fc.tuple(fc.subarray(rows, { minLength: 1 }), fc.constantFrom(...choices)), { maxLength: 6 }), (made) => {
       const end = made.reduce((now, [some, choice]) => {
         const doing = reviewRows(now, new Set(some), choice, fresh, learns)
         return Result.isSuccess(doing) ? does(now, doing).h : now

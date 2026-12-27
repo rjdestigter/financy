@@ -61,7 +61,7 @@ export const readFeedItem = (accounts: ReadonlyArray<HeldAccount>, localDay: Loc
   const otherAccountID = textAt(a, "opposingAccountId"), sender = textAt(a, "aftOriginatorName")
   return {
     id, accountID, type, subType, status, day, currency: textAt(a, "currency") ?? "CAD",
-    amount: sign === "negative" || (sign === undefined && isUsuallyOut(type)) ? Money.negate(size) : size,
+    amount: sign === "negative" || (sign === undefined && isUsuallyOut({ type, subType })) ? Money.negate(size) : size,
     words: describe({ type, subType, symbol: textAt(a, "assetSymbol"), name: others.map((k) => textAt(a, k)).find((n) => n !== undefined), other: accounts.find((o) => o.id === otherAccountID) }),
     ...(otherAccountID === undefined ? {} : { otherAccountID }), ...(sender === undefined ? {} : { sender })
   }
