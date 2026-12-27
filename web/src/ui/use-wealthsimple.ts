@@ -26,7 +26,7 @@ export interface AtWealthsimpleNow {
 const lookAgainIn = 500
 
 export const useWealthsimple = (session: Session, household: Household): AtWealthsimpleNow => {
-  const { fresh, now, today, wealthsimple: door } = useServices()
+  const { dayOf, fresh, now, today, wealthsimple: door } = useServices()
   const [signedIn, setSignedIn] = useState<SignedIn>(), [isSyncing, setSyncing] = useState(false), [problem, setProblem] = useState<string>()
   /** When a sync was last begun, so one that fails or is undone isn't begun over and over. */
   const begun = useRef<{ readonly of: string; readonly at: ReturnType<typeof now> }>(undefined), isReading = useRef(false)
@@ -60,7 +60,7 @@ export const useWealthsimple = (session: Session, household: Household): AtWealt
         if (answer.why === "signedOut") setSignedIn(await door.signedIn())
         return fail(answer.message)
       }
-      const dealt = takeSync(current, answer.value, today(), fresh())
+      const dealt = takeSync(current, answer.value, today(), fresh(), dayOf)
       if (isAsked) {
         const refused = send(session, dealt)
         if (refused !== undefined) fail(refused)
@@ -72,7 +72,7 @@ export const useWealthsimple = (session: Session, household: Household): AtWealt
       isReading.current = false
       setSyncing(false)
     }
-  }, [door, fresh, now, session, today])
+  }, [dayOf, door, fresh, now, session, today])
 
   const syncIfDue = useEffectEvent((as: SignedIn | undefined) => {
     const { household: h } = session.getSnapshot().context, last = begun.current
