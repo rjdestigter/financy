@@ -124,7 +124,7 @@ export const Setup = ({ isOpening, problem, session }: {
   const [reading, setReading] = useState(0)
   const [looked, setLooked] = useState<ReadonlyArray<Looked>>([])
   const [ids] = useState(() => new Map<string, AccountId>()), page = useRef<HTMLElement>(null)
-  const { accounts, files, household } = useMemo(() => build(draft, {
+  const built = useMemo(() => build(draft, {
     fresh, today,
     idOf: (key) => {
       const id = ids.get(key) ?? fresh().id() as AccountId
@@ -132,12 +132,15 @@ export const Setup = ({ isOpening, problem, session }: {
       return id
     }
   }), [draft, fresh, ids, today])
+  const { accounts, household } = built
   const found = useMemo(() => foundItems(household, looked), [household, looked])
   /** As it will be opened: with what they kept scheduled. */
   const ready = useMemo(() => (step === "forecast" ? finish(household, found, { fresh, today }) : undefined), [step, household, found, fresh, today])
   const unseen = found.filter((f) => !f.isSeen).length
 
   const go = (to: Step) => {
+    // Files that were still being read can come in then. They're in the draft, for if it can't be saved.
+    if (isOpening) return
     // Everything on What repeats has been in front of them once they leave it.
     if (step === "regular") setLooked(lookedAt(looked, found))
     setStep(to)
@@ -189,7 +192,7 @@ export const Setup = ({ isOpening, problem, session }: {
         <div className="setup-page" inert={isOpening}>
           {step !== "welcome" && problem && <Problem text={problem} />}
           {step === "welcome" ? <Welcome stillWanted={stillWanted} session={session} problem={problem} onFiles={(some) => void add(some)} onStart={() => go("accounts")} />
-            : step === "accounts" ? <SetupAccounts draft={draft} built={{ accounts, files, household }} onChange={setDraft} onFiles={(some) => void add(some)} />
+            : step === "accounts" ? <SetupAccounts draft={draft} built={built} onChange={setDraft} onFiles={(some) => void add(some)} />
             : step === "regular"
             ? <SetupRegular found={found} household={household} hasFiles={accounts.some((a) => a.transactions > 0)} onTurn={(one, isOn) => setLooked(lookedAt(looked, turned(found, one, isOn)))} />
             : ready && <SetupForecast household={ready} accounts={accounts} draft={draft} unseen={unseen} onChange={setDraft} today={today} onAccounts={() => go("accounts")} onProvince={(province: Province) => setDraft({ ...draft, province })} />}
