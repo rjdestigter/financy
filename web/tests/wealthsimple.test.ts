@@ -13,9 +13,9 @@ import { type Client, hasEnded, type Outside, type Session, wealthsimpleClient }
 import { appScript, isWealthsimple } from "../src/infrastructure/wealthsimple/hosts.ts"
 import { readSigned, snippetFor } from "../src/infrastructure/wealthsimple/passkey.ts"
 import { sessionFile } from "../src/infrastructure/wealthsimple/session-file.ts"
-import { money, readFeedItem, readHolding } from "../src/infrastructure/wealthsimple/translate.ts"
+import { money, readFeedItem, readHistoryPoint, readHolding } from "../src/infrastructure/wealthsimple/translate.ts"
 import { read as readFile6, writeHousehold } from "../src/infrastructure/household-file/codec.ts"
-import { type Day, Days, type Moment, momentFromDate, Money } from "../src/shared-kernel/index.ts"
+import { type Day, Days, type EntryId, type Moment, momentFromDate, Money } from "../src/shared-kernel/index.ts"
 import { $, account, d, ledger } from "./support/build.ts"
 import { jobOf } from "./support/pay.ts"
 import { type MadeAccount, type MadeItem, standIn, type World } from "./support/wealthsimple.ts"
@@ -289,6 +289,10 @@ describe("reading what happened", () => {
     expect(readHolding(held)({ ...at, totalValue: null })).toMatchObject({ value: $(2700) })
     expect(() => readHolding(held)({ ...at, totalValue: null, percentageOfAccount: null })).toThrow("without what it's worth")
   })
+  it("leaves out a week that doesn't say what was put in", () => {
+    const week = { date: "2026-12-04", netLiquidationValueV2: { cents: 100 }, netDepositsV2: { cents: 0 } }
+    expect([readHistoryPoint(week), readHistoryPoint({ ...week, netDepositsV2: null })]).toEqual([{ date: d("2026-12-04"), value: 100, netDeposits: 0 }, undefined])
+  })
   it("starts from January, of last year too until April ends (RI-89)", () => {
     const from = (today: string, bringIn?: string) => Days.toIso(readFrom(bringIn === undefined ? undefined : d(bringIn), d(today)))
     expect([from("2027-01-01"), from("2027-04-30"), from("2027-05-01"), from("2027-05-01", "2026-11-01"), from("2027-05-01", "2027-02-01")]).toEqual(["2026-01-01", "2026-01-01", "2027-01-01", "2026-11-01", "2027-01-01"])
@@ -380,6 +384,9 @@ describe("a sync", () => {
     const closed = three.map((a) => (a.id === "tfsa" ? { ...a, status: "closed", value: 0 } : a)), first = await sync(start(), three, [], "2026-12-05"), after = await sync(first.h, closed, [], "2026-12-06")
     expect([known(first.h, names.tfsa), known(after.h, names.tfsa)]).toEqual([10_000, 0])
     expect((await sync(after.h, closed, [], "2026-12-07")).says).toContain("Updated 2 balances")
+    const h = start(), tfsa = h.ledger.accounts.find((a) => a.name === names.tfsa)!.id
+    const held = Result.getOrThrow(change(h, { domain: "ledger", command: { kind: "setKnownBalance", account: tfsa, known: { amount: $(700), day: d("2026-12-01"), setAt: now }, adjustment: fresh.id() as EntryId, today: d("2026-12-01") } }))
+    expect(known((await sync(held, closed, [], "2026-12-05")).h, names.tfsa)).toBe(0)
   })
   it("leaves out conversions and other currencies, and an account in dollars that aren't Canadian (RI-93)", async () => {
     const h = start([account("WS US", 1234, "2026-04-01", { kind: "investment" })]), us = h.ledger.accounts.find((a) => a.name === "WS US")!.id

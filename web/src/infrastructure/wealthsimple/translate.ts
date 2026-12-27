@@ -68,8 +68,9 @@ export const readFeedItem = (accounts: ReadonlyArray<HeldAccount>, localDay: Loc
 }
 
 export const readHistoryPoint = (p: unknown): HistoryPoint | undefined => {
-  const date = Days.fromIso((textAt(p, "date") ?? "").slice(0, 10)), value = money(at(p, "netLiquidationValueV2"))
-  return date === undefined || value === undefined ? undefined : { date, value, netDeposits: money(at(p, "netDepositsV2")) ?? Money.zero }
+  const date = Days.fromIso((textAt(p, "date") ?? "").slice(0, 10)), value = money(at(p, "netLiquidationValueV2")), netDeposits = money(at(p, "netDepositsV2"))
+  // Without what was put in, all of it would look like growth.
+  return date === undefined || value === undefined || netDeposits === undefined ? undefined : { date, value, netDeposits }
 }
 
 /**
