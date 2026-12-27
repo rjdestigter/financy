@@ -1,6 +1,6 @@
 import type { Household } from "../../contexts/household/index.ts"
 import { type CardHabit, findAccount, isCash, register } from "../../contexts/ledger/index.ts"
-import { otherSides } from "../../contexts/regularity/index.ts"
+import { isCardPayment, otherSides } from "../../contexts/regularity/index.ts"
 import { type AccountId, type Day, Days } from "../../shared-kernel/index.ts"
 
 /* How a card is paid, as it's asked while setting up. It decides when what's bought on it leaves the bank account. */
@@ -14,7 +14,6 @@ export type CardPayment =
   | { readonly kind: "leftOut" }
 
 const usualDay = 15
-const saysPayment = /payment|paiement|pymt/i
 
 /**
  * Paid in full on the day of the month that most payments into it fell on, the latest of those as often. A payment is money in
@@ -25,7 +24,7 @@ export const likelyPayment = (h: Household, card: AccountId): CardPayment => {
     const a = id === undefined ? undefined : findAccount(h.ledger, id)
     return a !== undefined && isCash(a)
   }
-  const paid = rows.filter((r) => r.account === card && r.amount > 0 && (isBank(sides.get(r.row)?.account) || saysPayment.test(`${r.payee} ${r.memo}`)))
+  const paid = rows.filter((r) => r.account === card && r.amount > 0 && (isBank(sides.get(r.row)?.account) || isCardPayment(r)))
   const [best] = [...Map.groupBy(paid.map((r) => r.day), (d) => Days.civil(d).day)]
     .map(([day, all]) => ({ day, times: all.length, last: all.reduce<Day>(Days.latest, all[0]!) })).toSorted((a, b) => b.times - a.times || b.last - a.last)
   return { kind: "inFull", day: best?.day ?? usualDay }
