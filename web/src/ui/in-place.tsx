@@ -2,7 +2,7 @@ import type { DateValue } from "@internationalized/date"
 import { useRef, useState } from "react"
 import { Checkbox, FieldError, Input, Label, Text, TextArea, TextField } from "react-aria-components"
 import type { Cents, Day } from "../shared-kernel/index.ts"
-import { DayField, fromDateValue, readAmount, toDateValue } from "./amount-and-day.tsx"
+import { DayField, fromDateValue, isEmptyDay, readAmount, toDateValue } from "./amount-and-day.tsx"
 import { readNumber, showCents, showNumber } from "./field-number.ts"
 
 /* Fields that change what's there at once: when they're left or Enter is pressed. Escape puts back what was there. */
@@ -135,7 +135,7 @@ export const DayInPlace = ({ label, onNone, onSave, value }: { readonly label: s
   const typed = useTyped<DateValue | null>(String(value), () => (value === undefined ? null : toDateValue(value))), box = useRef<HTMLDivElement>(null)
   const save = () => {
     const { now } = typed
-    if (now === null && onNone && [...(box.current?.querySelectorAll("[role=spinbutton]") ?? [])].every((part) => part.hasAttribute("data-placeholder"))) return value === undefined ? undefined : onNone()
+    if (now === null && onNone && isEmptyDay(box.current)) return value === undefined ? undefined : onNone()
     if (now === null || now.year < 1900) return typed.refuse("Fill in the whole date.")
     const day = fromDateValue(now), why = day === value ? undefined : onSave(day)
     if (why !== undefined) typed.refuse(why)

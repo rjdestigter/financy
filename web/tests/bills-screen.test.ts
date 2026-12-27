@@ -6,11 +6,12 @@ import { barLabels, billersHere, type BillerHere, billFigures, estimateOf, lines
 import type { Dealing } from "../src/application/dealing.ts"
 import { reviewList } from "../src/application/review.ts"
 import { scheduledDetails } from "../src/application/scheduled.ts"
-import { type Bill, billHistory, type BillTemplateLine } from "../src/contexts/billing/index.ts"
+import { type Bill, billHistory, type BillTemplateLine, estimate } from "../src/contexts/billing/index.ts"
 import { change, type Household } from "../src/contexts/household/index.ts"
 import { register, unsound } from "../src/contexts/ledger/index.ts"
 import { read, writeHousehold } from "../src/infrastructure/household-file/codec.ts"
 import { type Cents, type EntryId, Money, type Moment, type PartId, type RowId } from "../src/shared-kernel/index.ts"
+import { readNumber } from "../src/ui/field-number.ts"
 import { $, d } from "./support/build.ts"
 import { demo } from "./support/fixtures.ts"
 
@@ -79,7 +80,7 @@ describe("the breakdown", () => {
   it("UB-08: a price that's typed stays, until the bills are followed again", () => {
     const h = demo(), typed = does(h, editLine(h, of(h), lineOf(h, "Electricity energy"), { perUnit: 16.2 })).h
     expect(of(typed).biller.template.followsBills).toBe(false)
-    const billed = does(typed, saveBill(typed, of(typed), billToFill(of(typed), today, fresh), today, fresh)).h
+    const billed = does(typed, saveBill(typed, of(typed), billToFill(typed, of(typed), today, fresh), today, fresh)).h
     expect(lineOf(billed, "Electricity energy").perUnit).toBe(16.2)
     const back = does(typed, followBills(typed, of(typed), true)).h
     expect(of(back).biller.template).toEqual(of(h).biller.template)
@@ -119,6 +120,18 @@ describe("the breakdown", () => {
     expect(says).toBe("Brought back the breakdown for Enmax, as it was before you removed it.")
     expect([back.billing, amounts(back), figures(back)]).toEqual([h.billing, amounts(h), figures(h)])
   })
+  it("the last line only goes with the whole breakdown", () => {
+    const h = demo(), only = of(h).biller.template.lines[0]!, one = of(h).biller.template.lines.slice(1).reduce((so, l) => does(so, removeLine(so, of(so), l)).h, h)
+    expect(whyNot(removeLine(one, of(one), only))).toBe("It's the only line. Use “Remove breakdown” to take the whole breakdown away.")
+  })
+  it("a price or a use past any bill is refused", () => {
+    const h = demo(), power = of(h).biller.template.meters[0]!, tooMuch = "That makes a bill more than Financy can keep. Check the figure."
+    expect([editLine(h, of(h), lineOf(h, "Electricity energy"), { perUnit: 100_000_000_000_000 }), setUse(h, of(h), power, 1, 1e300)].map(whyNot)).toEqual([tooMuch, tooMuch])
+  })
+  it("what stands for the mortgage's payment can't have one", () => {
+    const h = demo(), like = withoutBreakdown(h)[0]!, standsIn = { ...like, id: h.mortgage!.paymentRuleID, name: "Mortgage" }
+    expect(withoutBreakdown({ ...h, scheduling: { items: [...h.scheduling.items, standsIn] } }).map((i) => i.id)).toEqual(withoutBreakdown(h).map((i) => i.id))
+  })
   it("a tax is no more than all of it", () => {
     const h = demo(), tax = of(h).biller.template.lines.find((l) => l.basis === "tax")!
     expect(whyNot(editLine(h, of(h), tax, { rate: 1.01 }))).toBe("A tax is 100% at most.")
@@ -128,7 +141,7 @@ describe("the breakdown", () => {
 describe("a bill", () => {
   const scaled = (bill: Bill, by: number): Bill => ({ ...bill, lines: bill.lines.map((l) => ({ ...l, amount: Money.rounded(l.amount * by) })) })
   it("UB-05, UB-06: is what its payment comes to, and the ones after follow from it", () => {
-    const h = demo(), next = scaled(billToFill(of(h), today, fresh), 2), { h: after, says } = does(h, saveBill(h, of(h), next, today, fresh)), total = Money.sum(next.lines.map((l) => l.amount))
+    const h = demo(), next = scaled(billToFill(h, of(h), today, fresh), 2), { h: after, says } = does(h, saveBill(h, of(h), next, today, fresh)), total = Money.sum(next.lines.map((l) => l.amount))
     expect(says).toBe(`Added the Dec 9, 2026 bill: ${Money.formatMoney(total)}.`)
     expect(amounts(after)[0]).toBe(total)
     expect(amounts(after)[1]).toBeGreaterThan(amounts(h)[1]!)
@@ -143,7 +156,7 @@ describe("a bill", () => {
     expect(whyNot(saveBill(h, of(h), { ...bill, from: d("2026-11-05"), to: d("2026-11-04") }, today, fresh))).toBe("Its period ends before it starts.")
   })
   it("UB-07: splits a payment that came before it, which then waits for nothing", () => {
-    const h = demo(), { item } = of(h), filled = billToFill(of(h), today, fresh), bill = { ...filled, date: d("2026-12-05"), lines: filled.lines.map((l) => ({ ...l, categoryID: item.category! })) }, total = Money.sum(bill.lines.map((l) => l.amount))
+    const h = demo(), { item } = of(h), filled = billToFill(h, of(h), today, fresh), bill = { ...filled, date: d("2026-12-05"), lines: filled.lines.map((l) => ({ ...l, categoryID: item.category! })) }, total = Money.sum(bill.lines.map((l) => l.amount))
     if (item.flow.kind !== "expense") throw new Error("Enmax is paid from an account.")
     const row = id() as RowId, settles = { item: item.id, nominal: d("2026-12-20") }
     const paid = Result.getOrThrow(change(h, { domain: "ledger", command: { kind: "recordEntry", adjustments: [id() as EntryId], entry: {
@@ -157,14 +170,32 @@ describe("a bill", () => {
     expect(reviewList(after).shown.some((r) => r.row === row)).toBe(false)
   })
   it("one a day, with a line at least, and nothing below zero read", () => {
-    const h = demo(), bill = billToFill(of(h), today, fresh), last = of(h).biller.received!.at(-1)!, why = (some: Partial<Bill>) => whyNot(saveBill(h, of(h), { ...bill, ...some }, today, fresh))
+    const h = demo(), bill = billToFill(h, of(h), today, fresh), last = of(h).biller.received!.at(-1)!, why = (some: Partial<Bill>) => whyNot(saveBill(h, of(h), { ...bill, ...some }, today, fresh))
     expect([why({ date: last.date }), why({ lines: [] }), why({ readings: [{ meterID: bill.readings[0]!.meterID, amount: -1 }] }), why({ date: d("2027-01-10") }), why({ date: d("2027-01-09") })]).toEqual([
       "There's a bill from Nov 8, 2026 already. Change that one instead.", "A bill has at least one line.", "Use can't be less than zero.", "That's more than a month from now. Check the date on the bill.", undefined
     ])
   })
+  it("starts as what the payment it's for is likely to be", () => {
+    const h = demo(), early = d("2026-12-19"), late = d("2026-12-21"), of_ = of(h), total = (day: typeof early) => Money.sum(billToFill(h, of_, day, fresh).lines.map((l) => l.amount))
+    const likely = (on: string) => Money.sum(estimate(of_.biller.template, d(on)).map((l) => l.amount))
+    expect([total(early), total(late)]).toEqual([likely("2026-12-20"), likely("2027-01-20")])
+    expect(likely("2026-12-20")).not.toBe(likely("2027-01-20"))
+  })
+  it("for a year, it doesn't guess the days it covers, and saved as it is the next one stays the same", () => {
+    const h = demo(), item = { ...withoutBreakdown(h)[0]!, schedule: { ...withoutBreakdown(h)[0]!.schedule, start: d("2020-06-01"), recurrence: { kind: "yearly", month: 6, on: { kind: "day", day: 1 } } } } as const, with_: Household = { ...h, scheduling: { items: h.scheduling.items.map((i) => (i.id === item.id ? item : i)) } }
+    const set = does(with_, setUpBreakdown(with_, item, today, fresh)).h, here = of(set, item.name), bill = billToFill(set, here, today, fresh)
+    expect([bill.from, bill.to]).toEqual([undefined, undefined])
+    const after = does(set, saveBill(set, here, bill, today, fresh)).h
+    expect(of(after, item.name).biller.template.lines.map((l) => l.fixed)).toEqual(here.biller.template.lines.map((l) => l.fixed))
+  })
+  it("a number that isn't one isn't kept", () => {
+    const h = demo(), bill = billToFill(h, of(h), today, fresh)
+    expect(whyNot(saveBill(h, of(h), { ...bill, readings: [{ meterID: bill.readings[0]!.meterID, amount: Infinity }] }, today, fresh))).toBe("Type a number for what was used.")
+    expect(readNumber("9".repeat(400))).toBeUndefined()
+  })
   it("typed in by hand, it leaves the days its payments are on alone", () => {
     fc.assert(fc.property(fc.integer({ min: -30, max: 30 }), (away) => {
-      const h = demo(), bill = { ...billToFill(of(h), today, fresh), date: (today + away) as typeof today }
+      const h = demo(), bill = { ...billToFill(h, of(h), today, fresh), date: (today + away) as typeof today }
       expect(does(h, saveBill(h, of(h), bill, today, fresh)).h.scheduling.items.map((i) => i.schedule)).toEqual(h.scheduling.items.map((i) => i.schedule))
     }), { numRuns: 15 })
   })
