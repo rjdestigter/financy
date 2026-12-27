@@ -13,6 +13,9 @@ const lookEvery = 5_000
 const isBusyTyping = (): boolean =>
   document.querySelector("[role=dialog], [role=alertdialog]") !== null || document.activeElement instanceof HTMLInputElement
 
+/** In a browser only while it can be seen. The desktop's menu bar can show a figure of it while the window is out of sight. */
+const isSeen = (): boolean => document.visibilityState === "visible" || window.financyDesktop !== undefined
+
 /** Records what's due of the items set to record themselves, and finds receipts their payments: when the app opens, after each change, and on a new day. */
 const useKeepingUp = (session: Session, { fresh, today }: Services): void => {
   useEffect(() => {
@@ -45,7 +48,7 @@ const useKeepingUp = (session: Session, { fresh, today }: Services): void => {
 const useWindowEvents = (session: Session): void => {
   useEffect(() => {
     const look = () => {
-      if (document.visibilityState === "visible" && !isBusyTyping()) session.send({ type: "look" })
+      if (isSeen() && !isBusyTyping()) session.send({ type: "look" })
     }
     const leave = () => {
       if (document.visibilityState === "hidden") session.send({ type: "saveNow" })
