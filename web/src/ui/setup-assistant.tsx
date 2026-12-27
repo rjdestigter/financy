@@ -153,7 +153,7 @@ export const SetupWithAssistant = ({ assistants, household, onWizard, session, s
               <SetupForecast
                 household={ready} accounts={shown} province={province} unseen={unseen} today={today}
                 onSay={(card, more) => setSaid(new Map([...said, [card.id, { ...said.get(card.id), ...more }]]))}
-                onAccounts={() => setUpdating(accounts.find((a) => a.waitingForBalance)?.id)}
+                onAccounts={setUpdating}
                 onProvince={(to) => session.send({ type: "change", command: { domain: "daysOff", command: { kind: "setProvince", province: to } }, says: `Holidays and pay dates follow ${nameInASentence(to)}.` })}
               />
             )}

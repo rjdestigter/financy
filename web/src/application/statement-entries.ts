@@ -262,8 +262,8 @@ export const tiedToMortgage = (h: Household, { id }: Fresh): TiedPayments | unde
   open.forEach((r, i) => {
     const nominal = due[i]?.nominal, was = before.get(r.entry)!
     if (nominal === undefined) return
-    const isTheirs = r.parts.some((p) => p.line && !p.line.workedOut) || accountPostings(was).length > 1
-    const filed = isTheirs ? was : refiled(was, r.row, { category: categoryIn(categories, "mortgage"), isMove: true })
+    const isTheirs = r.parts.some((p) => p.line && !p.line.workedOut)
+    const filed = accountPostings(was).length > 1 ? was : isTheirs ? madeUpOf(was, r.row, r.parts, true) : refiled(was, r.row, { category: categoryIn(categories, "mortgage"), isMove: true })
     now.set(r.entry, { ...filed, postings: filed.postings.map((p) => {
       if (p.to !== "account" || p.row !== r.row) return p
       const { awaitingReview: _, needsReview: __, ...posting } = p
