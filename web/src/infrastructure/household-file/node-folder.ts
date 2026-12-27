@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { constants } from "node:fs"
-import { chmod, copyFile, link, mkdir, open, readdir, readFile, rename, rm, stat } from "node:fs/promises"
+import { chmod, link, mkdir, open, readdir, readFile, rename, rm, stat } from "node:fs/promises"
 import { join } from "node:path"
 import type { RawFolder } from "./folder.ts"
 
@@ -12,13 +11,7 @@ export const alsoCalled = async (from: string, to: string, hardLink: typeof link
     await hardLink(from, to)
   } catch (e) {
     if (isCode(e, "ENOENT") || isCode(e, "EEXIST")) throw e
-    try {
-      await copyFile(from, to, constants.COPYFILE_EXCL)
-    } catch (e) {
-      // Half a file is no file.
-      if (!isCode(e, "EEXIST")) await rm(to, { force: true })
-      throw e
-    }
+    await writeNew(to, await readFile(from))
   }
 }
 /** The same, and says whether there was one. */
@@ -28,12 +21,16 @@ const linked = (from: string, to: string, hardLink: typeof link): Promise<boolea
     throw e
   })
 
-/** Makes a file, and has it on the disk before going on. Fails when there's one. */
+/** Makes a file, and has it on the disk before going on. Fails when there's one, which stays. */
 export const writeNew = async (name: string, holds: string | Uint8Array): Promise<void> => {
   const file = await open(name, "wx", 0o600)
   try {
     await file.writeFile(holds)
     await file.sync()
+  } catch (e) {
+    // Half a file is no file.
+    await rm(name, { force: true })
+    throw e
   } finally {
     await file.close()
   }

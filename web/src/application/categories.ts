@@ -1,5 +1,5 @@
 import { Result } from "effect"
-import { type CategoryPlan, monthOf, planOf, type SetBy } from "../contexts/budgeting/index.ts"
+import { type CategoryPlan, monthKey, monthOf, planOf, type SetBy, standingPlan } from "../contexts/budgeting/index.ts"
 import { budgetFacts, categoryUse, type Household, type HouseholdCommand, usesOf, whyCategoryStays } from "../contexts/household/index.ts"
 import {
   type Category, categoryColours, categoryPath, inTreeOrder, type KindOfMoney, kindOfMoney, lineage, neighbourOf, problemWithMerging, problemWithMoving, problemWithNewCategory
@@ -37,9 +37,12 @@ export interface CategoryRow {
   readonly monthly: Cents | undefined
 }
 
-export const categoryRows = (h: Household, withArchived: boolean): ReadonlyArray<CategoryRow> => {
+/** What it's planned at a month as things are now. A plan that starts later isn't it yet. */
+const monthlyNow = (h: Household, category: CategoryId, today: Day): Cents => standingPlan(planOf(h.budget, category), monthKey(today))
+
+export const categoryRows = (h: Household, withArchived: boolean, today: Day): ReadonlyArray<CategoryRow> => {
   const { categories } = h.ledger, up = lineage(categories), { setBy } = budgetFacts(h)
-  const own = new Map(categories.map((c) => [c.id, setBy.has(c.id) ? Money.zero : planOf(h.budget, c.id).monthly])), all = new Map<CategoryId, number>()
+  const own = new Map(categories.map((c) => [c.id, setBy.has(c.id) ? Money.zero : monthlyNow(h, c.id, today)])), all = new Map<CategoryId, number>()
   for (const [id, amount] of own) for (const c of up(id)) all.set(c.id, (all.get(c.id) ?? 0) + amount)
   return inTreeOrder(categories, { withArchived }).map(({ category, level }) => {
     const top = up(category.id).at(-1), money = top?.kind === "top" ? kindOfMoney(top) : "spending", monthly = Money.cents(all.get(category.id) ?? 0)
@@ -81,7 +84,7 @@ const plannedBy = (by: SetBy, { role }: Category): string =>
     : "Planned from each month's mortgage payment, split into interest, principal and property tax on the Mortgage screen's schedule."
 
 const planOfOne = (h: Household, c: Category, money: KindOfMoney, hasInside: boolean, today: Day): MonthlyPlan | undefined => {
-  const by = budgetFacts(h).setBy.get(c.id), { monthly } = planOf(h.budget, c.id)
+  const by = budgetFacts(h).setBy.get(c.id), monthly = monthlyNow(h, c.id, today)
   return money === "income" ? undefined : by ? { kind: "planned", says: plannedBy(by, c) } : {
     kind: "typed", amount: monthly, label: hasInside ? `Monthly budget for ${c.name} itself` : "Monthly budget",
     hint: hasInside ? `For spending filed under ${c.name} directly. The budgets of the categories inside it are added to this.`
