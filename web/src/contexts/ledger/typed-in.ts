@@ -106,6 +106,8 @@ export interface TypedProblem {
 const elsewhere = ({ postings }: RecordedEntry): ReadonlyArray<Posting> => postings.filter((p) => p.to !== "account")
 /** What of a transfer never arrived, such as the tax a bank kept from a withdrawal. It stays when anything else changes. */
 const keptBack = ({ entry }: Told): ReadonlyArray<Posting> => (entry.isMove && accountPostings(entry).length > 1 ? elsewhere(entry) : [])
+/** How much of it that was. */
+export const amountKeptBack = (was: Told): Cents => Money.sum(keptBack(was).map((p) => p.amount))
 
 const plain = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase()
 /** A line by another name is something else than the item it was. */
@@ -155,7 +157,7 @@ export const problemWith = (ledger: Ledger, typed: TypedIn, today: Day, was?: To
   if (!takesIt(account)) return { field: "account", message: notHere }
   if (kind !== "transfer") return undefined
   if (to === account) return { field: "to", message: "Pick two different accounts." }
-  const kept = was ? Money.sum(keptBack(was).map((p) => p.amount)) : Money.zero
+  const kept = was ? amountKeptBack(was) : Money.zero
   if (kept > 0 && to !== undefined && amount <= kept) {
     return { field: "amount", message: `${Money.formatMoney(kept)} of it was kept back, so it should be more than that.` }
   }

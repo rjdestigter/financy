@@ -133,7 +133,8 @@ export const withRows = (h: Household, { closing, format, rows }: Pick<PlacedFil
     return f.isHere ? [] : [{ ...r, fingerprint: f.fingerprint }]
   })
   const closes = closing !== undefined && isClosingNow(h, closing)
-  const { needCategory, matched, replaced, ...entries } = statementEntries(h, closes ? added.map((r) => ({ ...r, isInBalance: true })) : added, fresh, saidHere)
+  // What's on a statement was in the account when that closed, so also in a balance that's known for a later day.
+  const { needCategory, matched, replaced, ...entries } = statementEntries(h, closing ? added.map((r) => ({ ...r, isInBalance: true })) : added, fresh, saidHere)
   const sides = (some: typeof entries.added): number => some.reduce((n, e) => n + e.postings.filter((p) => p.to === "account").length, 0)
   const recorded: HouseholdCommand = {
     domain: "ledger",

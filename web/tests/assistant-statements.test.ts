@@ -163,6 +163,10 @@ describe("add_statement", () => {
     const other = chequing(), h = keyed(home(chequing(), other), other, "cheq 8842"), named = (lastDigits: string) => ({ ...november, account: { name: "Chequing", kind: "chequing", lastDigits } })
     expect(refused(h, "add_statement", november)).toContain("2 accounts are called Chequing in the app. Say which with the last four digits of its number in `account.lastDigits`")
     expect(refused(h, "add_statement", named("9999"))).toContain("doesn't pick out one of them")
+    const savings = account("Chequing", 0, "2026-10-31", { kind: "savings" }), mixed = keyed(home(chequing(), savings), home().ledger.accounts[0]!, "")
+    const ending = { ...mixed, importing: { ...mixed.importing, links: [{ account: mixed.ledger.accounts[0]!.id, importKey: "cheq 1111" }] } }
+    expect(refused(ending, "add_statement", named("9999"))).toContain("Chequing's number ends in 1111 in the app, not 9999.")
+    expect(rowsOf(adds(ending, named("1111")).h)).toHaveLength(5)
     expect(rowsOf(adds(h, named("8842")).h, 1)).toHaveLength(5)
   })
   it("leaves a newer balance, but not an empty account's zero", () => {
@@ -182,6 +186,12 @@ describe("add_statement", () => {
     const sent = { ...november, openingBalance: 1000, closingBalance: 900, rows: [line("2026-11-29", "CORNER STORE", -100)] }, { h: after } = adds(h, sent)
     expect([rowsOf(after).filter((r) => !isImported(r.posting)).length, balance(after)]).toEqual([1, $(880)])
     expect(adds(after, sent).did).toBeUndefined()
+  })
+  it("counts what's on an older statement as in the newer balance too", () => {
+    const a = account("Chequing", 900, "2026-12-05", { known: { amount: $(900), day: d("2026-12-05"), setAt: 1000 as Moment } }), base = homeWith({ accounts: [a], categories: [] })
+    const h = { ...base, ledger: { ...base.ledger, entries: [...base.ledger.entries, entry(a, -100, "2026-11-30", undefined, undefined, { recordedAt: 2000 as Moment })] } }
+    const { h: after } = adds(h, { ...november, openingBalance: 1000, closingBalance: 900, rows: [line("2026-11-30", "CORNER STORE", -100)] })
+    expect([balance(h), balance(after), rowsOf(after).length]).toEqual([$(800), $(900), 1])
   })
   it("takes the newer balance of a bank's file for days that were read before", () => {
     const { h } = adds(home()), file = dropped(keyed(h, h.ledger.accounts[0]!, "4567"), "4567", november.rows.map((r, i) => ({

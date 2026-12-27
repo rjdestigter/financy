@@ -333,6 +333,10 @@ describe("update_mortgage", () => {
     expect(only).toContain("the payment of $500.00 from Jan 1, 2027 doesn't cover it, so nothing would be paid off.")
     expect(only).not.toContain("of interest in it")
     expect(owed).toContain("of interest in it")
+    // Worked out from the rate the app has, it would tell that.
+    const { rate: _, ...without } = sent
+    expect(refused(start, "update_mortgage", without)).not.toContain("of interest in it")
+    expect(refused(seeing, "update_mortgage", without)).toContain("of interest in it")
     expect(owed).toContain("a regular payment the app has")
     expect(owed).not.toContain("$2,148.60")
     expect(refused(seeing, "update_mortgage", sent)).toContain("$2,148.60")

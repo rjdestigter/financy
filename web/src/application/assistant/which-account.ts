@@ -25,9 +25,11 @@ export const accountSent = (h: Household, { digits, kind, name }: AccountSent, a
   const { accounts } = h.ledger, keys = new Map(h.importing.links.map((l) => [l.account, l.importKey ?? ""]))
   const own = (a: Account): string | undefined => endingOf(keys.get(a.id) ?? "") ?? endingOf(a.name)
   const ends = (a: Account): boolean => digits !== undefined && [keys.get(a.id) ?? "", a.name].some((t) => endingOf(t) === digits)
-  const named = accounts.filter((a) => nameKey(a.name) === nameKey(name)), [one] = named, ofKind = accounts.filter((a) => a.kind === kind)
-  if (one && named.length > 1) {
-    const alike = named.filter((a) => a.kind === kind), fit = alike.length > 1 && digits !== undefined ? alike.filter(ends) : alike, called = `${named.length} accounts are called ${one.name} in the app`
+  const named = accounts.filter((a) => nameKey(a.name) === nameKey(name)), ofKind = accounts.filter((a) => a.kind === kind)
+  // Of several with that name, the only one of its kind is meant as if it had the name to itself.
+  const alike = named.filter((a) => a.kind === kind), one = alike.length === 1 ? alike[0] : named[0]
+  if (one && named.length > 1 && alike.length !== 1) {
+    const fit = digits === undefined ? [] : alike.filter(ends), called = `${named.length} accounts are called ${one.name} in the app`
     return fit[0] && fit.length === 1 ? Result.succeed(fit[0]) : refuse(digits === undefined
       ? `${called}. Say which with the last four digits of its number in \`${at.digits}\`, or the person can rename one.`
       : `${called}, and ${kindWords(kind)} with a number ending in ${digits} doesn't pick out one of them. The person can rename one, or give a new account another name.`)

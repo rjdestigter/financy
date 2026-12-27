@@ -1,6 +1,6 @@
 import { Result } from "effect"
 import { change, type Household, type HouseholdCommand } from "../../../contexts/household/index.ts"
-import { accountPostings, balanceOn, isImported, leftOver, register, type RegisterRow, tell, type Told, type TypedIn, type TypedLine } from "../../../contexts/ledger/index.ts"
+import { accountPostings, amountKeptBack, balanceOn, isImported, leftOver, register, type RegisterRow, tell, type Told, type TypedIn, type TypedLine } from "../../../contexts/ledger/index.ts"
 import { itemCalled } from "../../../contexts/purchases/index.ts"
 import { type AccountId, type LineId, Money, type RowId } from "../../../shared-kernel/index.ts"
 import { type NotDealt, recordedByItself, refuse, together } from "../../dealing.ts"
@@ -139,6 +139,9 @@ const edit = (given: Given<typeof editing>, asked: Asked) => Result.gen(function
   const isOwnNote = isAmount && was.memo === recordedByItself, memo = note ?? (isOwnNote ? "" : was.memo)
   const typed: TypedIn = { ...was, ...moved.typed, ...(isAmount ? { amount: newAmount } : {}), day: newDate ?? was.day, payee: newPayee ?? was.payee, memo, ...(moved.change === undefined ? {} : { category: undefined }) }
   if (typed.kind === "transfer" && typed.to === typed.account) return yield* refuse("A transfer can't go to the account the money left.")
+  if (isAmount && !mayRead(asked) && typed.kind === "transfer" && newAmount <= amountKeptBack(told)) {
+    return yield* refuse("Part of it was kept back, such as tax, and `newAmount` isn't more than that part. The user can see it in the app.")
+  }
   const changes = [
     isAmount ? `amount ${formatMoney(newAmount)}` : undefined, isOwnNote ? "no longer marked as recorded by the app" : undefined, typed.day === was.day ? undefined : `date ${mediumDate(typed.day)}`,
     account && account.id !== row.account ? `account ${account.name}` : undefined, typed.payee === was.payee ? undefined : `description “${typed.payee}”`,
