@@ -5,7 +5,7 @@ import { potsOf } from "../src/application/budget/planning.ts"
 import type { ToolName } from "../src/contexts/assistance/index.ts"
 import { closing, movedInto, planOf, planRows, plannedIn, room } from "../src/contexts/budgeting/index.ts"
 import { change, type Household, jobsOf } from "../src/contexts/household/index.ts"
-import { type Category, categoryCalled, categoryPath, findAccount, unsound } from "../src/contexts/ledger/index.ts"
+import { type Category, categoryCalled, categoryPath, findAccount, register, unsound } from "../src/contexts/ledger/index.ts"
 import type { Mortgage } from "../src/contexts/mortgage/index.ts"
 import { grossOn, raisesOf } from "../src/contexts/payroll/index.ts"
 import { payoffOf } from "../src/application/mortgage/payoff.ts"
@@ -300,6 +300,20 @@ describe("update_mortgage", () => {
     const last = loan(call(set, "update_mortgage", { payment: 2300, paymentFrom: "2027-01-01" }, on.update_mortgage).h).payments
     expect(last.at(-1)).toMatchObject({ from: d("2026-12-31"), amount: 230_000, taxPortion: 40_000 })
     expect(last).toHaveLength(loan(set).payments.length)
+  })
+  it("starts it on the day it's due when a holiday moves it later, whichever of the two is given, and knows it on a statement", () => {
+    const late = having({ paymentSchedule: { ...loan(start).paymentSchedule, shift: "after" } })
+    for (const paymentFrom of ["2027-01-01", "2027-01-04"]) {
+      const { h } = updates(late, { payment: 2200, paymentFrom })
+      expect(loan(h).payments.at(-1)).toMatchObject({ from: jan, amount: 220_000 })
+    }
+    // Set on screen from the day it's made, the bank's row for it is still that payment.
+    const set = having({ payments: [...loan(late).payments, { id: "p" as never, from: d("2027-01-04"), amount: $(2200), taxPortion: $(310), note: "" }] }, late), from = set.ledger.accounts.find((a) => a.id === loan(set).payFromAccountID)!
+    const { h, ok, text } = call(set, "add_statement", {
+      account: { name: from.name, kind: from.kind }, to: "2027-01-05", openingBalance: 5000, closingBalance: 2800, rows: [{ date: "2027-01-04", description: loan(set).paymentMatchText[0], amount: -2200 }]
+    }, "2027-01-05")
+    expect(ok, text).toBe(true)
+    expect(register(h.ledger).find((r) => r.day === d("2027-01-04") && r.amount === $(-2200))?.posting.settles).toMatchObject({ item: loan(set).paymentRuleID, nominal: jan })
   })
   it("splits what was paid by it again", () => {
     const { h } = updates(start, { payment: 2148.6, propertyTax: 400, paymentFrom: "2026-12-01" })
