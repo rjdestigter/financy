@@ -305,6 +305,7 @@ export const wealthsimpleClient = (kept: Session | undefined, { clock, cookie, f
       await save()
       await forget()
     },
+    whose: identity,
     accounts: async () => readable(readAccount)(await query(accountsQuery, { identityId: identity(), pageSize: 25 })),
     feed: async (accounts, from, through) => accounts.length === 0 ? [] : readable(readFeedItem(accounts, localDay))(await query(feedQuery, {
       orderBy: "OCCURRED_AT_DESC", first: 50, condition: { startDate: Days.toIso(from), endDate: Days.toIso(through), accountIds: accounts.map((a) => a.id) }

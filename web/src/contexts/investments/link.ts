@@ -64,6 +64,8 @@ export const WealthsimpleLink = Schema.Struct({
   email: opt(Schema.String),
   /** Marks which sign-in, kept by the computer it was made on, is this household's. It opens nothing by itself. */
   signIn: opt(Schema.String),
+  /** Who the last sync was for, by Wealthsimple's own id. Another sign-in of the same person has the same. */
+  whose: opt(Schema.String),
   /** Activity from this day on is brought in. */
   importFrom: opt(Day),
   lastSync: opt(Moment),
