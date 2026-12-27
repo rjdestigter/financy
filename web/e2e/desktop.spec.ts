@@ -88,6 +88,29 @@ test("a household whose file is taken away while it's open can be saved again", 
   await app.close()
 })
 
+test("a date being typed in isn't lost to what changes in the file from elsewhere", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "financy-e2e-")), file = join(folder, "household", "household.json"), { app, page } = await start(folder)
+  await page.getByRole("button", { name: "Try a sample household" }).click()
+  await page.locator(".screens").getByRole("button", { name: "Mortgage", exact: true }).click()
+  const day = page.getByRole("group", { name: "As of" }).getByRole("spinbutton", { name: /^day/ }), renamed = page.locator(".account", { hasText: "Renamed elsewhere" })
+  await day.press("ArrowUp")
+  const typed = await day.textContent(), household = JSON.parse(await readFile(file, "utf8")) as { ledger: { accounts: ReadonlyArray<{ name: string }> } }
+  household.ledger.accounts.find((a) => a.name === "Everyday Chequing")!.name = "Renamed elsewhere"
+  await writeFile(file, JSON.stringify(household))
+  // The window coming to the front is when it looks.
+  await page.evaluate(() => dispatchEvent(new Event("focus")))
+  await page.waitForTimeout(1000)
+  await expect(renamed).toHaveCount(0)
+  await expect(day).toHaveText(typed!)
+  await expect(day).toBeFocused()
+  await page.keyboard.press("Escape")
+  await day.blur()
+  await page.evaluate(() => dispatchEvent(new Event("focus")))
+  await expect(renamed).toBeVisible()
+  await app.close()
+  await rm(folder, { recursive: true })
+})
+
 test("UA-13: the menus follow the sidebar, and what's chosen in them happens", async () => {
   const folder = await mkdtemp(join(tmpdir(), "financy-e2e-"))
   const { app, page } = await start(folder)
