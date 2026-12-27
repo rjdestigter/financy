@@ -9,10 +9,10 @@ import { allMoney, planView } from "../src/application/retirement/plan-view.ts"
 import { outByPayee, whereItWent } from "../src/application/where-it-went.ts"
 import { monthWith } from "../src/contexts/budgeting/index.ts"
 import { change, type Household, jobsOf } from "../src/contexts/household/index.ts"
-import { register } from "../src/contexts/ledger/index.ts"
-import type { Cents } from "../src/shared-kernel/index.ts"
+import { type Category, type Entry, type RecordedEntry, register } from "../src/contexts/ledger/index.ts"
+import type { CategoryId, Cents } from "../src/shared-kernel/index.ts"
 import { allowing, call, shown } from "./support/assistant.ts"
-import { d } from "./support/build.ts"
+import { d, row } from "./support/build.ts"
 import { demo } from "./support/fixtures.ts"
 import { Result } from "effect"
 
@@ -47,6 +47,16 @@ describe("the budget and where it went", () => {
     const told = shown(h, "get_budget", { month: "2026-12" }), b = budgetFor(h, today)(d("2026-12-01")), groceries = b.nodes.find((n) => n.category.name === "Groceries")!
     const food = told.categories.find((c: { readonly category: string }) => c.category === "Food"), its = food.inside.find((c: { readonly category: string }) => c.category === "Groceries")
     expect(its).toMatchObject({ budgeted: dollars(groceries.planned), spent: dollars(groceries.spent) })
+  })
+  it("shows what's under a category that comes to nothing", () => {
+    const { accounts, categories, entries } = h.ledger, group = categories.find((c) => c.name === "Food")!, top = "gifts" as CategoryId
+    const under = (dollars: number, id: string): { readonly category: Category; readonly entry: Entry } => {
+      const category = id as CategoryId, { postings, ...e } = row(accounts[0]!, dollars, "2026-11-03") as RecordedEntry
+      return { category: { id: category, name: id, kind: "inside", parent: top }, entry: { ...e, postings: postings.map((p) => (p.to === "unfiled" ? { to: "category", category, amount: p.amount } : p)) } }
+    }
+    const both = [under(-100, "Bought"), under(100, "Returned")], more = [{ ...group, id: top, name: "Gifts" }, ...both.map((b) => b.category)]
+    const told = shown({ ...h, ledger: { ...h.ledger, categories: [...categories, ...more], entries: [...entries, ...both.map((b) => b.entry)] } }, "get_budget", { month: "2026-11" })
+    expect(told.categories.find((c: { readonly category: string }) => c.category === "Gifts")).toMatchObject({ spent: 0, inside: [{ category: "Bought", spent: 100 }, { category: "Returned", spent: -100 }] })
   })
   it("tells where it went as the screen does, with the parts adding up to the whole", () => {
     const told = shown(h, "get_spending", { month: "2026-11", compareWith: "nothing" }), w = whereItWent(h, monthWith(d("2026-11-15")), undefined)
