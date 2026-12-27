@@ -5,11 +5,11 @@ import { importFile } from "../src/application/import-file.ts"
 import { addExtra, addPayment, editExtra, editPayment, editTerms, heldWords, nextExtras, paymentsOf, removeExtra, removePayment, setOwed, setOwedOn, setPrepaymentLimit } from "../src/application/mortgage/changing.ts"
 import { balanceOverTime, extraNextYear, figures, headline, paidAhead, paidLately, payoffOf, rateRows, subtitleOf, yearsAndMonths } from "../src/application/mortgage/payoff.ts"
 import { change, type Household } from "../src/contexts/household/index.ts"
-import { balancesOn, findAccount, register, unsound } from "../src/contexts/ledger/index.ts"
+import { balancesOn, type Entry, findAccount, register, unsound } from "../src/contexts/ledger/index.ts"
 import { dailyRate, heldBalance, interestOwedAtBalance, interestPerPayment, knownDay, type Mortgage, owedOn, payoffSchedule, uncoveredPayment, withBalance } from "../src/contexts/mortgage/index.ts"
 import { read, writeHousehold } from "../src/infrastructure/household-file/codec.ts"
-import { Days, type EntryId, type Moment, Money, type PartId } from "../src/shared-kernel/index.ts"
-import { $, account, alberta, d, extra, mortgageOf, on, paymentTerms, row } from "./support/build.ts"
+import { Days, type EntryId, type Moment, Money, type PartId, type RowId } from "../src/shared-kernel/index.ts"
+import { $, account, alberta, d, extra, mortgageOf, on, paymentTerms, row, settling } from "./support/build.ts"
 import { demo } from "./support/fixtures.ts"
 
 /* Changing the mortgage, and what its screen tells. The sample household owes $318,642.77 as of Dec 1, 2026 at 4.29%. */
@@ -70,6 +70,12 @@ describe("what's owed", () => {
       expect([iso(of(after).balanceDate), iso(knownDay(of(after)))]).toEqual(["2026-12-18", "2026-12-20"])
       expect(Result.isFailure(given(after, 306_000, "2026-12-19", d("2026-12-20")))).toBe(true)
     }
+  })
+  it("changing the extra payments leaves the interest that had built up by the balance's day", () => {
+    const h = Result.getOrThrow(given(demo(), 305_000, "2026-12-20", d("2026-12-20"))), plan = of(h).extras.find((x) => x.enabled)!, owed = interestOwedAtBalance(of(h), alberta)
+    expect(owed).toBeGreaterThan(0)
+    const off = does(h, editExtra(h, plan, { enabled: false }, fresh)).h
+    for (const after of [off, does(h, removeExtra(h, plan, fresh)).h, does(off, editExtra(off, plan, { enabled: true }, fresh)).h, does(h, editExtra(h, plan, { amount: { kind: "fixed", amount: $(9000) } }, fresh)).h]) expect(interestOwedAtBalance(of(after), alberta)).toBe(owed)
   })
   it("UB-17: a bank's file from an earlier day leaves it, and one from a later day replaces it", () => {
     const m = of(demo()), linked = { ...owe(demo(), 310_000, "2026-12-05"), importing: { ...demo().importing, links: [{ account: m.accountID, importKey: "loan-1" }] } }
@@ -258,6 +264,29 @@ describe("what the screen tells", () => {
     expect(last.charged).toBe(Money.cents($(2148.6 - 310) - $(700)))
     expect(last.interest).toBe(before.at(-1)!.interest)
     expect(last.interest).not.toBe(last.charged)
+  })
+  const lately = (more: ReadonlyArray<Entry>, home = h, keeps: (e: Entry) => boolean = () => true) => paidLately({ ...home, ledger: { ...home.ledger, entries: [...home.ledger.entries.filter(keeps), ...more] } }, of(home), today)
+  const isSent = (e: Entry) => e.kind === "recorded" && e.postings.some((p) => p.to === "account" && p.settles?.item === of(h).paymentRuleID)
+  const payer = findAccount(h.ledger, of(h).payFromAccountID)!
+  it("the interest is estimated from the mortgage's own statement alone too", () => {
+    const rows = lately([row(accountOf(h), 2148.6, "2026-11-02"), row(accountOf(h), 2148.6, "2026-12-01")], h, (e) => !isSent(e)), before = paidLately(h, of(h), today)
+    expect(rows.map((r) => [iso(r.day), r.interest! > $(1000)])).toEqual([["2026-11-02", true], ["2026-12-01", true]])
+    expect(rows.at(-1)!.interest).toBe(before.at(-1)!.interest)
+  })
+  it("the estimate can be more than a payment that doesn't cover it", () => {
+    const high = does(h, editTerms(h, { annualRate: 0.09 }, fresh)).h, [last] = lately([row(accountOf(h), 2148.6, "2026-12-01")], high, (e) => !isSent(e))
+    expect(last!.interest).toBeGreaterThan($(2148.6 - 310))
+  })
+  it("two of one amount, days apart, are two on both statements", () => {
+    const rule = { id: of(h).paymentRuleID }, days = [["2026-11-01", "2026-11-02"], ["2026-11-05", "2026-11-06"]] as const
+    const rows = lately(days.flatMap(([out, into]) => [row(payer, -1500, out, settling(rule, "2026-11-01")), row(accountOf(h), 1500, into)]), h, (e) => !isSent(e))
+    expect(rows.map((r) => iso(r.day))).toEqual(["2026-11-02", "2026-11-06"])
+  })
+  it("an extra payment stays when its schedule is deleted, on the paying account's side alone", () => {
+    const plan = of(h).extras[0]!, category = h.ledger.categories.find((c) => c.role === undefined)!.id, filed: Household = { ...h, ledger: { ...h.ledger, categories: h.ledger.categories.map((c) => (c.id === category ? { ...c, role: "extraMortgage" } : c)) } }
+    const gone = does(filed, removeExtra(filed, plan, fresh)).h
+    const paid: Entry = { ...row(payer, -2500, "2026-12-04", settling(plan, "2026-12-04")), postings: [{ to: "account", account: payer.id, amount: $(-2500), row: id() as RowId, settles: settling(plan, "2026-12-04") }, { to: "category", category, amount: $(2500) }] } as Entry
+    expect(lately([paid], gone).filter((r) => r.isExtra)).toMatchObject([{ day: d("2026-12-04"), payment: $(2500) }])
   })
   it("one that owes nothing says so, and one that never ends too", () => {
     const paid = does(h, setOwed(h, Money.zero, undefined, today, fresh)).h, slow = does(h, editPayment(h, { ...paymentsOf(of(h), today)[0]!.payment, amount: $(1460) }, fresh)).h
