@@ -1,6 +1,6 @@
 import type { Household } from "../../contexts/household/index.ts"
 import {
-  type ActivityRow, type CombinedHolding, fundsPaying, type HeldAccount, type HistoryPoint, type Holdings, holdingsOf, inOnePlace, type InOnePlace, isListed, type Performance, performances, taxFiguresOf, typeName, type WealthsimpleLink, wholeHistory, yearlyFeeRate, yearsIncome, type YearsIncome
+  type ActivityRow, type CombinedHolding, fundsPaying, type HeldAccount, type HistoryPoint, type Holdings, holdingsOf, inOnePlace, type InOnePlace, isListed, type Performance, performances, taxFiguresOf, typeName, type WealthsimpleLink, wholeHistory, withLastWorth, yearlyFeeRate, yearsIncome, type YearsIncome
 } from "../../contexts/investments/index.ts"
 import { findAccount, register, type RegisterRow } from "../../contexts/ledger/index.ts"
 import { jobsIn } from "../../contexts/payroll/index.ts"
@@ -34,23 +34,26 @@ export interface InvestmentReport {
   /** Everything first, where that's more than one account, then each that's worth listing. */
   readonly rows: ReadonlyArray<PerformanceRow>
   readonly history: ReadonlyArray<HistoryPoint>
+  /** Accounts by name that aren't counted, as nobody said what they're worth, and those that the history is without. */
+  readonly untold: ReadonlyArray<string>
+  readonly withoutHistory: ReadonlyArray<string>
   readonly holdings: Omit<Holdings, "each" | "managed"> & { /** With their accounts by name. */ readonly each: ReadonlyArray<CombinedHolding>; readonly managed: ReadonlyArray<ManagedRow> }
   readonly inOnePlace: ReadonlyArray<InOnePlace>
 }
 
-const reportOf = (h: Household, link: WealthsimpleLink, today: Day, syncedOn: Day | undefined): InvestmentReport => {
-  const { each, together } = performances(link, today, syncedOn), holdings = holdingsOf(link), named = new Map(link.accounts.map((a) => [a.id, nameOf(h, a)]))
+const reportOf = (h: Household, given: WealthsimpleLink, today: Day, syncedOn: Day | undefined): InvestmentReport => {
+  const { asOf, link } = withLastWorth(given), { each, together, untold, withoutHistory } = performances(link, today, syncedOn), holdings = holdingsOf(link), named = new Map(link.accounts.map((a) => [a.id, nameOf(h, a)]))
   const byAccount = Map.groupBy(register(h.ledger), (r) => r.account), rowsOf = (a: HeldAccount) => { const id = keptBy(h, a); return ((id && byAccount.get(id)) ?? []).filter(isSynced).map(activity) }
   return {
     whole: together ?? each[0],
     rows: [
       ...(together ? [{ id: "all", name: "All accounts", performance: together }] : []),
       ...each.filter(isListed).map(({ account, ...performance }) => ({
-        id: account.id, name: nameOf(h, account), note: typeName(account.type), performance,
+        id: account.id, name: nameOf(h, account), note: [typeName(account.type), ...(asOf.has(account.id) ? [`worth as of ${Days.mediumDate(asOf.get(account.id)!)}`] : [])].join(", "), performance,
         fees: yearlyFeeRate(account, link.history?.find((x) => x.accountID === account.id), rowsOf(account), today)
       }))
     ],
-    history: wholeHistory(link, syncedOn),
+    history: wholeHistory(link, syncedOn), untold: untold.map((a) => nameOf(h, a)), withoutHistory: withoutHistory.map((a) => nameOf(h, a)),
     holdings: {
       ...holdings, each: holdings.each.map((x) => ({ ...x, accounts: x.accounts.map((id) => named.get(id) ?? id).toSorted() })),
       managed: holdings.managed.map((account) => ({ account, name: nameOf(h, account), funds: fundsPaying(rowsOf(account), today), growth: each.find((p) => p.account.id === account.id)?.growth }))
@@ -59,10 +62,10 @@ const reportOf = (h: Household, link: WealthsimpleLink, today: Day, syncedOn: Da
   }
 }
 
-/** Undefined until Wealthsimple is connected and has listed an account. */
+/** Undefined until Wealthsimple is connected and has listed an account. Once all of them are gone, what they did is still told. */
 export const investmentReport = (h: Household, today: Day, dayOf: (at: Moment) => Day): InvestmentReport | undefined => {
   const link = h.investments.wealthsimple
-  return !link || link.accounts.length === 0 ? undefined : reportOf(h, link, today, link.lastSync === undefined ? undefined : dayOf(link.lastSync))
+  return !link || (link.accounts.length === 0 && (link.history ?? []).length === 0) ? undefined : reportOf(h, link, today, link.lastSync === undefined ? undefined : dayOf(link.lastSync))
 }
 
 /** Paid and charged in a year, in the accounts that are kept up to date. */

@@ -87,10 +87,17 @@ export const IncomeChart = ({ income, year }: { readonly income: YearsIncome; re
   }, { up: Money.zero, down: Money.zero, bars: [] }))
   const scale = scaleOf([0, ...stacks.flatMap((s) => [s.up, s.down])], 4, 1000), inner = Math.max(width - right, 1), slot = inner / 12, thick = Math.min(slot * 0.62, 32)
   const y = (c: number) => top + (1 - (c - scale.from) / (scale.to - scale.from)) * (foot - top), month = (i: number) => `${Days.monthNames[i]} ${year}`
+  const says = (i: number) => `${month(i)}: ${kinds.map((k) => `${k.name.toLowerCase()} ${Money.formatMoney(income[k.of][i] ?? Money.zero)}`).join(", ")}`
   return (
     <div>
       <ul className="legend">{kinds.map((k) => <li key={k.of}><i className="swatch" style={{ background: k.colour }} />{k.name}</li>)}</ul>
       <div className="chart" ref={box}>
+        {width > 0 && (
+          <input
+            type="range" className="unseen" aria-label="Dividends and interest, in a month" min={0} max={11} value={over ?? 0} aria-valuetext={says(over ?? 0)}
+            onFocus={() => setOver((i) => i ?? 0)} onBlur={() => setOver(undefined)} onChange={(e) => setOver(Number(e.target.value))}
+          />
+        )}
         {width > 0 && (
           <svg
             width={width} height={height} role="group" aria-label={`Dividends and interest by month in ${year}`}
