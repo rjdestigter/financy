@@ -2,6 +2,7 @@ import { Result } from "effect"
 import { isDebt } from "../../../contexts/ledger/index.ts"
 import { type Cents, type EntryId, Money } from "../../../shared-kernel/index.ts"
 import { groupsToday } from "../../account-view.ts"
+import { refuse } from "../../dealing.ts"
 import { type Given, money, needed, text } from "../arguments.ts"
 import { accountNamed } from "../finding.ts"
 import { answers, type Asked, did, mayRead, tool } from "../tool.ts"
@@ -16,6 +17,7 @@ const takes = {
 
 const set = ({ account: name, balance }: Given<typeof takes>, asked: Asked) => Result.gen(function*() {
   const { fresh, household: h, today } = asked, a = yield* accountNamed(h, name), owes = isDebt(a), amount = owes ? Money.negate(balance) : balance
+  if (a.kind === "mortgage" && balance < 0) return yield* refuse("A mortgage's `balance` is what's still owed, so it can't be below zero.")
   const now = groupsToday(h, today).flatMap((g) => g.accounts).find((x) => x.account.id === a.id)?.balance
   const shown = (c: Cents): string => (owes ? `${formatMoney(Money.negate(c))} owed` : formatMoney(c))
   // One that nobody gave a balance yet shows zero without having it: zero, said, is a balance.
