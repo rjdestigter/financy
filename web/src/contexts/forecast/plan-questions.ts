@@ -50,9 +50,12 @@ const monthsFirst = (day: Day): Day => { const { month, year } = Days.civil(day)
 /** Less than this in it isn't worth taking. */
 const worthTaking = 10_000
 
-/** Accounts that a transfer of everything in them has emptied by a day. Nobody means to use them again. */
-const emptiedBy = (items: ReadonlyArray<ScheduledItem>, day: Day): ReadonlySet<AccountId> =>
-  new Set(items.flatMap((i) => (i.isActive && i.sizing === "wholeBalance" && i.flow.kind === "transfer" && placedOn(i.schedule) <= day ? [i.flow.from] : [])))
+/** Accounts that a transfer of everything in them has emptied by a day. Nobody means to use them again. One that's skipped, or held to a LIF's yearly maximum, leaves an account in use. */
+const emptiedBy = (f: Forecast, items: ReadonlyArray<ScheduledItem>, day: Day): ReadonlySet<AccountId> => {
+  const hasEmptied = ({ id, schedule }: ScheduledItem, from: AccountId): boolean => placedOn(schedule) < f.today
+    || f.items.some((i) => i.source.kind === "scheduled" && i.source.item === id && i.account === from && i.day <= day && (balanceAt(f, from, i.day) ?? 0) <= worthTaking)
+  return new Set(items.flatMap((i) => (i.isActive && i.sizing === "wholeBalance" && i.flow.kind === "transfer" && placedOn(i.schedule) <= day && hasEmptied(i, i.flow.from) ? [i.flow.from] : [])))
+}
 
 const isTopUp = (i: ScheduledItem, everyday: AccountId): boolean => i.isActive && i.sizing === "asNeeded" && i.flow.kind === "transfer" && i.flow.to === everyday
 
@@ -63,7 +66,7 @@ const usedUpLifs = (items: ReadonlyArray<ScheduledItem>, everyday: AccountId, da
 const shortQuestion = ({ accounts, forecast: f, items, plan }: Asked, everyday: Account): Question | undefined => {
   const { today } = f, day = firstShort(f, plan, everyday.id, today)
   if (day === undefined) return undefined
-  const holds = (id: AccountId, on = day): number => balanceAt(f, id, on) ?? 0, emptied = emptiedBy(items, day), used = usedUpLifs(items, everyday.id, day)
+  const holds = (id: AccountId, on = day): number => balanceAt(f, id, on) ?? 0, emptied = emptiedBy(f, items, day), used = usedUpLifs(items, everyday.id, day)
   const sources = topUpAccounts(plan, accounts).filter((a) => holds(a.id) > worthTaking && !emptied.has(a.id) && !(a.registration === "lif" && used.has(a.id)))
   if (sources.length === 0) return undefined
   // How far it falls behind over the next year.
@@ -82,7 +85,7 @@ const shortQuestion = ({ accounts, forecast: f, items, plan }: Asked, everyday: 
 const extraQuestion = ({ accounts, forecast: f, items, plan }: Asked, everyday: Account): Question | undefined => {
   const gap = planGaps(f, plan, accounts).find((g) => g.kind === "piling" && g.account.id === everyday.id)
   if (!gap) return undefined
-  const on = Days.latest(monthsFirst(gap.from), f.today), emptied = emptiedBy(items, on)
+  const on = Days.latest(monthsFirst(gap.from), f.today), emptied = emptiedBy(f, items, on)
   return { kind: "extra", on, monthly: gap.monthly, accounts: accountsFor(gap, plan, accounts).filter((a) => !emptied.has(a.id)) }
 }
 
@@ -97,7 +100,7 @@ const lumpQuestion = ({ accounts, forecast: f, items, plan }: Asked, everyday: A
   const first = new Map(moves.toReversed().map(({ by, move }) => [by, move.id]))
   const lump = moves.find(({ by, move }) => first.get(by) !== move.id && Math.abs(move.amount) / pricesOn(plan, today, move.day) >= least)?.move
   if (!lump) return undefined
-  const emptied = emptiedBy(items, lump.day), onTheDay = Money.cents(Math.abs(lump.amount))
+  const emptied = emptiedBy(f, items, lump.day), onTheDay = Money.cents(Math.abs(lump.amount))
   return {
     kind: "lump", on: Days.latest(lump.nominal, today), size: Money.cents(Math.trunc(onTheDay / pricesOn(plan, today, lump.day))), onTheDay,
     accounts: extraCouldGoTo(plan, accounts).filter((a) => !emptied.has(a.id))
