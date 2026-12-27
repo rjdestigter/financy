@@ -48,9 +48,12 @@ const raiseSent = (job: Job, { annualSalary, from, gross: sent, percent }: Raisi
   if (from > Days.addMonths(today, mostYears * 12)) return refuse(`\`from\` is more than ${mostYears} years away.`)
   if (percent === 0) return refuse("A raise of 0% changes nothing.")
   if (percent !== undefined && percent <= -100) return refuse("A cut of all the pay can't be recorded.")
-  const gross = sent ?? (annualSalary !== undefined ? perPay(annualSalary, job.periodsPerYear) : raisedShare(grossOn(job, Days.addDays(from, -1)), percent! / 100)), each = `${formatMoney(gross)} a pay before tax`
+  const was = grossOn(job, Days.addDays(from, -1)), tooMuch = `More than ${Money.formatMoney(mostGross, { decimals: false })} a pay isn't forecast.`
+  // Before it's money: far more than that is no amount at all.
+  if (percent !== undefined && was * (1 + percent / 100) > mostGross) return refuse(tooMuch)
+  const gross = sent ?? (annualSalary !== undefined ? perPay(annualSalary, job.periodsPerYear) : raisedShare(was, percent! / 100)), each = `${formatMoney(gross)} a pay before tax`
   if (gross <= 0) return refuse("A raise needs a gross above zero. Removing a raise is done on the Pay screen.")
-  if (gross > mostGross) return refuse(`More than ${Money.formatMoney(mostGross, { decimals: false })} a pay isn't forecast.`)
+  if (gross > mostGross) return refuse(tooMuch)
   const bonus = looksLikeBonus(job, { from, gross })
   if (bonus) return refuse(`The ${mediumDate(bonus.payDate)} statement's bonus pay is this much: record the raise from the day after.`)
   return Result.succeed({ from, gross, says: sent !== undefined ? `${lead}: ${each}, from ${mediumDate(from)}.`
