@@ -179,8 +179,8 @@ const saveBeforeClosing = (window: BrowserWindow): void => {
     e.preventDefault()
     if (state === "asking") return
     state = "asking"
-    const mayClose = async (): Promise<boolean> => {
-      if (await isAllSaved(window)) return true
+    const asked = async (): Promise<"saved" | "discarded" | "keptOpen"> => {
+      if (await isAllSaved(window)) return "saved"
       // Quitting can ask while it's out of sight.
       window.show()
       const { response } = await dialog.showMessageBox(window, {
@@ -191,11 +191,11 @@ const saveBeforeClosing = (window: BrowserWindow): void => {
         defaultId: 0,
         cancelId: 0
       })
-      return response === 1
+      return response === 1 ? "discarded" : "keptOpen"
     }
-    void mayClose().then((may) => {
-      // Looked at now: quitting may have been asked for while the page saved.
-      const stays = goesOnClosed && !isQuitting && menuBar?.isShown() === true
+    void asked().then((answer) => {
+      // Looked at now: quitting may have been asked for while the page saved. Changes that were let go of would live on in a page that's only hidden.
+      const may = answer !== "keptOpen", stays = answer === "saved" && goesOnClosed && !isQuitting && menuBar?.isShown() === true
       state = may && !stays ? "closing" : "open"
       if (!may) isQuitting = false
       else if (stays) window.hide()
