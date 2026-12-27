@@ -61,12 +61,17 @@ export interface PaidThroughWork {
 }
 const names = (employers: ReadonlyArray<string>) => { const keys = employers.map(nameKey).filter((k) => k !== ""); return (text: string): boolean => keys.some((k) => nameKey(text).includes(k)) }
 
-/** What each year that's read from its first day comes to for tax. */
-export const yearsFigures = ({ accounts, feed, from }: Pick<SyncRead, "accounts" | "feed" | "from">, seen: Seen, { employers, throughPayroll }: PaidThroughWork, through: Day): ReadonlyArray<TaxFigures> => {
-  const listed = new Set(accounts.map((a) => a.id)), types = typesOf(accounts, seen), isEmployer = names(employers)
+/** The years that are read from their first day. */
+const yearsRead = (from: Day, through: Day): ReadonlyArray<number> => {
+  const { day, month, year } = Days.civil(from), first = month === 1 && day === 1 ? year : year + 1
+  return Array.from({ length: Math.max(0, Days.civil(through).year - first + 1) }, (_, i) => first + i)
+}
+
+/** What the activity in each listed account comes to for tax, in the years that have any. */
+const figuresByAccount = ({ accounts, feed }: Pick<SyncRead, "accounts" | "feed">, seen: Seen, { employers, throughPayroll }: PaidThroughWork, years: ReadonlyArray<number>): ReadonlyMap<string, ReadonlyArray<TaxFigures>> => {
+  const types = typesOf(accounts, seen), isEmployer = names(employers)
   const registrationOf = (id: string | undefined) => heldRegistration({ type: types.get(id ?? "") ?? unknownType })
-  const start = Days.civil(from), first = start.month === 1 && start.day === 1 ? start.year : start.year + 1
-  const counted = feed.filter((f) => listed.has(f.accountID) && useOf(f) !== "leftOut").map((item) => (
+  const counted = feed.filter((f) => useOf(f) !== "leftOut").map((item) => (
     { item, account: { id: item.accountID, type: types.get(item.accountID) ?? unknownType }, kind: registrationOf(item.accountID), other: registrationOf(item.otherAccountID), year: Days.civil(item.day).year }))
   type Counted = (typeof counted)[number]
   const intoTfsa = ({ item, kind, other }: Counted): boolean => kind === "tfsa" && item.amount > 0 && (item.type === "DEPOSIT" || item.type === "P2P_PAYMENT" || (isBetweenOwn(item) && other !== "tfsa"))
@@ -75,22 +80,37 @@ export const yearsFigures = ({ accounts, feed, from }: Pick<SyncRead, "accounts"
   const intoRrsp = ({ account, item, kind, other }: Counted): boolean => kind === "rrsp" && item.amount > 0 && !isGroup(account) && !throughPayroll.includes(account.id) &&
     ((item.type === "DEPOSIT" && !isEmployer(item.sender ?? "")) || (isBetweenOwn(item) && item.subType !== "SOURCE" && other !== "rrsp" && other !== "fhsa"))
   const paid = (type: "INTEREST" | "DIVIDEND") => ({ account, item }: Counted): boolean => item.type === type && item.amount > 0 && isTaxed(account)
-  return Array.from({ length: Math.max(0, Days.civil(through).year - first + 1) }, (_, i): TaxFigures => {
-    const its = counted.filter((c) => c.year === first + i), sum = (which: (c: Counted) => boolean): Cents => Money.sum(its.filter(which).map((c) => c.item.amount))
-    return {
-      year: first + i, rrspContributions: sum(intoRrsp), interest: sum(paid("INTEREST")), dividends: sum(paid("DIVIDEND")),
+  const byAccount = Map.groupBy(counted, (c) => c.account.id)
+  return new Map(accounts.map(({ id }) => [id, years.flatMap((year): ReadonlyArray<TaxFigures> => {
+    const its = (byAccount.get(id) ?? []).filter((c) => c.year === year), sum = (which: (c: Counted) => boolean): Cents => Money.sum(its.filter(which).map((c) => c.item.amount))
+    const figures: TaxFigures = {
+      year, rrspContributions: sum(intoRrsp), interest: sum(paid("INTEREST")), dividends: sum(paid("DIVIDEND")),
       ...(its.some(intoTfsa) ? { tfsaContributions: sum(intoTfsa) } : {}), ...(its.some(outOfTfsa) ? { tfsaWithdrawals: Money.negate(sum(outOfTfsa)) } : {})
     }
-  })
+    return Object.entries(figures).some(([k, v]) => k !== "year" && v !== 0) ? [figures] : []
+  })]))
+}
+
+/** A year's figures over all the accounts. */
+const together = (year: number, each: ReadonlyArray<TaxFigures>): TaxFigures => {
+  const its = each.filter((t) => t.year === year), sum = (of: (t: TaxFigures) => Cents | undefined): Cents | undefined => {
+    const known = its.flatMap((t) => of(t) ?? [])
+    return known.length === 0 ? undefined : Money.sum(known)
+  }
+  const tfsaContributions = sum((t) => t.tfsaContributions), tfsaWithdrawals = sum((t) => t.tfsaWithdrawals)
+  return {
+    year, rrspContributions: sum((t) => t.rrspContributions) ?? Money.zero, interest: sum((t) => t.interest) ?? Money.zero, dividends: sum((t) => t.dividends) ?? Money.zero,
+    ...(tfsaContributions === undefined ? {} : { tfsaContributions }), ...(tfsaWithdrawals === undefined ? {} : { tfsaWithdrawals })
+  }
 }
 
 // ── After it ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Never shortened, and a type that's named isn't lost to a listing that doesn't name it. */
 const everSeen = (seen: Seen, accounts: ReadonlyArray<HeldAccount>): Seen => {
-  const all = new Map(seen.map((s) => [s.id, s.type]))
-  for (const { id, type } of accounts) if (type !== unknownType || !all.has(id)) all.set(id, type)
-  return [...all].map(([id, type]) => ({ id, type }))
+  const all = new Map(seen.map((s) => [s.id, s]))
+  for (const { id, type } of accounts) if (type !== unknownType || !all.has(id)) all.set(id, { ...all.get(id), id, type })
+  return [...all.values()]
 }
 
 const withNewer = (known: ReadonlyArray<AccountHistory>, read: ReadonlyArray<AccountHistory>): ReadonlyArray<AccountHistory> => {
@@ -102,16 +122,20 @@ export const newLink: WealthsimpleLink = { accounts: [], throughPayroll: [], tax
 
 /** What's known once a sync has been read. */
 export const afterSync = (link: WealthsimpleLink, read: SyncRead, { employers, now, today }: { readonly employers: ReadonlyArray<string>; readonly now: Moment; readonly today: Day }): WealthsimpleLink => {
-  // One that isn't listed any more was kept while it was, and its deposits this year still count.
-  const every = [...read.accounts, ...link.accounts.filter((a) => !read.accounts.some((r) => r.id === a.id))], seen = everSeen(link.seen ?? [], every)
+  const every = [...read.accounts, ...link.accounts.filter((a) => !read.accounts.some((r) => r.id === a.id))], known = everSeen(link.seen ?? [], every)
   const isFirst = link.lastSync === undefined, isEmployer = names(employers)
   const throughPayroll = !isFirst ? link.throughPayroll
     : [...new Set([...link.throughPayroll, ...read.accounts.filter((a) => a.type.includes("RRSP") && (isGroup(a) || isEmployer(a.name))).map((a) => a.id)])]
-  const years = yearsFigures({ ...read, accounts: every }, seen, { employers, throughPayroll }, today)
+  // Activity is only read in what's listed. What was in one that isn't any more was kept while it was, and still counts.
+  const years = yearsRead(read.from, today), figures = figuresByAccount(read, known, { employers, throughPayroll }, years)
+  const seen = known.map(({ tax: before = [], ...s }): Seen[number] => {
+    const now = figures.get(s.id), tax = now ? [...before.filter((t) => !years.includes(t.year)), ...now] : before
+    return tax.length === 0 ? s : { ...s, tax }
+  })
   const { month, year } = Days.civil(today)
   return {
     ...link, accounts: read.accounts.filter(isShown), seen, throughPayroll, lastSync: now, importFrom: link.importFrom ?? Days.day(year, month, 1),
-    tax: [...link.tax.filter((t) => !years.some((y) => y.year === t.year)), ...years].toSorted((a, b) => a.year - b.year),
+    tax: [...link.tax.filter((t) => !years.includes(t.year)), ...years.map((y) => together(y, seen.flatMap((s) => s.tax ?? [])))].toSorted((a, b) => a.year - b.year),
     ...(read.history ? { history: withNewer(link.history ?? [], read.history) } : {}), ...(read.holdings ? { holdings: read.holdings, holdingsAsOf: now } : {})
   }
 }

@@ -63,7 +63,7 @@ export const handleWealthsimple = (
     const file = sessionFile(join(folder, "wealthsimple-sign-in"), isLocked ? { lock: (t) => safeStorage.encryptStringAsync(t), unlock: async (b) => (await safeStorage.decryptStringAsync(b)).result } : undefined, log)
     return wealthsimpleClient(await file.read(), {
       ...(checks ? toStandIn(checks.standIn) : toWealthsimple()), keep: file.keep, log,
-      newId: () => crypto.randomUUID(), localDay: (at) => Days.day(at.getFullYear(), at.getMonth() + 1, at.getDate()), wait: (ms) => new Promise((done) => setTimeout(done, ms))
+      newId: () => crypto.randomUUID(), localDay: (at) => Days.day(at.getFullYear(), at.getMonth() + 1, at.getDate()), wait: (ms) => new Promise((done) => setTimeout(done, ms)), clock: () => performance.now()
     })
   }
   const client = start()
