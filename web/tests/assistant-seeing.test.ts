@@ -60,6 +60,10 @@ describe("the budget and where it went", () => {
     if (all.length > 50) expect(told.leftOut.payees).toMatchObject({ count: all.length - 50 })
     expect(cents([...told.spendingByPayee.map((r: { readonly amount: number }) => r.amount), told.leftOut?.payees?.amount ?? 0])).toBe(Math.round(told.moneyOut.amount * 100))
   })
+  it("doesn't guess which of two accounts with one name is meant", () => {
+    const [one, two] = h.ledger.accounts, alike: Household = { ...h, ledger: { ...h.ledger, accounts: h.ledger.accounts.map((a) => (a === two ? { ...a, name: one!.name } : a)) } }
+    expect(call(alike, "get_spending", { account: one!.name }).text).toMatch(/^More than one account is called/)
+  })
   it("shows one category's months, and refuses what makes no sense", () => {
     expect(shown(h, "get_spending", { category: "food > groceries" }).categoryByMonth).toMatchObject({ category: "Food › Groceries" })
     expect(shown(h, "get_spending", { category: "Food › Groceries" }).categoryByMonth.months).toHaveLength(12)
@@ -109,9 +113,11 @@ describe("the other screens", () => {
   })
   it("doesn't pass on an account number typed into a name", () => {
     const { item } = billersHere(h)[0]!, named = Result.getOrThrow(change(h, { domain: "scheduling", command: { kind: "editItem", item: item.id, today, edit: { name: "Enmax 4021-7788 90" } } }))
-    const { text } = call(named, "get_bills")
-    expect(text).toContain("Enmax …")
-    expect(text).not.toContain("7788")
+    for (const tool of ["get_bills", "get_finance_context"] as const) {
+      const { text } = call(named, tool)
+      expect(text).toContain("Enmax …")
+      expect(text).not.toContain("7788")
+    }
   })
   it("shows one transaction in full", () => {
     const row = register(h.ledger).findLast((r) => r.parts.filter((p) => p.line).length > 2)!, told = shown(h, "get_transaction", { id: row.row.toLowerCase() })

@@ -20,6 +20,9 @@ export const moveWords = (h: Household, amount: Cents, account: AccountId, to?: 
 /** “Costco” on Dec 10, 2026, −$52.85 from Rewards Visa */
 export const rowWords = (h: Household, { account, amount, day, payee }: RegisterRow): string => `“${payee || "No name"}” on ${mediumDate(day)}, ${moveWords(h, amount, account)}`
 
+/** Without a long number in it, together or in groups: an account number typed into a name isn't passed on. */
+export const withoutNumbers = (name: string): string => name.replace(/\d(?:[\s.\p{Pd}/()_]*\d){5,}/gu, "…")
+
 /** "a, b and c" */
 export const listed = (all: ReadonlyArray<string>, last = "and"): string => (all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} ${last} ${all.at(-1)}`)
 export const counted = (n: number, one: string, more = `${one}s`): string => `${n} ${n === 1 ? one : more}`
