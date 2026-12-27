@@ -6,7 +6,7 @@ import { no } from "../src/application/assistant/relay.ts"
 import type { ToClaude } from "../src/application/assistant/connecting.ts"
 import { claudeSettingsPath, connectClaude, type Started, toConnect } from "../src/infrastructure/connector/claude-settings.ts"
 import { type Listening, listenAt } from "../src/infrastructure/connector/listening.ts"
-import { socketPath } from "../src/infrastructure/connector/places.ts"
+import { keyFile, socketPath } from "../src/infrastructure/connector/places.ts"
 
 /* Passes on what a connector asks to the page, which has the household, and the page's answer back. */
 
@@ -78,7 +78,7 @@ export const letAssistantsIn = ({ household, isOwnPage, isQuitting, window }: As
     }
     page = sender
     for (const go of [...forPage]) go()
-    listening ??= listenAt(socketPath(household, process.platform), process.platform, answer).catch((e: unknown) => {
+    listening ??= listenAt(socketPath(household, process.platform), process.platform, answer, keyFile(household, process.platform)).catch((e: unknown) => {
       // The next page tries again.
       listening = undefined
       sender.send("assistant:trouble", `AI assistants can't reach the app: ${e instanceof Error ? e.message : String(e)}`)
