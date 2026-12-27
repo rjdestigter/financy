@@ -18,7 +18,7 @@ import type { Account, Category, Entry } from "../src/contexts/ledger/index.ts"
 import type { ScheduledItem } from "../src/contexts/scheduling/index.ts"
 import { type Day, Days, type Moment, Money } from "../src/shared-kernel/index.ts"
 import { pastSpending } from "../src/application/budget/counting.ts"
-import { $, account, bill, d, monthly } from "./support/build.ts"
+import { $, account, bill, d, monthly, mortgageOf } from "./support/build.ts"
 import { billedAt, budgeted, everyWeeks, homeWith, inside, monthOfBudget, paid, plan, smallHome, top } from "./support/budget.ts"
 
 /* What someone does to a budget, and what the forecast makes of it. Every name and amount is made up. */
@@ -276,6 +276,19 @@ describe("what's in the month", () => {
     const [side] = one.postings, split = { ...one, postings: [side!, { to: "category" as const, category: phone.id, amount: $(80) }, { to: "unfiled" as const, amount: $(20) }] }
     const guessed = (e: Entry) => unfiledIn(withEntries(h, paid(chequing, -5, "2026-11-20", groceries), e), today).filter((u) => u.row.entry === e.id).map((u) => [u.amount, u.guess])
     expect([guessed(one), guessed(split)]).toEqual([[[10000, groceries.id]], [[2000, undefined]]])
+  })
+})
+
+describe("a mortgage payment that nothing can split", () => {
+  it("is planned whole, and once: it's one of the regular payments too, and nothing is due any more once $0 is owed", () => {
+    const chequing = account("Chequing", 4000, "2026-12-09"), house = account("Mortgage", 0, "2026-12-09", { kind: "mortgage", includeInCash: false }), home = top("Mortgage", { role: "mortgage" })
+    const plannedWith = (day: number, isPaid: boolean, more: Partial<Parameters<typeof homeWith>[0]> = {}) => {
+      const due = bill("Mortgage payment", 1500, monthly(day), chequing, { category: home.id }), on = `2026-12-${String(day).padStart(2, "0")}`
+      const h: Household = { ...homeWith({ accounts: [chequing, house], categories: [home], items: [due], entries: isPaid ? [paid(chequing, -1500, on, home, { item: due.id, nominal: d(on) })] : [], ...more }), mortgage: { ...mortgageOf(house, chequing, { paymentSchedule: monthly(day) }), paymentRuleID: due.id } }
+      const node = budgetFor(h, today)(today).nodes.find((n) => n.category.id === home.id)!
+      return [node.section, node.planned]
+    }
+    expect([plannedWith(1, true), plannedWith(20, false), plannedWith(1, true, { plans: [plan(home, 200)] })]).toEqual([["fixed", 150_000], ["fixed", 0], ["fixed", 150_000]])
   })
 })
 
