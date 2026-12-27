@@ -278,35 +278,52 @@ export interface RegularPaymentMade {
 /** A payment can clear a few days off its date: the nearest day first. */
 const near = [0, -1, 1, -2, 2, -3, 3]
 
-/**
- * What each regular payment was made of, the best way the ledger allows: the bank's own figures, else the schedule for
- * payments after the known balance, else worked back from it. Undefined when nothing says what was owed. By its terms alone it
- * leaves the bank's figures out, to hold them against.
- */
-export const splitter = (m: Mortgage, rows: ReadonlyArray<RegisterRow>, calendar: BusinessCalendar, through: Day = m.balanceDate, goesBy: "bank" | "terms" = "bank") => {
-  const h = history(m, rows, calendar)
+const taxIn = (m: Mortgage, { amount, nominal }: RegularPaymentMade, calendar: BusinessCalendar): number =>
+  Math.min(Math.max(paymentOn(m, scheduledDay(m, nominal, calendar))?.taxPortion ?? 0, 0), amount)
+
+/** The interest due with a regular payment, which can be more than the payment. Undefined when nothing says what was owed. */
+const interestDue = (m: Mortgage, h: History, calendar: BusinessCalendar, through: Day) => {
   const years = Math.min(mostYears, Math.max(1, Days.civil(through).year - Days.civil(m.balanceDate).year + 1))
   const schedule = payoffSchedule(m, calendar, { years })
-  return ({ amount, day, nominal, turn = 1 }: RegularPaymentMade): MortgageSplit | undefined => {
-    const scheduled = scheduledDay(m, nominal, calendar)
-    const tax = Math.min(Math.max(paymentOn(m, scheduled)?.taxPortion ?? 0, 0), amount)
-    const made = (owed: number): MortgageSplit => {
-      const interest = Math.max(0, Math.min(owed, amount - tax))
-      return { interest: Money.cents(interest), principal: Money.cents(amount - tax - interest), tax: Money.cents(tax) }
-    }
+  return (payment: RegularPaymentMade): number | undefined => {
+    const { amount, day, nominal, turn = 1 } = payment, scheduled = scheduledDay(m, nominal, calendar)
     // The bank has one figure for a day, so it can't say what each of two payments was made of.
     // The nearest payment it printed is this one, also when it says nothing of that one: the next one's is no guess at it.
     const printed = [day ?? scheduled, scheduled].flatMap((d) => near.map((off) => Days.addDays(d, off))).find((d) => h.bank.has(d))
-    const bank = goesBy === "terms" || printed === undefined || dueOn(m, scheduled, calendar) > 1 ? undefined : h.bank.get(printed)
-    if (bank !== undefined) return made(bank)
+    const bank = printed === undefined || dueOn(m, scheduled, calendar) > 1 ? undefined : h.bank.get(printed)
+    if (bank !== undefined) return bank
     const recorded = h.regular.filter((p) => p.nominal === nominal)[turn - 1]
     if (scheduled > m.balanceDate && !(recorded && recorded.day <= m.balanceDate)) {
-      return made(regularRow(schedule, { nominal, turn })?.interest ?? 0)
+      return regularRow(schedule, { nominal, turn })?.interest ?? 0
     }
-    const interest = workedBack(m, h, { nominal, turn, scheduled, amount, tax }, calendar)
-    return interest === undefined ? undefined : made(interest)
+    return workedBack(m, h, { nominal, turn, scheduled, amount, tax: taxIn(m, payment, calendar) }, calendar)
   }
 }
+
+/**
+ * What each regular payment was made of, the best way the ledger allows: the bank's own figures, else the schedule for
+ * payments after the known balance, else worked back from it. Undefined when nothing says what was owed.
+ */
+export const splitter = (m: Mortgage, rows: ReadonlyArray<RegisterRow>, calendar: BusinessCalendar, through: Day = m.balanceDate) => {
+  const due = interestDue(m, history(m, rows, calendar), calendar, through)
+  return (payment: RegularPaymentMade): MortgageSplit | undefined => {
+    const owed = due(payment), tax = taxIn(m, payment, calendar), interest = Math.max(0, Math.min(owed ?? 0, payment.amount - tax))
+    return owed === undefined ? undefined : { interest: Money.cents(interest), principal: Money.cents(payment.amount - tax - interest), tax: Money.cents(tax) }
+  }
+}
+
+/** The interest each regular payment should have had in it by the loan's terms alone, to hold what the bank charged against. */
+export const interestByTerms = (m: Mortgage, rows: ReadonlyArray<RegisterRow>, calendar: BusinessCalendar, through: Day) => {
+  const due = interestDue(m, { ...history(m, rows, calendar), bank: new Map() }, calendar, through)
+  return (payment: RegularPaymentMade): Cents | undefined => {
+    const owed = due(payment)
+    return owed === undefined ? undefined : Money.cents(Math.max(owed, 0))
+  }
+}
+
+/** The date of the regular payment that one made on a day is, when it's due within some days of it. */
+export const regularDateNear = (m: Mortgage, day: Day, within: number, calendar: BusinessCalendar): Day | undefined =>
+  maxBy(occurrences(m.paymentSchedule, Days.addDays(day, -within), Days.addDays(day, within), calendar), (o) => -Math.abs(o.actual - day))?.nominal
 
 /** What each extra payment took that went through, and when. One whose plan was turned off or deleted since still did. */
 export const extrasPaid = (m: Mortgage, rows: ReadonlyArray<RegisterRow>, calendar: BusinessCalendar): ReadonlyArray<{ readonly plan: ScheduledItemId; readonly nominal: Day; readonly day: Day; readonly amount: Cents }> =>
