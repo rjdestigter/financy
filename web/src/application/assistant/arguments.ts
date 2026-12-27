@@ -54,6 +54,9 @@ export const text = (description?: string): Argument<string | undefined> => {
 
 export const day = (description = "yyyy-mm-dd"): Argument<Day | undefined> =>
   argument({ type: "string" }, description, "a date like 2026-12-15", (sent) => (typeof sent === "string" ? Days.fromIso(sent) : undefined))
+/** A day, or "none" for no such day. */
+export const dayOrNone = (description: string): Argument<Day | "none" | undefined> =>
+  argument({ type: "string" }, description, "a date like 2026-12-15, or \"none\"", (sent) => (typeof sent !== "string" ? undefined : sent.trim().toLowerCase() === "none" ? "none" : Days.fromIso(sent)))
 /** The first day of a month sent as "2026-12". Years far from any household's are a slip. */
 export const month = (description = "yyyy-mm"): Argument<Day | undefined> =>
   argument({ type: "string" }, description, "like 2026-12", (sent) =>

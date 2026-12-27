@@ -61,7 +61,7 @@ const markPaid = ({ amount, date, ...of }: Given<typeof marking>, asked: Asked) 
 const nameOfPay = (h: Household, { source }: ForecastItem): string => (source.kind === "alongside" ? h.scheduling.items.find((i) => i.id === source.item)?.name : undefined) ?? "its pay"
 
 /** What a card's payment is of, as an assistant is told. */
-const cardPayment = (h: Household, { slot, source }: ForecastItem): string | undefined => {
+export const cardPayment = (h: Household, { slot, source }: ForecastItem): string | undefined => {
   if (source.kind !== "cardPayment") return undefined
   const key = slot?.key, name = findAccount(h.ledger, source.card)?.name ?? "card's"
   return `${name} payment${!key ? "" : key.kind === "charge" ? ` covering ${h.scheduling.items.find((i) => i.id === key.item)?.name ?? "a charge"}` : " for its statement"}`

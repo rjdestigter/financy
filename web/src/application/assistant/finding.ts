@@ -2,7 +2,8 @@ import { Result } from "effect"
 import type { Household } from "../../contexts/household/index.ts"
 import { type Account, categoryCalled, register, type RegisterRow, takesTypedIn, tell, type Told } from "../../contexts/ledger/index.ts"
 import { type CatalogueItem, itemCalled } from "../../contexts/purchases/index.ts"
-import { type CategoryId, type Cents, type Day } from "../../shared-kernel/index.ts"
+import type { ScheduledItem } from "../../contexts/scheduling/index.ts"
+import { type CategoryId, type Cents, type Day, nameKey } from "../../shared-kernel/index.ts"
 import { NotDealt, recordedByItself, refuse } from "../dealing.ts"
 import { day, money, text } from "./arguments.ts"
 import { formatMoney, mediumDate } from "./words.ts"
@@ -38,6 +39,12 @@ export const maybe = <A, B>(sent: A | undefined, find: (a: A) => Found<B>): Foun
 export const itemNamed = ({ purchases: { catalogue = [] } }: Household, name: string): Found<CatalogueItem> => {
   const item = itemCalled(catalogue, name)
   return item ? Result.succeed(item) : refuse(`No catalogue item is called or written “${name}”. list_items lists them.`)
+}
+
+/** The scheduled item a name means: the one called that, or the only one with it in its name. */
+export const scheduledNamed = ({ scheduling: { items } }: Household, name: string): Found<ScheduledItem> | undefined => {
+  const key = nameKey(name), same = items.filter((i) => nameKey(i.name) === key), found = same.length > 0 ? same : items.filter((i) => key !== "" && nameKey(i.name).includes(key)), [one] = found
+  return !one ? undefined : found.length === 1 ? Result.succeed(one) : refuse(`More than one item matches: ${found.slice(0, 8).map((i) => i.name).join(", ")}. Use the full name.`)
 }
 
 /** A recorded transaction by its id: the row it is in its account, and the whole of it as it would be told. */

@@ -34,6 +34,13 @@ export const oftenOf = (r: Recurrence): Often | "twiceMonthly" | undefined => {
 }
 export const howOften = ({ recurrence }: Schedule): string => oftenOf(recurrence) ?? recurrenceLabel(recurrence)
 
+/** How often, inside a sentence: "monthly", "twice a month, the 1st and 15th". */
+export const oftenWords = ({ recurrence }: Schedule): string => {
+  const often = oftenOf(recurrence), said = recurrenceLabel(recurrence)
+  const words = { weekly: "every week", biweekly: "every two weeks", monthly: "monthly", quarterly: "quarterly", semiannual: "twice a year", yearly: "yearly" } as const
+  return often === undefined || often === "twiceMonthly" ? `${said.charAt(0).toLowerCase()}${said.slice(1)}` : words[often]
+}
+
 /** What a payment does when its day isn't a business day. */
 export const shiftWords = ({ calendar, shift }: Pick<Schedule, "calendar" | "shift">): string => shift === "keep" ? ""
   : ` When a date lands on a weekend or a ${calendar} holiday, it moves to the business day ${shift}.`

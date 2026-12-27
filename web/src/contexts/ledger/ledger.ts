@@ -1,6 +1,6 @@
 import { Match, Result, Schema } from "effect"
 import {
-  type AccountId, type CatalogueItemId, type CategoryId, type Cents, Day, Days, type EntryId, type Moment, Money, remembered, type RowId, type ScheduledItemId
+  type AccountId, type CatalogueItemId, type CategoryId, type Cents, Day, Days, type EntryId, type LineId, type Moment, Money, remembered, type RowId, type ScheduledItemId
 } from "../../shared-kernel/index.ts"
 import { Account, type CardPaymentKey, type CardPaymentMove, groupOf, type KnownBalance, type CardHabit, isCash } from "./account.ts"
 import { Category, type CategoryRole, type NewCategory, problemWithMoving, problemWithNewCategory, problemWithRenaming, withCategory, withCategoryMoved } from "./category.ts"
@@ -10,7 +10,7 @@ import {
 } from "./entry.ts"
 import { registerRows } from "./register.ts"
 import { type ReviewChoice, reviewed, saidToMove } from "./review.ts"
-import { billedAs, type BillSplit, type LineLink, type ReceiptSplit, relinked, splitBy, unsplit, withLinks, withoutReceipt } from "./splitting.ts"
+import { billedAs, type BillSplit, type LineLink, type ReceiptSplit, relinked, splitBy, unsplit, withLinesCalled, withLinks, withoutReceipt } from "./splitting.ts"
 
 /** The first thing that comes twice, if any. */
 const repeated = (ids: ReadonlyArray<string>): string | undefined => {
@@ -183,6 +183,8 @@ export type LedgerCommand =
   | { readonly kind: "linkLines"; readonly links: ReadonlyArray<LineLink> }
   /** Lines that were one thing are another, or nothing known. Where they're filed stays. */
   | { readonly kind: "relinkLines"; readonly from: CatalogueItemId; readonly to: CatalogueItemId | undefined }
+  /** Gives lines a name, such as what the item they are is called. */
+  | { readonly kind: "renameLines"; readonly lines: ReadonlyArray<LineId>; readonly name: string }
   /** Entries that stood for an item's payment stand for the one due on another date now. */
   | { readonly kind: "restateSettled"; readonly item: ScheduledItemId; readonly entries: ReadonlyArray<{ readonly entry: EntryId; readonly nominal: Day }> }
   /** These items are gone: what stood for their payments stays, and stands for nothing. */
@@ -574,6 +576,14 @@ const decideRelinkLines = (ledger: Ledger, { from, to }: Extract<LedgerCommand, 
     return now === e ? [] : [{ kind: "entryRestated", entry: now }]
   }))
 
+const decideRenameLines = (ledger: Ledger, { lines, name }: Extract<LedgerCommand, { kind: "renameLines" }>): Decision => {
+  const wanted = new Set(lines), called = name.trim()
+  return called === "" ? refuse("badName", "Give it a name.") : Result.succeed(recordedIn(ledger).flatMap((e): ReadonlyArray<LedgerEvent> => {
+    const now = withLinesCalled(e, wanted, called)
+    return now === e ? [] : [{ kind: "entryRestated", entry: now }]
+  }))
+}
+
 const decideSetCardPayment = (ledger: Ledger, { card, from, habit }: Extract<LedgerCommand, { kind: "setCardPayment" }>): Decision => {
   const payer = from === undefined ? undefined : findAccount(ledger, from)
   if (findAccount(ledger, card)?.kind !== "creditCard" || (from !== undefined && !payer)) return refuse("unknownAccount", "That account isn't there any more.")
@@ -653,6 +663,7 @@ export const decide = (ledger: Ledger, command: LedgerCommand): Decision =>
       unsplitRow: (c) => decideUnsplitRow(ledger, c),
       linkLines: (c) => decideLinkLines(ledger, c),
       relinkLines: (c) => decideRelinkLines(ledger, c),
+      renameLines: (c) => decideRenameLines(ledger, c),
       reviewRows: ({ choice, rows }) => (choice.kind === "category" && !ledger.categories.some((c) => c.id === choice.category)
         ? refuse("unknownCategory", "That category isn't there any more.")
         : Result.succeed(reviewed(ledger, new Set(rows), choice).map((entry): LedgerEvent => ({ kind: "entryRestated", entry })))),
