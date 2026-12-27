@@ -3,6 +3,7 @@
   "private": true,
   "description": "A household's money, day by day",
   "author": "Financy",
+  "homepage": "https://rjdestigter.github.io/financy/",
   "version": "0.1.0",
   "type": "module",
   "dependencies": {

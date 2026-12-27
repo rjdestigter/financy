@@ -20,7 +20,7 @@ const CopyKept = () => <p className="hint">A copy of the file as it is now is ke
 const Claude = ({ at, entry, onConnect }: { readonly at: AtClaude; readonly entry: string; readonly onConnect: (shown: ToClaude) => void }) => {
   switch (at.kind) {
     case "notHere": return <p className="hint">A test copy doesn't change Claude's settings.</p>
-    case "temporary": return <p className="hint warn">Financy is running from somewhere temporary (its disk image, or where a download is first opened), and an assistant couldn't find it there later. Move Financy to your Applications folder, open it from there, and connect then.</p>
+    case "temporary": return <p className="hint warn">Financy is running from somewhere temporary (its disk image, an AppImage, or where a download is first opened), and an assistant couldn't find it there later. Install Financy first, on a Mac by moving it to your Applications folder. Then open it from there and connect.</p>
     case "noApp": return <p className="hint">Claude's desktop app doesn't look to be on this computer. Once it's installed and has been opened once, come back here.</p>
     case "connected": return (
       <>

@@ -27,7 +27,7 @@ neither. `FINANCY_MENU_BAR=1` shows what's safe to spend in the menu bar for a t
 ## Installing it
 
 `npm run pack:desktop` makes `dist/packed/Financy-Desktop-<version>-…`: a disk image on a Mac (Apple silicon and Intel in
-one), an installer on Windows, and an AppImage and an archive on Linux. `npm run e2e:packed` then tries the packed app. Publishing a release
+one), an installer on Windows, and a package (deb) and an AppImage on Linux. `npm run e2e:packed` then tries the packed app. Publishing a release
 does both on all three and attaches them ([desktop.yml](../.github/workflows/desktop.yml)), with the release's version.
 
 It's called **Financy Desktop**, so that it doesn't take the place of the Mac app, and keeps its household somewhere else. It
@@ -35,8 +35,8 @@ isn't signed with a bought certificate:
 
 - **Mac:** after the first open is refused, choose **Open Anyway** in System Settings › Privacy & Security.
 - **Windows:** choose **More info**, then **Run anyway**.
-- **Linux:** allow the AppImage to run as a program. To connect an AI app, unpack the archive somewhere it can stay instead: an
-  AppImage has no fixed place while it runs.
+- **Linux:** on Ubuntu and Debian, install the package. Ubuntu 24.04 and later stop the AppImage's own sandbox, and an AI app
+  can't start the connector from an AppImage, as it has no fixed place while it runs.
 
 The browser version is the plain files in `dist/web` after `npm run build`. Any web server can give them out, from any
 folder. Everyone's household stays in their own browser.

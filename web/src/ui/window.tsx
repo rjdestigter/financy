@@ -133,6 +133,8 @@ export const Window = ({ household, session, state }: {
   const [groupOrder, arrangeGroups] = useArrangement("groups", usualGroups)
   const [finding, setFinding] = useSheet<true>(session)
   const isNarrow = useIsNarrow(), [showsSidebar, setShowsSidebar] = useState(false)
+  // With room for it beside the page again, it's no longer open over it.
+  if (showsSidebar && !isNarrow) setShowsSidebar(false)
   /** On a phone the sidebar is in the way of what was chosen in it. */
   const leaving = <A extends ReadonlyArray<unknown>>(go: (...of: A) => void) => (...of: A) => {
     setShowsSidebar(false)
@@ -220,7 +222,7 @@ export const Window = ({ household, session, state }: {
   return (
     <SuggestName value={(s) => setSuggested((all = []) => suggestedWith(all, s))}>
     <div className="window">
-      <SidebarPlace isNarrow={isNarrow} isOpen={showsSidebar} onOpenChange={setShowsSidebar}>
+      <SidebarPlace isNarrow={isNarrow} isOpen={isNarrow && showsSidebar} onOpenChange={setShowsSidebar}>
       <Sidebar
         groups={groups} screen={isElsewhere ? undefined : screen === "privacy" ? "settings" : screen} selected={isElsewhere ? selected : undefined} onSelect={leaving(openAccount)} onOpen={leaving(open)}
         screenOrder={screenOrder} onArrangeScreens={arrangeScreens} groupOrder={groupOrder} onArrangeGroups={arrangeGroups}
@@ -237,7 +239,7 @@ export const Window = ({ household, session, state }: {
       </SidebarPlace>
       <main ref={page} tabIndex={-1}>
         <div className="toolbar">
-          {isNarrow && <Button className="button icon to-sidebar" aria-label="Screens and accounts" aria-haspopup="dialog" onPress={() => setShowsSidebar(true)}><Stacked /></Button>}
+          {isNarrow && <Button className="button icon to-sidebar" aria-label="Screens and accounts" aria-haspopup="dialog" aria-expanded={showsSidebar} onPress={() => setShowsSidebar(true)}><Stacked /></Button>}
           {isSaving(state) && <span className="saving">Saving…</span>}
           <Button className="button icon" aria-label="Find a transaction" onPress={findNow}><Magnifier /></Button>
           <HouseholdMenu household={household} session={session} state={state} />

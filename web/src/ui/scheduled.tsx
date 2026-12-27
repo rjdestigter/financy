@@ -351,7 +351,7 @@ export const ScheduledScreen = ({ household, onPick, picked, session, today }: S
   useEffect(() => {
     one.current?.scrollTo(0, 0)
     // On a phone it's the whole page that scrolls.
-    if (opened !== "") one.current?.scrollIntoView({ block: "start" })
+    if (isNarrow && opened !== "") one.current?.scrollIntoView({ block: "start" })
     else if (isNarrow) scrollTo(0, wasAt.current)
     const soon = requestAnimationFrame(() => {
       if (opened !== "" && (document.activeElement === document.body || !document.activeElement?.checkVisibility())) one.current?.focus({ preventScroll: true })

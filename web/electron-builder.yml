@@ -48,6 +48,12 @@ linux:
   category: Office
   icon: ../Resources/AppIcon-1024.png
   synopsis: A household's money, day by day
-  # An AppImage has no fixed place while it runs, which an AI app needs to start the connector. The plain archive has.
-  target: [{ target: AppImage, arch: x64 }, { target: tar.gz, arch: x64 }]
+  # The package gives Ubuntu leave for the page's sandbox, and has a fixed place, which an AI app needs to start the connector.
+  target: [{ target: deb, arch: x64 }, { target: AppImage, arch: x64 }]
+  maintainer: Financy <rjdestigter@users.noreply.github.com>
   artifactName: Financy-Desktop-${version}-linux.${ext}
+
+deb:
+  packageName: financy-desktop
+  # xz takes two minutes for a little less.
+  compression: gz

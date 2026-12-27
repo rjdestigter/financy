@@ -15,7 +15,7 @@ on:
         description: The release's tag, e.g. v0.8
         required: true
   pull_request:
-    paths: [web/electron-builder.yml, web/e2e-packed/**, web/playwright.packed.config.ts, .github/workflows/desktop.yml]
+    paths: [web/electron-builder.yml, web/electron/**, web/package-lock.json, web/e2e-packed/**, web/playwright.packed.config.ts, .github/workflows/desktop.yml]
 
 permissions:
   contents: read
@@ -38,6 +38,8 @@ jobs:
           - { system: linux, runner: ubuntu-24.04 }
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      # Otherwise nothing is signed on a pull request, not even without a certificate, and a Mac won't start that.
+      CSC_FOR_PULL_REQUEST: "true"
     defaults:
       run:
         shell: bash
@@ -89,7 +91,7 @@ jobs:
             web/dist/packed/Financy-Desktop-*.dmg
             web/dist/packed/Financy-Desktop-*.exe
             web/dist/packed/Financy-Desktop-*.AppImage
-            web/dist/packed/Financy-Desktop-*.tar.gz
+            web/dist/packed/Financy-Desktop-*.deb
           if-no-files-found: error
           retention-days: 14
 

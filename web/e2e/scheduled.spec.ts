@@ -128,6 +128,16 @@ test("nothing is cut off at the smallest window, and a phone shows the list firs
   await expect(items(page)).toBeVisible()
 })
 
+test("the toolbar stays in sight in a low window, whichever item is opened", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 560 })
+  await open(page)
+  for (const name of ["Netflix", "Prairie Ridge Engineering", "Monthly fee"]) {
+    await item(page, name).click()
+    await expect(field(page, "Name")).toHaveValue(name)
+    await expect(page.getByRole("button", { name: "Find a transaction" })).toBeInViewport({ ratio: 1 })
+  }
+})
+
 test("what's half typed is saved when another item is clicked, and Enter saves a date", async ({ page }) => {
   await open(page)
   await item(page, "Netflix").click()
