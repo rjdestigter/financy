@@ -97,8 +97,10 @@ export const fitOf = (h: Household, account: Account, through: Day, today: Day):
   const checked = (fit: Fit): FitCheck => ({ fit, account, low, floor, hasAlert: account.lowBalanceAlert !== undefined })
   if (low.balance >= floor) return checked({ kind: "fits" })
   if (!spending) return checked({ kind: "noPlan" })
+  // A month's plans are spent less what's still due in it, so these go to the end of one as well, whatever day is looked at.
+  const wholeMonths = lastDayOf(through)
   // The same with nothing more spent day to day this month. If that goes under too, bills do it.
-  const without = balancesFrom(householdForecast(h, today, { through, withoutThisMonthsPlans: true }), account.id, today, through)
+  const without = balancesFrom(householdForecast(h, today, { through: wholeMonths, withoutThisMonthsPlans: true }), account.id, today, through)
   if (without.some((p) => p.balance < floor)) return checked({ kind: "notFromSpending" })
   if (spending.paceExtra > 0) return checked({ kind: "atPace" })
   if (spending.notPlannedNow > 0) return checked({ kind: "notPlannedYet" })
@@ -111,7 +113,7 @@ export const fitOf = (h: Household, account: Account, through: Day, today: Day):
     const cuts = cutsFor(h, b, Money.cents(less)), after = Result.getOrUndefined(change(h, planningLess(h, b.month, cuts)))
     if (!after) continue
     // It can leave the pace to count instead, so only one that keeps the account above is offered, for what really comes off.
-    const then = householdForecast(after, today, { through })
+    const then = householdForecast(after, today, { through: wholeMonths })
     if (balancesFrom(then, account.id, today, through).every((p) => p.balance >= floor)) return checked({ kind: "tooMuch", by: Money.sum(cuts.map((c) => c.amount)) })
     if ((then.dayToDay?.paceExtra ?? 0) > 0) return checked({ kind: "atPace" })
     if ((then.dayToDay?.notPlannedNow ?? 0) > 0) return checked({ kind: "notPlannedYet" })
