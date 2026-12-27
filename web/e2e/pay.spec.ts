@@ -123,6 +123,19 @@ test("fits a narrow window with a pay open", async ({ page }) => {
   expect(await page.locator("main").evaluate((m) => m.scrollWidth - m.clientWidth)).toBe(0)
 })
 
+test("on a narrow screen the lists show less, and what's opened shows every amount", async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 800 })
+  await open(page)
+  await expect(page.getByRole("columnheader", { name: "Gross" }).first()).toBeVisible()
+  await expect(page.getByRole("columnheader", { name: "Income tax" }).first()).toBeHidden()
+  await page.getByRole("button", { name: "Jan 15, 2027" }).click()
+  await page.getByRole("button", { name: /^Show the math/ }).click()
+  for (const cell of await page.locator(".pay-math tbody tr:not(.group-name) td").all()) await expect(cell).toHaveCSS("display", "table-cell")
+  await page.getByRole("region", { name: "Statements" }).locator(".pay button").first().click()
+  for (const cell of await page.locator(".statement-lines td").all()) await expect(cell).toHaveCSS("display", "table-cell")
+  expect(await page.locator("main").evaluate((m) => m.scrollWidth - m.clientWidth)).toBe(0)
+})
+
 test("a raise that's half typed is gone when another household opens", async ({ page }) => {
   await open(page)
   await page.getByRole("button", { name: "Record a raise" }).click()

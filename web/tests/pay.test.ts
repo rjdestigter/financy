@@ -160,6 +160,16 @@ describe("filing a statement", () => {
     expect([grossOf(s), s.net]).toEqual([$(3800), $(2803)])
     expect(filed(jobOf(), s)).toMatchObject({ rrspRate: 0.04, employerRRSPRate: 0.04, salary: [{ from: s.payDate, gross: $(4000) }] })
   })
+  it("late says the same as in order, and what's known now stays", () => {
+    const oct = statement("2026-10-15", ["Regular", "earning", 3000]), less = statement("2026-11-13", ["Regular", "earning", 2500]), nov = statement("2026-11-30", ["Regular", "earning", 4000])
+    const steps = (...in_: ReadonlyArray<PayStatement>) => filed(jobOf(), ...in_).salary
+    expect(steps(nov, oct)).toEqual(steps(oct, nov))
+    expect(steps(nov, oct).map((s) => s.gross)).toEqual([$(3000), $(4000)])
+    expect(steps(nov, less, oct)).toEqual(steps(oct, less, nov))
+    // One that's less, between two alike, is only for its own time.
+    const same = statement("2026-11-30", ["Regular", "earning", 3000])
+    expect(steps(oct, same, less)).toEqual(steps(oct, less, same))
+  })
   it("again for the same day keeps its place and its document", () => {
     const [first] = matched.statements, again = statement("2026-10-15", regular, ...usual(610))
     const job = filed({ ...matched, statements: matched.statements.with(0, { ...first!, document: "stub.pdf" }) }, again)
