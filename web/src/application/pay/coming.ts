@@ -11,6 +11,7 @@ import { yearsTax } from "./year-tax.ts"
 
 export interface ComingPay {
   readonly payday: Day
+  readonly turn: number
   readonly pay: Pay
   /** What changes from the one before. */
   readonly note: string | undefined
@@ -31,7 +32,7 @@ export const comingPays = (h: Household, job: Job, today: Day): ReadonlyArray<Co
   const through = Days.day(Math.max(yearOf(Days.addMonths(from, 14)), yearOf(today) + 1), 12, 31)
   const ahead = paysThrough(h, job, through).filter((p): p is PayAhead => p.working !== undefined && p.payday !== undefined && p.pay.payDate >= today && p.pay.payDate <= through)
   const newest = job.statements.filter((s) => yearOf(s.payDate) === yearOf(today)).toSorted((a, b) => b.payDate - a.payDate)[0]
-  return ahead.map((p, i) => ({ payday: p.payday, pay: p.pay, note: noteBeside(i === 0 ? newest : ahead[i - 1]!.pay, p) }))
+  return ahead.map((p, i) => ({ payday: p.payday, turn: p.turn, pay: p.pay, note: noteBeside(i === 0 ? newest : ahead[i - 1]!.pay, p) }))
 }
 
 /** The first ones, and how many more there are in the last one's year. */

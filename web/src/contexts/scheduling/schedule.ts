@@ -56,8 +56,11 @@ export interface Occurrence {
   readonly turn: number
 }
 
+/** Which payment of an item one is: its date, and its turn on it. */
+export type PaymentOn = Pick<Occurrence, "nominal" | "turn">
+
 /** "2027-04-30", or "2027-04-30|2" for the second payment that day. */
-export const occurrenceKey = (o: Pick<Occurrence, "nominal" | "turn">): string =>
+export const occurrenceKey = (o: PaymentOn): string =>
   o.turn === 1 ? Days.toIso(o.nominal) : `${Days.toIso(o.nominal)}|${o.turn}`
 
 const range = (from: number, through: number): ReadonlyArray<number> =>

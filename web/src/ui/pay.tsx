@@ -11,6 +11,7 @@ import { carriedWords } from "../application/pay/math-words.ts"
 import { type Household, jobsOf } from "../contexts/household/index.ts"
 import { findAccount } from "../contexts/ledger/index.ts"
 import { employmentIn, type Job, type JobAt, type Pay, type PayLineKind, type PayStatement, type YearEndDetails } from "../contexts/payroll/index.ts"
+import { occurrenceKey } from "../contexts/scheduling/index.ts"
 import { type Day, Days, Money } from "../shared-kernel/index.ts"
 import { AddJob } from "./add-job.tsx"
 import { send } from "./dealing.tsx"
@@ -59,7 +60,7 @@ const PayRow = ({ children, isOpen, note, onToggle, pay }: { readonly pay: Pay; 
 }
 
 const ComingPays = ({ coming, household, job, today }: Omit<OfJob, "session"> & { readonly coming: ReadonlyArray<ComingPay> }) => {
-  const [open, setOpen] = useState<Day>(), [all, setAll] = useState(false), { more, shown, year } = listedOf(coming, all), deposit = depositOf(household, job)
+  const [open, setOpen] = useState<string>(), [all, setAll] = useState(false), { more, shown, year } = listedOf(coming, all), deposit = depositOf(household, job)
   const depositedTo = deposit?.flow.kind === "income" ? findAccount(household.ledger, deposit.flow.account)?.name : undefined
   return (
     <section aria-labelledby="coming-pays">
@@ -71,9 +72,9 @@ const ComingPays = ({ coming, household, job, today }: Omit<OfJob, "session"> & 
           <table className="pays">
             <Heads household={household} job={job} />
             <tbody>
-              {shown.map((p) => (
-                <PayRow key={p.payday} pay={p.pay} note={p.note} isOpen={open === p.payday} onToggle={() => setOpen(open === p.payday ? undefined : p.payday)}>
-                  <OpenedPay household={household} job={job} payday={p.payday} today={today} depositedTo={depositedTo} />
+              {shown.map((p) => ({ ...p, key: occurrenceKey({ nominal: p.payday, turn: p.turn }) })).map((p) => (
+                <PayRow key={p.key} pay={p.pay} note={p.note} isOpen={open === p.key} onToggle={() => setOpen(open === p.key ? undefined : p.key)}>
+                  <OpenedPay household={household} job={job} payday={p.payday} turn={p.turn} today={today} depositedTo={depositedTo} />
                 </PayRow>
               ))}
             </tbody>
