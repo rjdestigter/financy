@@ -99,8 +99,8 @@ export const asScheduled = (h: Household, entry: RecordedEntry, { id }: Fresh): 
     const flow = flows.get(key)
     return flow !== undefined && (flow.kind === "transfer" ? entry.isMove && flow.to === to : !entry.isMove)
   }
-  const all = register(h.ledger), words = `${r.payee} ${r.memo}`, done = all.flatMap((x) => x.posting.settles ?? []), times = (key: ScheduledItemId, nominal: Day) => done.filter((s) => s.item === key && s.nominal === nominal).length
-  const settles = betweenPaydays(h, { account: r.account, amount: r.amount, day: r.day, words }, all.filter(isForNoPayday)) ?? recognise({ day: r.day, amount: r.amount, words }, recognisables(h, r.account, r.day, r.day).filter(isAlike), (key, p) => p.turn <= times(key, p.nominal))
+  const all = register(h.ledger), words = `${r.payee} ${r.memo}`, done = all.flatMap((x) => x.posting.settles ?? []), isPaid = (key: ScheduledItemId, { nominal, turn }: PaymentOn): boolean => turn <= done.filter((s) => s.item === key && s.nominal === nominal).length
+  const settles = betweenPaydays(h, { account: r.account, amount: r.amount, day: r.day, words }, forNoPayday(all), isPaid) ?? recognise({ day: r.day, amount: r.amount, words }, recognisables(h, r.account, r.day, r.day).filter(isAlike), isPaid)
   if (!settles) return entry
   const category = h.scheduling.items.find((i) => i.id === settles.item)?.category
   const filed = entry.isMove || r.category !== undefined || r.parts.some((p) => p.category !== undefined) || category === undefined ? entry : refiled(entry, r.row, { category, isMove: false })
