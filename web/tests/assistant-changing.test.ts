@@ -138,7 +138,7 @@ const waiting = bring(linked(start), ["2026-12-05", "KIOSK 12 CENTRE ST", -4], [
 describe("categorize_transaction", () => {
   it("files one, makes its rule, and files the others like it", () => {
     const first = row(waiting, "KIOSK 12 CENTRE ST", "2026-12-05"), sent = { id: first.row, category: "Food › Coffee" }, { did, h, text } = does(waiting, "categorize_transaction", sent)
-    expect(text).toBe("Filed KIOSK 12 CENTRE ST on Dec 5, 2026 (from Everyday Chequing) under Food › Coffee. It had no category. It also added a rule, last in the list: this payee's transactions are filed there from now on. It filed 1 more waiting for a category.")
+    expect(text).toBe("Filed the transaction under Food › Coffee. It had no category. It also added a rule, last in the list: this payee's transactions are filed there from now on. It filed 1 more waiting for a category.")
     expect(did).toBe("filed KIOSK 12 CENTRE ST (Dec 5, 2026) under Coffee, and made a rule to file it there from now on.")
     expect(path(h, row(h, "KIOSK 12 CENTRE ST", "2026-12-04"))).toBe("Food › Coffee")
     expect(h.importing.payeeRules).toHaveLength(waiting.importing.payeeRules.length + 1)
@@ -153,13 +153,16 @@ describe("categorize_transaction", () => {
     expect(whyNot(waiting, "categorize_transaction", { payee: "", category: "groceries" })).toContain("It needs an `id` from get_calendar, or the transaction's `payee` and `date`.")
     const twice = bring(waiting, ["2026-12-05", "KIOSK 9", -7])
     expect(whyNot(twice, "categorize_transaction", { payee: "kiosk", date: "2026-12-05", category: "Coffee" })).toBe("2 transactions on Dec 5, 2026 match. Give the `amount` too. Nothing was changed.")
-    expect(does(twice, "categorize_transaction", { payee: "kiosk", date: "2026-12-05", amount: 7, category: "Coffee" }).text).toContain("(−$7.00 from Everyday Chequing)")
-    const { row: id } = row(twice, "KIOSK 9"), guess = (amount: number) => does(twice, "categorize_transaction", { id, amount, category: "Coffee" }).text
-    expect([guess(1).includes("$"), guess(7).includes("−$7.00")]).toEqual([false, true])
+    expect(does(twice, "categorize_transaction", { payee: "kiosk", date: "2026-12-05", amount: 7, category: "Coffee" }).ok).toBe(true)
+  })
+  it("tells what it is only with reading on, as a bank's words can have a figure in them", () => {
+    const paid = bring(waiting, ["2026-12-05", "KIOSK $1,234.56", -7]), files = (h: Household) => does(h, "categorize_transaction", { id: row(paid, "KIOSK $1,234.56").row, amount: 1, category: "Coffee" }).text
+    expect(files(paid)).toMatch(/^Filed the transaction under Food › Coffee\. [^$]*$/)
+    expect(files(allowing(paid, { reading: true }))).toContain("Filed KIOSK $1,234.56 on Dec 5, 2026 (−$7.00 from Everyday Chequing) under Food › Coffee.")
   })
   it("leaves lines, moves and what's right already alone", () => {
     const as = (payee: string, category = "Coffee") => ({ id: row(start, payee).row, category })
-    expect(whyNot(start, "categorize_transaction", as("Sobeys"))).toMatch(/is split into 13 lines, each with its own category/)
+    expect(whyNot(start, "categorize_transaction", as("Sobeys"))).toMatch(/is split into lines, each with its own category/)
     expect(whyNot(start, "categorize_transaction", as("Mastercard payment"))).toContain("is a move between the user's own accounts, which isn't filed under a category.")
     expect(call(start, "categorize_transaction", as("Phil & Sebastian")).text).toMatch(/ is already under Food › Coffee\. Nothing changed\.$/)
     expect(whyNot(start, "categorize_transaction", as("Indigo", "Snacks"))).toContain("`category` “Snacks” isn't a category the app has.")

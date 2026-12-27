@@ -104,8 +104,10 @@ export const asScheduled = (h: Household, entry: RecordedEntry, { id }: Fresh): 
   const settles = betweenPaydays(h, { account: r.account, amount: r.amount, day: r.day, words }, forNoPayday(all), isPaid) ?? recognise({ day: r.day, amount: r.amount, words }, recognisables(h, r.account, r.day, r.day).filter(isAlike), isPaid)
   if (!settles) return entry
   const category = h.scheduling.items.find((i) => i.id === settles.item)?.category
-  const filed = entry.isMove || r.category !== undefined || r.parts.some((p) => p.category !== undefined) || category === undefined ? entry : refiled(entry, r.row, { category, isMove: false })
-  return itemised(h, { ...filed, postings: filed.postings.map((p) => (p.to === "account" && p.row === r.row ? { ...p, settles } : p)) }, r.row, settles, id)
+  const isAsTyped = category === undefined || r.category !== undefined || r.parts.some((p) => p.category !== undefined), filed = isAsTyped || entry.isMove ? entry : refiled(entry, r.row, { category, isMove: false })
+  // A move, such as a loan's payment, is filed on the side that left, as when it's marked as paid.
+  const own = { settles, ...(!isAsTyped && entry.isMove ? { filedUnder: category } : {}) }
+  return itemised(h, { ...filed, postings: filed.postings.map((p) => (p.to === "account" && p.row === r.row ? { ...p, ...own } : p)) }, r.row, settles, id)
 }
 
 /** What a scheduled item, the mortgage's payment or an extra one is known by on a statement. */
