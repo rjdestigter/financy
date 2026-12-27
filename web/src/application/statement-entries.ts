@@ -25,6 +25,8 @@ export interface NewRow {
   readonly row: FileRow
   readonly account: Account
   readonly fingerprint: string
+  /** The balance that comes with it has it in it, whenever someone typed it in. */
+  readonly isInBalance?: boolean
 }
 
 export interface StatementEntries {
@@ -188,8 +190,8 @@ export const statementEntries = (h: Household, rows: ReadonlyArray<NewRow>, { id
       ...base.entry,
       postings: base.entry.postings.map((p) => {
         if (p.to !== "account" || p.row !== base.row) return p
-        const { awaitingReview: _, needsReview: __, ...posting } = p
-        return { ...posting, ...(needsReview ? { needsReview } : {}), ...(awaitingReview ? { awaitingReview } : {}) }
+        const { awaitingReview: _, needsReview: __, recordedAt, ...posting } = p
+        return { ...posting, ...(recordedAt === undefined || given.isInBalance ? {} : { recordedAt }), ...(needsReview ? { needsReview } : {}), ...(awaitingReview ? { awaitingReview } : {}) }
       })
     })
     return { entry: base.entry.id, row: base.row, isMatched: settles !== undefined }

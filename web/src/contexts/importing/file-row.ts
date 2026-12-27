@@ -20,6 +20,8 @@ export interface FileRow {
   readonly externalId?: string
   /** A statement of a quiet month: a closing balance and no transaction. */
   readonly isBalanceOnly?: true
+  /** Someone read it off a page, so its words aren't the bank's. */
+  readonly isReadOff?: true
   /** What it is by itself, whatever it's called. What the household says of it goes before this. */
   readonly filedAs?: { readonly kind: "move" } | { readonly kind: "category"; readonly category: CategoryId }
 }

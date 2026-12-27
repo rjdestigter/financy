@@ -126,6 +126,9 @@ const lastFour = (name: string): string | undefined => {
   return (runs.find((r) => r.length >= 4) ?? runs.toSorted((a, b) => b.length - a.length)[0])?.slice(-4)
 }
 
+/** The last four digits of the number in a name: of its last run of four or more. "Visa ••4567" and "4520********4567" both end in 4567. */
+export const endingOf = (name: string): string | undefined => (name.match(/\d{4,}/g) ?? []).at(-1)?.slice(-4)
+
 /** Whether two names can be of one account: not when each has all of its number, and they differ. */
 export const couldBeSameNumber = (a: string, b: string): boolean => {
   const [x, y] = [a, b].map((name) => (name.replace(/(\d)[\s-]+(?=\d)/g, "$1").match(/\d+/g) ?? []).toSorted((s, t) => t.length - s.length)[0] ?? "") as [string, string]

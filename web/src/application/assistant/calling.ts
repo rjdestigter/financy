@@ -1,5 +1,5 @@
 import { Result } from "effect"
-import { isOn, isTool, onlyLooks, type Switch, switchFor, type ToolName } from "../../contexts/assistance/index.ts"
+import { isOn, isTool, onlyLooks, type Switch, switchFor, type ToolName, wordsOf } from "../../contexts/assistance/index.ts"
 import { readArguments } from "./arguments.ts"
 import { type Answer, type Asked, turnedOff } from "./tool.ts"
 import { tools } from "./tools/index.ts"
@@ -14,7 +14,7 @@ export type Called =
 
 /** A tool that could have changed something says that it didn't. */
 const withNothingChanged = (tool: ToolName, why: string): string =>
-  onlyLooks(tool) || /\b[Nn]othing (was )?\w+\.$/.test(why) ? why : `${why} Nothing was changed.`
+  onlyLooks(tool) || /\b[Nn]othing (was )?\w+\.$/.test(why) ? why : `${why} Nothing was ${tool.startsWith("add_") && wordsOf(tool).kind === "adds" ? "added" : "changed"}.`
 
 export const callTool = (name: string, sent: unknown, asked: Asked): Called => {
   const tool = isTool(name) ? tools[name] : undefined

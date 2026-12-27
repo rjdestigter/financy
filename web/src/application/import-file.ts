@@ -81,6 +81,9 @@ const newBalance = (h: Household, account: Account, rows: ReadonlyArray<FileRow>
   return given && { amount: given.amount, day: given.day }
 }
 
+const newClosing = ({ known: now, waitingForBalance }: Account, { known }: Closing, closes: boolean): Closing["known"] | undefined =>
+  closes && (waitingForBalance === true || now.amount !== known.amount || now.day !== known.day) ? known : undefined
+
 const names = new Intl.ListFormat("en", { type: "conjunction", style: "long" })
 const count = (n: number, one: string, more = `${one}s`): string => `${n} ${n === 1 ? one : more}`
 
@@ -95,7 +98,7 @@ const saying = (file: string, format: From, { accountNames, added, duplicates, m
 }
 
 /** What it came as: a kind of file, or straight from where it's kept. */
-type From = BankFile["format"] | "Wealthsimple"
+type From = BankFile["format"] | "Wealthsimple" | "read"
 
 const noAccount = "No account matched, so nothing was added. Say which account it's for, or import it again to be asked."
 /** What a file calls an account, for the person. */
@@ -104,8 +107,21 @@ export const calledInFile = ({ accountText }: Pick<UnknownAccount, "accountText"
 /** How many of these rows still wait for a category. */
 const waitingAmong = (h: Household, rows: ReadonlySet<RowId>): number => register(h.ledger).filter((r) => rows.has(r.row) && r.posting.needsReview).length
 
+/** What a statement closes at, with all of its rows in it. */
+export interface Closing {
+  readonly account: AccountId
+  readonly known: Pick<KnownBalance, "amount" | "day">
+}
+/** Whether it's the account's balance now: unless that's known for a later day. One that nothing was ever in, or that waits, has none of its own. */
+export const isClosingNow = (h: Household, { account: id, known }: Closing): boolean => {
+  const a = findAccount(h.ledger, id)
+  if (!a) return false
+  const isBlank = a.known.setAt === undefined && (a.waitingForBalance === true || (a.known.amount === 0 && !register(h.ledger).some((r) => r.account === id)))
+  return isBlank || known.day >= a.known.day
+}
+
 /** Brings rows in, each to the account it's given or that answers to what the file calls it. */
-export const withRows = (h: Household, { format, rows }: Pick<PlacedFile, "rows"> & { readonly format: From }, file: Pick<FileToImport, "name" | "whose">, made: ReadonlyArray<string>, today: Day, fresh: Fresh): Imported => {
+export const withRows = (h: Household, { closing, format, rows }: Pick<PlacedFile, "rows"> & { readonly format: From; readonly closing?: Closing }, file: Pick<FileToImport, "name" | "whose">, made: ReadonlyArray<string>, today: Day, fresh: Fresh): Imported => {
   const accounts = accountsHere(h), owners = new Map([...ownersAmong(accounts)(rows), ...(file.whose ?? [])])
   const own = rows.toSorted(oldestFirst).flatMap((row) => {
     const account = findAccount(h.ledger, (row.account ?? owners.get(row.accountText)) as AccountId)
@@ -117,7 +133,8 @@ export const withRows = (h: Household, { format, rows }: Pick<PlacedFile, "rows"
     const f = found[i]!
     return f.isHere ? [] : [{ ...r, fingerprint: f.fingerprint }]
   })
-  const { needCategory, matched, replaced, ...entries } = statementEntries(h, added, fresh)
+  const closes = closing !== undefined && isClosingNow(h, closing)
+  const { needCategory, matched, replaced, ...entries } = statementEntries(h, closes ? added.map((r) => ({ ...r, isInBalance: true })) : added, fresh)
   const sides = (some: typeof entries.added): number => some.reduce((n, e) => n + e.postings.filter((p) => p.to === "account").length, 0)
   const recorded: HouseholdCommand = {
     domain: "ledger",
@@ -126,7 +143,7 @@ export const withRows = (h: Household, { format, rows }: Pick<PlacedFile, "rows"
 
   const news = new Set(listed.flatMap((r, i) => (isNew(found[i]!) || (found[i] as { isRead: boolean }).isRead ? [r.account.id] : [])))
   const balances = [...Map.groupBy(own, (r) => r.account)].flatMap(([account, mine]) => {
-    const known = newBalance(h, account, mine.map((r) => r.row), news.has(account.id), today)
+    const known = closing ? newClosing(account, closing, closes) : newBalance(h, account, mine.map((r) => r.row), news.has(account.id), today)
     return known ? [{ account, known }] : []
   })
   const touched = new Set([...news, ...balances.map((b) => b.account.id)]), into = h.ledger.accounts.filter((a) => touched.has(a.id)), days = added.map((r) => r.row.day)

@@ -98,11 +98,17 @@ export const dayOfMonth = (description: string): Argument<number | "last" | unde
     return typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 31 ? n : undefined
   })
 
+const mostTold = 8
+/** What's wrong with several of a list is told at once, so it can be put right in one go. */
+const allOf = <A>(read: ReadonlyArray<Result.Result<A, string>>): Result.Result<ReadonlyArray<A>, string> => {
+  const wrong = read.flatMap((r) => (Result.isFailure(r) ? [r.failure] : []))
+  return wrong.length > 0 ? Result.fail(wrong.slice(0, mostTold).join(" ")) : Result.all(read)
+}
 export const listOf = <A>(of: Argument<A>, description?: string): Argument<ReadonlyArray<A> | undefined> => ({
   schema: { type: "array", items: of.schema, ...(description === undefined ? {} : { description }) }, isNeeded: false,
   read: (sent, at) => isLeftOut(sent) ? Result.succeed(undefined)
     : !Array.isArray(sent) ? Result.fail(`\`${at}\` should be a list.`)
-    : Result.all(sent.map((one, i) => of.read(one, `${at}[${i}]`)))
+    : allOf(sent.map((one, i) => of.read(one, `${at}[${i}]`)))
 })
 /** A few words or phrases, without the empty ones. One on its own will do. */
 export const phrases = (description: string): Argument<ReadonlyArray<string> | undefined> => {
