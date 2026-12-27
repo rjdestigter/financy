@@ -156,6 +156,10 @@ describe("add_statement", () => {
     const old = account("Old chequing", 0, "2026-10-31"), h = keyed(home(chequing(), old), old, "45671234")
     expect(adds(h, { ...november, account: { name: "Everyday ••4567", kind: "chequing", lastDigits: "4567" } }).h.ledger.accounts).toHaveLength(3)
     expect(refused(h, "add_statement", { ...november, account: { name: "Old chequing", kind: "chequing", lastDigits: "4567" } })).toContain("Old chequing's number ends in 1234 in the app, not 4567.")
+    // A name that ends in other digits than the bank's file has is out of date.
+    const stale = account("Visa ••4567", 0, "2026-10-01", { kind: "creditCard" }), sent = (lastDigits: string) => ({ ...visa, account: { name: "My card", kind: "creditCard", lastDigits } })
+    const cards = keyed(home(chequing(), stale), stale, "4520********1234")
+    expect([adds(cards, sent("4567")).h.ledger.accounts.length, adds(cards, sent("1234")).h.ledger.accounts.length]).toEqual([3, 2])
     const card = account("Card", 0, "2026-10-01", { kind: "creditCard" })
     expect(rowsOf(adds(keyed(home(chequing(), card), card, "4520********1234"), visa).h, 1)).toHaveLength(3)
   })
