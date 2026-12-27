@@ -39,7 +39,7 @@ test("the desktop app keeps the household in a file, saves on closing, and refus
   // A backup it can't read stops the save, so closing asks. The answer is given for the person here.
   const backup = join(folder, "household", "household.backup.json")
   await writeFile(backup, `{"version": 99}`)
-  const unsaved = await start(folder)
+  const unsaved = await start(folder, { FINANCY_MENU_BAR: "1" })
   await unsaved.page.getByRole("button", { name: "Cash flow", exact: true }).click()
   await unsaved.page.getByRole("button", { name: "Update balance…" }).click()
   await unsaved.page.getByRole("dialog").getByRole("textbox").fill("1,000.00")
@@ -57,8 +57,9 @@ test("the desktop app keeps the household in a file, saves on closing, and refus
   await unsaved.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close())
   await expect.poll(() => unsaved.app.evaluate(() => (globalThis as { times?: number }).times)).toBe(1)
   await expect(unsaved.page.locator(".account", { hasText: "Everyday Chequing" })).toContainText("$1,000.00")
+  // The menu bar's figure doesn't keep what was let go of: the app goes, instead of its window being hidden.
   await answers(1)
-  await unsaved.app.close()
+  await Promise.all([unsaved.app.waitForEvent("close"), unsaved.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close()).catch(() => {})])
   expect(await readFile(backup, "utf8")).toBe(`{"version": 99}`)
 
   await writeFile(file, "{ damaged")

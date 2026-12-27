@@ -11,9 +11,8 @@ const roundedTo = 1_000
 const smallestExtra = 5_000
 
 export interface Spare {
-  /** The lowest the account gets while looking ahead, and when. */
-  readonly lowest: Cents
-  readonly lowestOn: Day
+  /** The account's balance at the end of today and of each day looked ahead to. */
+  readonly balances: ReadonlyArray<Cents>
   /** What always stays in it. */
   readonly keep: Cents
   /** What came in that day. */
@@ -22,13 +21,18 @@ export interface Spare {
   readonly rate: number
 }
 
-/** Moving money gives up what it would have earned by the lowest day, so that stays too. */
+/** Moving money gives up what it would have earned by a day, so that stays too. */
 const interestGivenUp = (amount: Cents, rate: number, days: number): Cents =>
   rate <= 0 || amount <= 0 || days <= 0 ? Money.zero : Money.cents(Math.ceil(amount * (Math.pow(1 + rate / 365, days) - 1)))
 
 /** What can go elsewhere without the account getting below what's kept in it, in whole tens. Undefined when that's too little to ask about. */
-export const extraAfterPay = ({ keep, landed, lowest, lowestOn, rate }: Spare, today: Day): Cents | undefined => {
-  const spare = Money.cents(Math.min(lowest - keep, landed)), extra = Math.trunc((spare - interestGivenUp(spare, rate, lowestOn - today)) / roundedTo) * roundedTo
+export const extraAfterPay = ({ balances, keep, landed, rate }: Spare): Cents | undefined => {
+  // Every day has a say, not only the lowest: a later one that's a little higher has more interest given up by then.
+  const spared = balances.map((balance, days) => {
+    const spare = Money.cents(Math.min(balance - keep, landed))
+    return spare - interestGivenUp(spare, rate, days)
+  })
+  const extra = Math.trunc(Math.min(landed, ...spared) / roundedTo) * roundedTo
   return extra < smallestExtra ? undefined : Money.cents(extra)
 }
 
