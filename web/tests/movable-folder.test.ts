@@ -19,6 +19,11 @@ const text = (path: string) => readFile(path, "utf8").catch(() => undefined)
 const names = async (folder: string) => (await readdir(folder)).toSorted()
 const [saved, before, theirs] = [45, 30, 9].map((lookAheadDays) => writeHousehold({ ...demo(), preferences: { ...demo().preferences, lookAheadDays } })) as [string, string, string]
 
+const written = async (path: string, holds: string): Promise<string> => {
+  await writeFile(path, holds)
+  return path
+}
+
 const start = async () => {
   const own = await temp(), there = await temp(), open = () => movableFolder(own, () => "December 7, 2026 at 7:42 p.m.")
   await writeFile(join(own, "household.json"), saved)
@@ -130,6 +135,15 @@ describe("the household's file in a folder someone picked", () => {
     expect([await names(there), await names(own)]).toEqual([[], all])
     expect(await failing.moveTo(there)).toEqual({ isDone: true })
   })
+  it("a newer file that a sync put in the copy's place stays, and nothing moves", async () => {
+    const { own, there } = await start(), all = await names(own), at = join(there, "household.json")
+    const replaced = movableFolder(own, () => "", async (from, to) => {
+      await link(from, to)
+      if (to === at) await rename(await written(join(there, "synced"), theirs), at)
+    })
+    expect(refusal(await replaced.moveTo(there))).toContain("Another file took the place of the copy")
+    expect([await text(at), await names(own)]).toEqual([theirs, all])
+  })
   it("a file that's taken out of the folder while Financy runs is missed, and never made again", async () => {
     const { kept, there } = await start()
     await kept.moveTo(there)
@@ -185,7 +199,7 @@ describe("a folder that's synced", () => {
     await expect(alsoCalled(join(path, "gone"), there, noLinks)).rejects.toThrow("ENOENT")
     await writeFile(join(path, "a"), "ours")
     await expect(alsoCalled(join(path, "a"), there, noLinks)).rejects.toThrow("EEXIST")
-    expect(await text(there)).toBe("theirs")
+    expect([await text(there), await names(path)]).toEqual(["theirs", ["a", "b"]])
   })
   it("keeps the folder as open to others as it was", async () => {
     const path = await temp()

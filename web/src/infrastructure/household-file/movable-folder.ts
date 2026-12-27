@@ -37,11 +37,15 @@ class Refused extends Error {
 interface Copied {
   readonly from: string
   readonly holds: Buffer
-  readonly made: ReadonlyArray<string>
+  readonly made: ReadonlyArray<Made>
+}
+interface Made {
+  readonly at: string
+  readonly holds: Buffer
 }
 
 /** Makes a file where there's none, whole or not at all, and reads it back. */
-const make = async (folder: string, name: string, holds: Buffer, hardLink: typeof link): Promise<string> => {
+const make = async (folder: string, name: string, holds: Buffer, hardLink: typeof link): Promise<Made> => {
   const at = join(folder, name), temporary = join(folder, `.${randomUUID()}.tmp`)
   try {
     await writeNew(temporary, holds)
@@ -49,13 +53,18 @@ const make = async (folder: string, name: string, holds: Buffer, hardLink: typeo
   } finally {
     await rm(temporary, { force: true })
   }
-  // One that can't be read isn't the same either.
-  if ((await present(at).catch(() => undefined))?.equals(holds)) return at
+  const read = await present(at).catch(() => undefined)
+  if (read?.equals(holds)) return { at, holds }
+  // What an app that syncs the folder put there in the meantime isn't this copy, and stays.
+  if (read !== undefined) throw new Refused(`Another file took the place of the copy in ${folder}, so nothing moved. Look at ${name} there first.`)
   await rm(at, { force: true })
   throw new Refused(`The copy in ${folder} didn't read back the same, so it was taken away and nothing moved.`)
 }
-const takeAway = async (made: ReadonlyArray<string>): Promise<void> => {
-  await Promise.all(made.map((f) => rm(f, { force: true })))
+/** As long as they're still the copies that were made. */
+const takeAway = async (made: ReadonlyArray<Made>): Promise<void> => {
+  await Promise.all(made.map(async ({ at, holds }) => {
+    if ((await present(at).catch(() => undefined))?.equals(holds)) await rm(at, { force: true })
+  }))
 }
 
 const refuseUnreadable = (holds: Buffer): void => {

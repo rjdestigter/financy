@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { chmod, link, mkdir, open, readdir, readFile, rename, rm, stat } from "node:fs/promises"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import type { RawFolder } from "./folder.ts"
 
 export const isCode = (e: unknown, code: string): boolean => e instanceof Error && "code" in e && e.code === code
@@ -11,7 +11,15 @@ export const alsoCalled = async (from: string, to: string, hardLink: typeof link
     await hardLink(from, to)
   } catch (e) {
     if (isCode(e, "ENOENT") || isCode(e, "EEXIST")) throw e
-    await writeNew(to, await readFile(from))
+    // Whole beside it first. Then the name is taken, and only then does it get what it holds, so nobody ever reads half of it.
+    const whole = join(dirname(to), `.${randomUUID()}.tmp`)
+    try {
+      await writeNew(whole, await readFile(from))
+      await writeNew(to, "")
+      await rename(whole, to)
+    } finally {
+      await rm(whole, { force: true })
+    }
   }
 }
 /** The same, and says whether there was one. */
