@@ -36,12 +36,12 @@ const then = (answer: () => void) => (): void => {
 /** What assistants asked for that only the person decides. It's above whatever screen is up, and stops no work. */
 export const AssistantQuestions = ({ desk, household }: { readonly desk: Desk; readonly household: Household }) => {
   const { questions: { deletes, switches } } = useDesk(desk)
-  // A switch can be turned on elsewhere too, and then there's nothing left to ask.
+  // A switch can be turned on elsewhere too, or another household opened, and then there's nothing left to ask.
   useEffect(() => {
     desk.look()
     const timer = setInterval(desk.look, lookedAtEvery)
     return () => clearInterval(timer)
-  }, [desk, household.assistance])
+  }, [desk, household])
   const off = household.preferences.setupPending ? "under “What your assistant may do” on the setup's assistant screen" : "in Settings → AI assistants"
   return (
     <>
