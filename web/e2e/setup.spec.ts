@@ -278,6 +278,18 @@ test("a sample that's being put in place can't be walked away from", async ({ pa
   await expect(heading(page)).toHaveText("See your next six weeks.")
 })
 
+test("nor do files that were still being read take someone away from it", async ({ page }) => {
+  await page.goto("/?today=2026-12-07")
+  await page.evaluate(neverSaved)
+  await holdFile(page, "chequing.qfx")
+  await add(page, /Drop your bank downloads here/, file("chequing.qfx", halfAYear))
+  await press(page, "Try a sample household")
+  await expect(page.locator(".setup-page")).toHaveAttribute("inert", "")
+  await letFileGo(page)
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+  await expect(heading(page)).toHaveText("See your next six weeks.")
+})
+
 test("nothing can be changed while it's being saved", async ({ page }) => {
   await start(page, file("chequing.qfx", halfAYear))
   await press(page, "Continue")
