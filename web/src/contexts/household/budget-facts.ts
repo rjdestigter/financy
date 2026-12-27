@@ -1,8 +1,9 @@
 import { type CategoryId, type Cents, type Day, Days, Money, remembered, type ScheduledItemId } from "../../shared-kernel/index.ts"
 import { hasTemplate } from "../billing/index.ts"
 import { type BudgetFacts, monthOf, type SetBy } from "../budgeting/index.ts"
+import { businessCalendar } from "../calendar/index.ts"
 import type { CategoryRole } from "../ledger/index.ts"
-import { amountOn, type ScheduledItem, timesAYear } from "../scheduling/index.ts"
+import { amountOn, goesOn, type ScheduledItem, timesAYear } from "../scheduling/index.ts"
 import type { Household } from "./household.ts"
 
 /* What the other parts of a household say of its budget: what plans a category instead of the person, and what's paid from it regularly. */
@@ -42,12 +43,13 @@ const setByOf = (h: Household): ReadonlyMap<CategoryId, SetBy> => {
 }
 
 export const budgetFacts = remembered((h: Household): BudgetFacts => {
-  const savings = savingsTransfers(h)
-  const paid = h.scheduling.items.flatMap((i) => (isRegular(i) && i.category !== undefined && !savings.has(i.id) ? [{ category: i.category, amount: i.amount, times: timesAYear(i.schedule) ?? 12 }] : []))
+  const savings = savingsTransfers(h), calendar = businessCalendar(h.daysOff)
+  const paid = h.scheduling.items.flatMap((i) => (isRegular(i) && i.category !== undefined && !savings.has(i.id) ? [{ category: i.category, amount: i.amount, schedule: i.schedule, times: timesAYear(i.schedule) ?? 12 }] : []))
   const known = new Map<Day, ReadonlyMap<CategoryId, Cents>>()
+  /** They count before their first payment as well, and no longer once the last is behind. */
   const regularIn = (day: Day): ReadonlyMap<CategoryId, Cents> => {
     const month = monthOf(day), middle = Days.addDays(month, 14)
-    const found = known.get(month) ?? paid.reduce((so, { amount, category, times }) =>
+    const found = known.get(month) ?? paid.filter((p) => goesOn(p.schedule, month, calendar)).reduce((so, { amount, category, times }) =>
       so.set(category, Money.cents((so.get(category) ?? 0) + Math.trunc(amountOn(amount, middle) * times / 12))), new Map<CategoryId, Cents>())
     known.set(month, found)
     return found
