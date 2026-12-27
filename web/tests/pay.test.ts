@@ -78,6 +78,21 @@ describe("coming pays", () => {
     const set = filed(jobOf({ salary: [{ from: d("2026-01-01"), gross: $(3000) }], rrspRate: 0.05 }), statement("2026-11-06", ["Bonus", "earning", 10_000]))
     expect(set).toMatchObject({ salary: [{ from: d("2026-01-01"), gross: $(3000) }], rrspRate: 0.05 })
   })
+  it("never take money out of the account, whatever goes into the RRSP", () => {
+    for (const rrspRate of [0.7, 0.9, 1]) {
+      const pays = byYear({ ...jobOf({ salary: [{ from: d("2026-01-01"), gross: $(3000) }] }), rrspRate, employerRRSPRate: 0.04 }, twice, 2026)
+      expect(pays).toHaveLength(24)
+      for (const { pay } of pays) {
+        expect(pay.net).toBeGreaterThanOrEqual(0)
+        expect(netOf(pay)).toBe(pay.net)
+      }
+    }
+    const [all] = byYear({ ...jobOf({ salary: [{ from: d("2026-01-01"), gross: $(3000) }] }), rrspRate: 1 }, twice, 2026)
+    expect([all!.pay.net, totalOf(all!.pay, "rrsp")]).toEqual([0, $(3000 - 169.82 - 48.9)])
+    // Premiums of a full pay, on one that's cut to next to nothing.
+    const cut = { ...matched, salary: [...matched.salary, { from: d("2026-12-01"), gross: $(40) }] }
+    expect(byYear(cut, twice, 2026).at(-1)!.pay.net).toBe(0)
+  })
   it("start at the gross that was set, when the job starts later (PT-02)", () => {
     const later = paidTwiceMonthly("2029-02-01"), job = jobOf({ salary: [{ from: d("2026-12-05"), gross: $(3000) }], yearlyRaise: 0.05 })
     const pays = paysOf(job, later, d("2030-12-31"))
