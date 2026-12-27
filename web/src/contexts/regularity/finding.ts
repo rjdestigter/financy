@@ -58,6 +58,10 @@ const amountOf = (rows: Rows): { readonly amount: Cents; readonly varies: boolea
   return { varies, amount: Money.cents(varies ? recent.toSorted((a, b) => a - b)[Math.trunc(recent.length / 2)]! : recent.at(-1)!) }
 }
 
+const saysPayment = /payment|paiement|pymt/i
+/** Money in on a card that its statement calls a payment. A refund isn't one. */
+export const isCardPayment = ({ amount, memo, payee }: Pick<RegisterRow, "amount" | "memo" | "payee">): boolean => amount > 0 && saysPayment.test(`${payee} ${memo}`)
+
 interface Group {
   readonly account: AccountId
   readonly isIncome: boolean
@@ -127,20 +131,41 @@ const finder = ({ accounts, calendar, rows }: Searched, sides: ReadonlyMap<RowId
   return { isLookedThrough, items }
 }
 
+/**
+ * The rows without another side that pay a card all the same: the payee is one that pays it, and the card's own rows start later or end
+ * sooner than this. How a card is paid, the card itself says, so these aren't an expense of their own.
+ */
+const paysCardUnseen = (rows: Rows, sides: ReadonlyMap<RowId, RegisterRow>, isCard: (id: AccountId) => boolean) => {
+  const spans = new Map([...Map.groupBy(rows.filter((r) => isCard(r.account)), (r) => r.account)].map(([card, its]) => [card, { from: its.map((r) => r.day).reduce(Days.earliest), to: its.map((r) => r.day).reduce(Days.latest) }]))
+  return (some: Rows): ReadonlySet<RowId> => {
+    const paid = new Set(some.flatMap((r) => {
+      const side = r.amount < 0 ? sides.get(r.row) : undefined
+      return side && isCard(side.account) && (side.entry === r.entry || isCardPayment(side)) ? [spans.get(side.account)!] : []
+    }))
+    return new Set(some.filter((r) => r.amount < 0 && !sides.has(r.row) && [...paid].some(({ from, to }) => r.day < from || r.day + clearsWithin > to)).map((r) => r.row))
+  }
+}
+
 /** What repeats and isn't scheduled. Income first, then by what it comes to in a year, the most first. */
 export const findRegular = (searched: Searched): ReadonlyArray<RegularItem> => {
   const { accounts, mortgage, rows, spokenFor } = searched, sides = otherSides(rows), { isLookedThrough, items } = finder(searched, sides)
+  const isCard = (id: AccountId): boolean => accounts.some((a) => a.id === id && a.kind === "creditCard")
   const isOpen = (r: RegisterRow): boolean => !r.posting.settles && !spokenFor.has(r.row)
   const groups = Map.groupBy(rows.filter((r) => {
     if (!isOpen(r) || r.amount === 0) return false
+    // How a card is paid, the card itself says, also when the account it was paid from isn't here.
+    if (isCard(r.account) && isCardPayment(r)) return false
     // From another account, such as an investment, only money that moved out into one of these. Its side stands for the move, unless what arrives is scheduled already.
     const side = sides.get(r.row)
     if (r.amount < 0 && side && !isOpen(side)) return false
     return isLookedThrough(r.account) || (r.amount < 0 && side !== undefined && isLookedThrough(side.account))
   }), (r) => `${r.account}|${r.amount > 0 ? "in" : "out"}|${steadyWords(r.payee).join(" ")}`)
 
+  const unseen = paysCardUnseen(rows, sides, isCard)
   const found = [...groups].flatMap(([key, unsorted]): ReadonlyArray<RegularItem> => {
-    const some = unsorted.toSorted(byDay), last = some.at(-1)!, words = steadyWords(last.payee), { account } = last, isIncome = last.amount > 0, group: Group = { account, isIncome, key }
+    const paysCard = unseen(unsorted), some = unsorted.filter((r) => !paysCard.has(r.row)).toSorted(byDay), last = some.at(-1)
+    if (!last) return []
+    const words = steadyWords(last.payee), { account } = last, isIncome = last.amount > 0, group: Group = { account, isIncome, key }
     if (some.length < 2 || words.length === 0) return []
     if (!isIncome && mortgage?.account === account && isIn(last.payee, mortgage.matchText)) return []
     // The forecast works out the interest of an account with a rate.

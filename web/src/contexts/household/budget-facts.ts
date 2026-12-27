@@ -45,6 +45,7 @@ export const budgetFacts = remembered((h: Household): BudgetFacts => {
   const savings = savingsTransfers(h)
   const paid = h.scheduling.items.flatMap((i) => (isRegular(i) && i.category !== undefined && !savings.has(i.id) ? [{ category: i.category, amount: i.amount, times: timesAYear(i.schedule) ?? 12 }] : []))
   const known = new Map<Day, ReadonlyMap<CategoryId, Cents>>()
+  /** By what they come to alone, not by when they begin or end: a category would change places in the middle of the plan. */
   const regularIn = (day: Day): ReadonlyMap<CategoryId, Cents> => {
     const month = monthOf(day), middle = Days.addDays(month, 14)
     const found = known.get(month) ?? paid.reduce((so, { amount, category, times }) =>

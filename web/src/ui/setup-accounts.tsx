@@ -91,7 +91,7 @@ const FileNote = ({ built, draft, file, onChange }: Editing & { readonly file: R
         )}
       </div>
       <Button className="button icon plain" aria-label={`Take out ${name}`} onPress={() => {
-        onChange(withoutFile(draft, file.id))
+        onChange(withoutFile(draft, built, file.id))
         toTheTop()
       }}><Close /></Button>
     </li>
