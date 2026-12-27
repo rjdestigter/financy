@@ -67,6 +67,9 @@ describe("mark_paid", () => {
     for (const tool of ["mark_paid", "skip_occurrence"] as const) expect(whyNot(h, tool, { name: "Telus" })).toMatch(/^More than one item is called “Telus”\. Say which occurrence with its `id`/)
     expect(does(h, "skip_occurrence", { name: "Telus", due: "2026-12-11" }).text).toContain("Dec 11, 2026")
     expect(does(h, "mark_paid", { id: expected(h, "Telus")[0]!.id }).ok).toBe(true)
+    // Every extra payment on the mortgage is called the same.
+    const { mortgage } = start, [extra] = mortgage!.extras.filter((x) => x.enabled), twice = { ...start, mortgage: { ...mortgage!, extras: [...mortgage!.extras, { ...extra!, id: "extra-2" as NonNullable<typeof extra>["id"] }] } }
+    expect(whyNot(twice, "mark_paid", { name: "Extra mortgage payment" })).toMatch(/^More than one item is called “Extra mortgage payment”\./)
   })
   it("never passes on an account number typed into an item's name, and knows the item without it", () => {
     const { items } = start.scheduling, h = { ...start, scheduling: { ...start.scheduling, items: items.map((i) => (i.name === "Enmax" ? { ...i, name: "Enmax 4021-7788 90" } : i)) } }, name = "Enmax …"
@@ -132,6 +135,12 @@ describe("set_balance", () => {
     const gave = does(h, "set_balance", { account: "TFSA", balance: shows(h, "TFSA") / 100 }).h
     expect(gave.ledger.accounts.find((a) => a.name === "TFSA")!.known.setAt).toBeDefined()
     expect(call(gave, "set_balance", { account: "TFSA", balance: shows(gave, "TFSA") / 100 }).text).toContain("Nothing changed.")
+  })
+  it("knows a balance for today when it's said again, though it's the same", () => {
+    const old = start.ledger.accounts.find((a) => a.name === "High-Interest Savings")!, { h, ok, text } = call(start, "set_balance", { account: old.name, balance: shows(start, old.name) / 100 }, "2026-12-08")
+    expect([ok, old.known.day]).toEqual([true, d("2026-12-07")])
+    expect(text).toMatch(/^High-Interest Savings still shows .*, as of today \(Dec 8, 2026\)\.$/)
+    expect(h.ledger.accounts.find((a) => a.id === old.id)!.known).toMatchObject({ amount: shows(start, old.name), day: d("2026-12-08") })
   })
   it("needs both, and an account it knows", () => {
     expect(whyNot(start, "set_balance", { account: "TFSA" })).toBe("It needs the `balance`, in dollars. Nothing was changed.")
