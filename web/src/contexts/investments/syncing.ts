@@ -125,23 +125,27 @@ const withNewer = (known: ReadonlyArray<AccountHistory>, read: ReadonlyArray<Acc
 const isSamePerson = ({ accounts, seen = [], whose }: WealthsimpleLink, read: SyncRead): boolean =>
   whose === undefined ? [...seen, ...accounts].some((a) => read.accounts.some((r) => r.id === a.id)) : whose === read.whose
 
-/**
- * A file from before each account's figures were kept has only their total. What that has more than what's listed came to by
- * the last sync, in `figures`, was in an account that's gone, so one of those takes it.
- */
-const withOlderTotals = ({ seen = [], tax }: WealthsimpleLink, known: Seen, figures: ReadonlyMap<string, ReadonlyArray<TaxFigures>>): Seen => {
-  const gone = known.find((s) => !figures.has(s.id))
-  if (gone === undefined || seen.some((s) => s.tax)) return known
-  const read = [...figures.values()].flat(), more = (was: Cents | undefined, now: Cents | undefined): Cents => Money.cents(Math.max(0, (was ?? 0) - (now ?? 0)))
-  const rest = tax.flatMap((was): ReadonlyArray<TaxFigures> => {
-    const now = together(was.year, read), tfsaContributions = more(was.tfsaContributions, now.tfsaContributions), tfsaWithdrawals = more(was.tfsaWithdrawals, now.tfsaWithdrawals)
+/** What's left of older figures once these are taken off. */
+const lessThese = (older: ReadonlyArray<TaxFigures>, these: ReadonlyArray<TaxFigures>): ReadonlyArray<TaxFigures> => {
+  const more = (was: Cents | undefined, now: Cents | undefined): Cents => Money.cents(Math.max(0, (was ?? 0) - (now ?? 0)))
+  return older.flatMap((was): ReadonlyArray<TaxFigures> => {
+    const now = together(was.year, these), tfsaContributions = more(was.tfsaContributions, now.tfsaContributions), tfsaWithdrawals = more(was.tfsaWithdrawals, now.tfsaWithdrawals)
     const left: TaxFigures = {
       year: was.year, rrspContributions: more(was.rrspContributions, now.rrspContributions), interest: more(was.interest, now.interest), dividends: more(was.dividends, now.dividends),
       ...(tfsaContributions > 0 ? { tfsaContributions } : {}), ...(tfsaWithdrawals > 0 ? { tfsaWithdrawals } : {})
     }
     return hasAny(left) ? [left] : []
   })
-  return rest.length === 0 ? known : known.map((s) => (s === gone ? { ...s, tax: rest } : s))
+}
+
+/**
+ * A file from before each account's figures were kept has only their total. What that has more than what's listed came to by
+ * the last sync, in `figures`, was in accounts that are gone. One of those that's listed again takes its part along.
+ */
+const olderTotals = ({ olderTax, seen = [], tax }: WealthsimpleLink, known: Seen, figures: ReadonlyMap<string, ReadonlyArray<TaxFigures>>): ReadonlyArray<TaxFigures> => {
+  if (!known.some((s) => s.tax === undefined && !figures.has(s.id))) return []
+  if (olderTax === undefined) return seen.some((s) => s.tax) ? [] : lessThese(tax, [...figures.values()].flat())
+  return lessThese(olderTax, seen.flatMap((s) => (s.tax ? [] : figures.get(s.id) ?? [])))
 }
 
 export const newLink: WealthsimpleLink = { accounts: [], throughPayroll: [], tax: [] }
@@ -164,16 +168,17 @@ export const afterSync = (link: WealthsimpleLink, read: SyncRead, { employers, l
   // What somebody else paid in isn't added to this person's.
   const isSame = isSamePerson(link, read), isTheirs = (h: { readonly accountID: string }): boolean => isSame || read.accounts.some((a) => a.id === h.accountID)
   const byThen = () => figuresByAccount({ accounts: read.accounts, feed: read.feed.filter((f) => f.day <= (lastSyncedOn ?? today)) }, known, { employers, throughPayroll }, years)
-  const kept: Seen = isSame ? withOlderTotals(link, known, byThen()) : known.map(({ id, type }) => ({ id, type }))
+  const kept: Seen = isSame ? known : known.map(({ id, type }) => ({ id, type })), olderTax = isSame ? olderTotals(link, known, byThen()) : []
   const seen = kept.map(({ tax: before = [], ...s }): Seen[number] => {
     const now = figures.get(s.id), tax = now ? [...before.filter((t) => !years.includes(t.year)), ...now] : before
     return tax.length === 0 ? s : { ...s, tax }
   })
-  const { month, year } = Days.civil(today), { history: before = [], holdings: held, holdingsAsOf, ...rest } = link
+  const { month, year } = Days.civil(today), { history: before = [], holdings: held, holdingsAsOf, olderTax: _, ...rest } = link
   const history = withNewer(before.filter(isTheirs), read.history ?? []), holdings = read.holdings ?? held?.filter(isTheirs), asOf = read.holdings ? now : holdingsAsOf
   return {
     ...rest, whose: read.whose, accounts: read.accounts.filter(isShown), seen, throughPayroll, lastSync: now, importFrom: link.importFrom ?? Days.day(year, month, 1),
-    tax: [...link.tax.filter((t) => isSame && !years.includes(t.year)), ...years.map((y) => together(y, seen.flatMap((s) => s.tax ?? [])))].toSorted((a, b) => a.year - b.year),
+    tax: [...link.tax.filter((t) => isSame && !years.includes(t.year)), ...years.map((y) => together(y, [...seen.flatMap((s) => s.tax ?? []), ...olderTax]))].toSorted((a, b) => a.year - b.year),
+    ...(olderTax.length > 0 ? { olderTax } : {}),
     ...(read.history || history.length > 0 ? { history } : {}),
     ...(holdings && (read.holdings || holdings.length > 0) ? { holdings, ...(asOf === undefined ? {} : { holdingsAsOf: asOf }) } : {})
   }
