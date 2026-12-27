@@ -19,7 +19,7 @@ import type { ScheduledItem } from "../src/contexts/scheduling/index.ts"
 import { type Day, Days, type Moment, Money } from "../src/shared-kernel/index.ts"
 import { pastSpending } from "../src/application/budget/counting.ts"
 import { $, account, bill, d, monthly } from "./support/build.ts"
-import { budgeted, everyWeeks, homeWith, inside, monthOfBudget, paid, plan, smallHome, top } from "./support/budget.ts"
+import { billedAt, budgeted, everyWeeks, homeWith, inside, monthOfBudget, paid, plan, smallHome, top } from "./support/budget.ts"
 
 /* What someone does to a budget, and what the forecast makes of it. Every name and amount is made up. */
 
@@ -149,6 +149,19 @@ describe("planning", () => {
     expect([cushion, suggestions.some((s) => s.category.id === old.id || s.category.id === fun.id), built.ledger.categories.length]).toEqual([4000, false, h.ledger.categories.length])
     expect([plannedIn(built.budget, old.id, december), plannedIn(built.budget, fun.id, d("2027-02-01")), plannedIn(built.budget, groceries.id, november)]).toEqual([15_000, 0, 60_000])
   })
+  it("offers no plan for what's archived or planned from bills, wherever it's shown", () => {
+    const chequing = account("Chequing", 2000, "2026-12-09"), home = top("Home"), [power, repairs] = [inside(home, "Power"), inside(home, "Repairs")], gone = top("Old hobby", { archived: true })
+    const hydro = bill("City Hydro", 120, monthly(9), chequing, { category: power.id }), spent = (c: Category, dollars: number) => ["2026-09-04", "2026-10-04", "2026-11-04", "2026-12-04"].map((on) => paid(chequing, -dollars, on, c))
+    const base = homeWith({ accounts: [chequing], categories: [home, power, repairs, gone], items: [hydro], billing: [billedAt(hydro, 120)], entries: [...spent(power, 120), ...spent(repairs, 45), ...spent(gone, 30)] })
+    const h = after(base, showUnder(base, power.id, "dayToDay")), { suggestions } = budgetToBuild(h, today, today)
+    expect(suggestions.map((s) => [s.category.name, s.amount, s.covers])).toEqual([["Home", 5000, [home.id, repairs.id]]])
+    expect(says(useBudget(h, suggestions.map((s) => ({ ...s, category: s.category.id })), $(0), today, today, fresh()))).toBe("Planned $50 a month for day to day.")
+  })
+  it("a plan made only by closing a month is spent too", () => {
+    const chequing = account("Chequing", 2000, "2026-12-09"), cushion = top("Cushion"), h = homeWith({ accounts: [chequing], categories: [cushion], items: [], entries: [paid(chequing, -40, "2026-11-04", cushion)] })
+    const b = budgetFor(h, today)(november), closed = after(h, closeMonth(h, { ...b, left: $(90) }, { name: "December's Cushion", to: { kind: "plan", category: cushion.id } }, fresh()))
+    expect([h, closed].map((x) => outlook(x, today).dayToDay?.leftOfPlans)).toEqual([undefined, 9000])
+  })
   it("a plan below what covering moved into it says what stays", () => {
     const { chequing, fun, groceries, h } = smallHome(), over = withEntries(h, paid(chequing, -500, "2026-12-08", fun)), row = rowFor(over, fun), b = budgetFor(over, today)(december)
     const choice = coverChoices(b, row, today).find((c) => c.from === groceries.id)!, covered = after(over, cover(over, b, row, choice, fresh()))
@@ -218,6 +231,9 @@ describe("covering and closing", () => {
     const closed = after(h, closeMonth(h, b, choices[0]!, fresh())), pot = (x: Household) => potsOf(x, today, today).find((p) => p.category.id === insurance.id)!
     expect([monthToClose(closed, today), budgetFor(closed, today)(november).left, pot(closed).balance, pot(h).due?.needed]).toEqual([undefined, 0, 40_000 + b.left, 26_667])
     expect(says(closeMonth(h, b, choices[1]!, fresh()))).toBe(`Closed November: ${Money.formatMoney(b.left, { decimals: false })} went to December's day to day.`)
+    // A pot that began after the month still gets what's put in it.
+    const younger = { ...h, budget: { ...h.budget, plans: h.budget.plans.map((p) => (p.category === insurance.id ? { ...p, potStart: december } : p)) } }
+    expect(pot(after(younger, closeMonth(younger, b, choices[0]!, fresh()))).balance - pot(younger).balance).toBe(b.left)
     expect(closeChoices(h, b.month, $(-150), today).map((c) => c.name)).toEqual(["December's day to day"])
   })
 })
