@@ -173,6 +173,13 @@ describe("weekly pays whose statements come days after", () => {
     const h = filed(home([row(chequing, 1000, "2026-10-02", settling(weekly, "2026-10-02")), row(chequing, 1000, "2026-10-09", settling(weekly, "2026-10-09"))], [weekly]), first, second)
     expect([hours(h, "2026-10-02"), hours(h, "2026-10-09")]).toEqual([[1200, -200], [1100, -100]])
   })
+  it("move a deposit that was taken for the week after, and leave one that's that week's", () => {
+    const settled = (day: string) => {
+      const h = filed(home([row(chequing, 1000, day, settling(weekly, "2026-10-09"))], [weekly]), first)
+      return [register(h.ledger)[0]!.posting.settles?.nominal, hours(h, day).length]
+    }
+    expect([settled("2026-10-05"), settled("2026-10-09")]).toEqual([[d("2026-10-02"), 2], [d("2026-10-09"), 1]])
+  })
 })
 
 describe("the budget", () => {
