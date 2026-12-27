@@ -98,6 +98,9 @@ describe("changing one", () => {
     const opened = tell(paid.ledger, accountPostings(last(paid))[1]!.row)!
     expect(opened.typed).toMatchObject({ kind: "transfer", account: a.id, to: car.id, amount: $(150) })
     expect(standsFor(paid, opened)).toBe("Counts as Car payment on Dec 10, 2026, so it comes off the forecast.")
+    // Typed in, it's filed the same.
+    const [typedIn] = accountPostings(last(after(h, recordTransaction(h, spent(a, { kind: "transfer", to: car.id, amount: $(150), day: today, payee: "Car payment", category: undefined }), today, fresh()))))
+    expect([typedIn!.filedUnder, typedIn!.settles]).toEqual([loans, accountPostings(last(paid))[0]!.settles])
     const noted = after(paid, changeTransaction(paid, opened, { ...opened.typed, memo: "early" }, today, fresh()))
     const [left, arrived] = accountPostings(last(noted))
     expect([left!.filedUnder, left!.settles?.item, arrived!.filedUnder]).toEqual([loans, h.scheduling.items[0]!.id, undefined])

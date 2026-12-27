@@ -8,7 +8,7 @@ import { fileUnder, reviewRows, rulingFrom } from "../../review.ts"
 import { flag, type Given, needed, oneOf, phrases, text } from "../arguments.ts"
 import { accountNamed, categoryNamed, maybe, transactionMeant, whichOne } from "../finding.ts"
 import { answers, type Asked, did, mayRead, tool } from "../tool.ts"
-import { counted, listed, mediumDate, pathOf, shownMove } from "../words.ts"
+import { counted, listed, mediumDate, moveWords, pathOf, startUpper } from "../words.ts"
 
 /* Where money is filed: one transaction, a payee from now on, and the categories themselves. */
 
@@ -20,18 +20,17 @@ const waiting = (h: Household) => toReview(h.ledger).filter((r) => !isFiledByRul
 const filing = { ...whichOne, category: needed(text("e.g. \"Groceries\" or \"Food › Groceries\".")) }
 const file = ({ category: name, ...which }: Given<typeof filing>, asked: Asked) => Result.gen(function*() {
   const { fresh, household: h, learnsRules } = asked, { row } = yield* transactionMeant(h, which), category = yield* categoryNamed(h, "category", name)
-  const reads = mayRead(asked), lines = row.parts.filter((p) => p.line).length, on = `${row.payee || "It"} on ${mediumDate(row.day)}`
-  // An id finds it whatever amount came along, so one that's wrong doesn't bring out the right one.
-  const isSent = which.amount !== undefined && Math.abs(which.amount) === Math.abs(row.amount)
-  const what = `${on} (${shownMove(h, row.amount, row.account, undefined, reads || isSent)})`, there = pathOf(h, category), called = `${row.payee || "it"} (${mediumDate(row.day)})`
-  if (row.isMove) return yield* refuse(`${what} is a move between the user's own accounts, which isn't filed under a category. The user can change that in the app.`)
-  if (lines > 0) return yield* refuse(`${what} is split into ${counted(lines, "line")}, each with its own category (a receipt, a bill or a pay statement). The user can change the lines in the app.`)
+  const reads = mayRead(asked), lines = row.parts.filter((p) => p.line).length
+  // Its words can have a figure in them too, so with reading off nothing of it is told.
+  const what = reads ? `${row.payee || "It"} on ${mediumDate(row.day)} (${moveWords(h, row.amount, row.account)})` : "the transaction", What = startUpper(what), there = pathOf(h, category), called = `${row.payee || "it"} (${mediumDate(row.day)})`
+  if (row.isMove) return yield* refuse(`${What} is a move between the user's own accounts, which isn't filed under a category. The user can change that in the app.`)
+  if (lines > 0) return yield* refuse(`${What} is split into ${reads ? counted(lines, "line") : "lines"}, each with its own category (a receipt, a bill or a pay statement). The user can change the lines in the app.`)
   if (row.category === category) {
     // Saying it's right is the look it waited for.
     return yield* isFiledByRule(row) ? did(
       (yield* reviewRows(h, new Set([row.row]), { kind: "leaveAsIs" }, fresh, { learns: false })).command,
-      `${what} stays under ${there}, as a payee rule filed it. It's off the list to review.`, `checked ${called} is right under ${nameOf(h, category)}.`
-    ) : answers(`${what} is already under ${there}. Nothing changed.`)
+      `${What} stays under ${there}, as a payee rule filed it. It's off the list to review.`, `checked ${called} is right under ${nameOf(h, category)}.`
+    ) : answers(`${What} is already under ${there}. Nothing changed.`)
   }
   const { command } = yield* fileUnder(h, row.row, category, fresh, { learns: learnsRules }), after = Result.getOrElse(change(h, command), () => h)
   const known = new Map(h.importing.payeeRules.map((r) => [r.id, r])), rule = after.importing.payeeRules.find((r) => known.get(r.id) !== r), isNew = rule && !known.has(rule.id)
