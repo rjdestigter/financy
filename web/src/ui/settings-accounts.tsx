@@ -71,7 +71,7 @@ const Rates = ({ edit, row: { account, balance } }: { readonly row: AccountRow; 
   return (
     <>
       <PercentInPlace {...words} value={rates?.expected ?? 0} onSave={(expected) => (expected < 0 && !isAsset ? "Type zero or more." : edit({ rates: { ...rates, expected } }))} />
-      {rates?.expected !== undefined && account.kind !== "savings" && (
+      {rates && [rates.expected, rates.conservative, rates.optimistic].some((r) => r !== undefined) && account.kind !== "savings" && (
         <div className="scenario-rates">
           <PercentOrNone label={`Conservative (%): if ${isAsset ? "the value disappoints" : "returns disappoint"}`} value={rates.conservative} placeholder={workedOutRate(account, "conservative")} onSave={say("conservative")} />
           <PercentOrNone label={`Optimistic (%): if ${what} ${isAsset ? "does" : "do"} well`} value={rates.optimistic} placeholder={workedOutRate(account, "optimistic")} onSave={say("optimistic")} />

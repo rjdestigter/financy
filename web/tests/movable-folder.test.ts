@@ -8,7 +8,7 @@ import { HouseholdRepository } from "../src/application/household-repository.ts"
 import { writeHousehold } from "../src/infrastructure/household-file/codec.ts"
 import { Folder } from "../src/infrastructure/household-file/folder.ts"
 import { movableFolder } from "../src/infrastructure/household-file/movable-folder.ts"
-import { nodeFolder } from "../src/infrastructure/household-file/node-folder.ts"
+import { alsoCalled, nodeFolder } from "../src/infrastructure/household-file/node-folder.ts"
 import { fileRepository } from "../src/infrastructure/household-file/repository.ts"
 import { demo } from "./support/fixtures.ts"
 
@@ -122,6 +122,14 @@ describe("the household's file in a folder someone picked", () => {
     expect([await names(there), await names(own)]).toEqual([[], all])
     expect(await failing.moveTo(there)).toEqual({ isDone: true })
   })
+  it("a copy that can't be read back is taken away, so the move can be done again", async () => {
+    const { own, there } = await start(), all = await names(own)
+    let links = 0
+    const failing = movableFolder(own, () => "", (from, to) => (++links === 1 ? symlink(to, to) : link(from, to)))
+    expect(refusal(await failing.moveTo(there))).toContain("didn't read back the same, so it was taken away and nothing moved.")
+    expect([await names(there), await names(own)]).toEqual([[], all])
+    expect(await failing.moveTo(there)).toEqual({ isDone: true })
+  })
   it("a file that's taken out of the folder while Financy runs is missed, and never made again", async () => {
     const { kept, there } = await start()
     await kept.moveTo(there)
@@ -170,6 +178,14 @@ describe("a folder that's synced", () => {
     const failing = nodeFolder(path, { isPicked: true, hardLink: noLinks, move: (from, to) => (++moves === 2 ? Promise.reject(new Error("full")) : rename(from, to)) })
     await expect(failing.replace([{ name: "a", text: "x" }, { name: "b", text: "y" }])).rejects.toThrow("full")
     expect([await names(path), await folder.read("a"), await folder.read("b")]).toEqual([["a", "b"], "three", "new"])
+  })
+  it("never takes away a file that was there, also when the one to copy is gone", async () => {
+    const path = await temp(), there = join(path, "b")
+    await writeFile(there, "theirs")
+    await expect(alsoCalled(join(path, "gone"), there, noLinks)).rejects.toThrow("ENOENT")
+    await writeFile(join(path, "a"), "ours")
+    await expect(alsoCalled(join(path, "a"), there, noLinks)).rejects.toThrow("EEXIST")
+    expect(await text(there)).toBe("theirs")
   })
   it("keeps the folder as open to others as it was", async () => {
     const path = await temp()

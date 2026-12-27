@@ -4,6 +4,7 @@ import { alwaysAllowed } from "../contexts/assistance/index.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { ConnectAssistant, WhatTheyDid, WhatTheyMay, WhatTools } from "./assistants.tsx"
 import { useOpenSettings } from "./open-settings.ts"
+import { Problem } from "./problem.tsx"
 import { type Session, useServices } from "./services.ts"
 import { TakeOut } from "./taking-out.tsx"
 import type { AtWealthsimpleNow } from "./use-wealthsimple.ts"
@@ -42,6 +43,7 @@ const Wealthsimple = ({ at }: { readonly at: AtWealthsimpleNow }) => {
     <div className="connection">
       <p className="who">{signedIn ? "Signed in." : "Not signed in."}</p>
       {signedIn && <div className="buttons"><Button className="button" isDisabled={at.isSyncing} onPress={at.onSignOut}>Sign out</Button></div>}
+      {at.problem !== undefined && <Problem text={at.problem} />}
     </div>
   )
 }

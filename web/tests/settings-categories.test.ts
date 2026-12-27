@@ -41,10 +41,10 @@ const small = homeWith({
 
 describe("the tree", () => {
   it("shows what's in use and what each comes to a month", () => {
-    expect(categoryRows(small, false).map((r) => [`${"  ".repeat(r.level - 1)}${r.category.name}`, ...r.tags, r.transactions, r.monthly === undefined ? "" : r.monthly / 100])).toEqual([
+    expect(categoryRows(small, false, today).map((r) => [`${"  ".repeat(r.level - 1)}${r.category.name}`, ...r.tags, r.transactions, r.monthly === undefined ? "" : r.monthly / 100])).toEqual([
       ["Home", 0, ""], ["  Utilities", 0, ""], ["    Power", 0, ""], ["Food", 0, 650], ["  Groceries", 2, 600], ["Fun", 1, ""], ["Salary", "Income", 0, ""], ["Gifts", "Irregular", 0, 25]
     ])
-    expect([categoryRows(small, true).at(-1)!.tags, howManyArchived(small)]).toEqual([["Archived"], 1])
+    expect([categoryRows(small, true, today).at(-1)!.tags, howManyArchived(small)]).toEqual([["Archived"], 1])
   })
   it("one says what it's for, what uses it, and where it can go", () => {
     const g = categoryView(small, groceries.id, today)!, f = categoryView(small, food.id, today)!
@@ -74,23 +74,26 @@ describe("changing it", () => {
   it("moves, changes a group's kind and colour, and trades places", () => {
     expect(categoryView(after(small, putInside(small, fun.id, food.id)), fun.id, today)!.level).toBe(2)
     expect(says(putInside(small, groceries.id, undefined))).toBe("Groceries is a group of its own now.")
-    expect(categoryRows(after(small, sayKindOfMoney(small, food.id, "irregular")), false).find((r) => r.category.id === food.id)!.tags).toEqual(["Irregular"])
+    expect(categoryRows(after(small, sayKindOfMoney(small, food.id, "irregular")), false, today).find((r) => r.category.id === food.id)!.tags).toEqual(["Irregular"])
     expect(categoryView(after(small, giveColour(small, food.id, "Food")), food.id, today)!.category).toMatchObject({ colorKey: "Food" })
     expect([colourOf("food"), colourOf("something"), colourChoices.length]).toEqual(["Food", "Fees", 11])
-    expect(categoryRows(after(small, nudgeCategory(small, fun.id, -1)), false).filter((r) => r.level === 1).map((r) => r.category.name)).toEqual(["Home", "Fun", "Food", "Salary", "Gifts"])
+    expect(categoryRows(after(small, nudgeCategory(small, fun.id, -1)), false, today).filter((r) => r.level === 1).map((r) => r.category.name)).toEqual(["Home", "Fun", "Food", "Salary", "Gifts"])
   })
   it("UB-48: a plan changes from this month on", () => {
     expect([planned(small, groceries.id, november), planned(small, groceries.id, december)]).toEqual([$(600), $(600)])
     const h = after(small, planMonthly(small, groceries.id, $(700), today, fresh()))
     expect([november, december, Days.addMonths(december, 1)].map((m) => planned(h, groceries.id, m))).toEqual([$(600), $(700), $(700)])
     expect(categoryView(h, groceries.id, today)!.plan).toMatchObject({ amount: $(700) })
+    // One that starts later isn't this month's.
+    const later = after(small, planMonthly(small, groceries.id, $(700), Days.addMonths(today, 1), fresh())), inRow = categoryRows(later, false, today).find((r) => r.category.id === groceries.id)!
+    expect([categoryView(later, groceries.id, today)!.plan, inRow.monthly]).toEqual([expect.objectContaining({ amount: $(600) }), $(600)])
     // Coffee in the sample household, as the Mac's own check has it.
     const sample = demo(), coffee = called(sample, "Coffee").id, less = after(sample, planMonthly(sample, coffee, $(40), today, fresh()))
     expect([november, december].map((m) => planned(less, coffee, m))).toEqual([$(70), $(40)])
   })
   it("archives one and brings it back; its history stays", () => {
     const h = after(small, archiveCategory(small, fun.id, true))
-    expect([categoryRows(h, false).some((r) => r.category.id === fun.id), register(h.ledger).filter((r) => r.category === fun.id).length]).toEqual([false, 1])
+    expect([categoryRows(h, false, today).some((r) => r.category.id === fun.id), register(h.ledger).filter((r) => r.category === fun.id).length]).toEqual([false, 1])
     expect(after(h, archiveCategory(h, fun.id, false)).ledger.categories).toEqual(small.ledger.categories)
     expect(says(archiveCategory(small, fun.id, true))).toBe("Archived Fun. It's hidden from menus and the budget; past transactions keep it.")
   })

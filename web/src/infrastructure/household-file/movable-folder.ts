@@ -49,7 +49,8 @@ const make = async (folder: string, name: string, holds: Buffer, hardLink: typeo
   } finally {
     await rm(temporary, { force: true })
   }
-  if ((await present(at))?.equals(holds)) return at
+  // One that can't be read isn't the same either.
+  if ((await present(at).catch(() => undefined))?.equals(holds)) return at
   await rm(at, { force: true })
   throw new Refused(`The copy in ${folder} didn't read back the same, so it was taken away and nothing moved.`)
 }

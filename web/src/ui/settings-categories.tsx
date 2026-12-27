@@ -113,7 +113,7 @@ const Editor = (of: OfCategory) => {
 
 export const CategoriesEditor = (of: OfSettings) => {
   const { household, session, today } = of, { fresh } = useServices(), [open, setOpen] = useState<CategoryId>(), [showsArchived, setShowsArchived] = useState(false), archived = howManyArchived(household)
-  const rows = useMemo(() => categoryRows(household, showsArchived), [household, showsArchived]), view = useMemo(() => (open === undefined ? undefined : categoryView(household, open, today)), [household, open, today])
+  const rows = useMemo(() => categoryRows(household, showsArchived, today), [household, showsArchived, today]), view = useMemo(() => (open === undefined ? undefined : categoryView(household, open, today)), [household, open, today])
   const show = (id: CategoryId | undefined) => {
     setOpen(id)
     whenFocusIsLost(() => document.getElementById(id === undefined ? "add-category" : `row-${id}`))
