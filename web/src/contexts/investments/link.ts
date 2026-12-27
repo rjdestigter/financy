@@ -77,7 +77,11 @@ export const WealthsimpleLink = Schema.Struct({
   tfsaRoom: opt(Cents),
   tfsaRoomYear: opt(Schema.Int),
   /** Every account ever listed, so a move from one that's gone is still told apart. */
-  seen: opt(Schema.Array(Schema.Struct({ id: Schema.String, type: Schema.String })))
+  seen: opt(Schema.Array(Schema.Struct({
+    id: Schema.String, type: Schema.String,
+    /** What its activity came to in the years that had any, which still counts once it can't be read any more. */
+    tax: opt(Schema.Array(TaxFigures))
+  })))
 })
 export type WealthsimpleLink = typeof WealthsimpleLink.Type
 
