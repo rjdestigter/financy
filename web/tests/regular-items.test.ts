@@ -227,6 +227,14 @@ describe("money between the accounts", () => {
     expect([tied(both).length, register(both.ledger).filter((r) => r.day === d("2026-12-16") as Day).every((r) => r.isMove && accountPostings(both.ledger.entries.find((e) => e.id === r.entry) as never).length === 2)]).toEqual([7, true])
   })
 
+  it("nor are payments of it from before or after its own rows", () => {
+    const paid = monthly(chequing, "VISA PAYMENT", -640, 12, 6, 11), hydro = monthly(chequing, "HYDRO PAYMENT", -88, 20, 6, 11)
+    const card = (day: string, dollars: number): Row => [visa, day, "PAYMENT - THANK YOU", dollars]
+    const short = home([...paid, ...hydro, card("2026-11-13", 640), [visa, "2026-11-08", "CORNER GROCER", -20]])
+    expect(found(short).map((i) => i.name)).toEqual(["Hydro Payment"])
+    // While the card's rows go on, one it doesn't have went elsewhere.
+    expect(found(home([...paid, ...hydro, card("2026-06-13", 640), [visa, "2026-06-08", "CORNER GROCER", -20]])).map((i) => i.name)).toEqual(["Visa Payment", "Hydro Payment"])
+  })
   it("rent and a pension that are as much aren't a transfer, once they've a category", () => {
     const rows = months.flatMap((m): ReadonlyArray<Row> => [[chequing, `2026-${pad(m)}-02`, "MAPLE PROPERTY RENT", -1000], [savings, `2026-${pad(m)}-02`, "MADE-UP PENSION", 1000]]), h = home(rows)
     expect(found(h).map((i) => i.flow.kind)).toEqual(["transfer"])
