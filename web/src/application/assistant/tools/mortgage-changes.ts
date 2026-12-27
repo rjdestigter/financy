@@ -150,9 +150,9 @@ const update = (given: Changing, asked: Asked) => Result.gen(function*() {
   // One that doesn't cover its interest never pays anything off: a figure was misread.
   const short = given.balance === undefined && given.payment === undefined ? undefined : uncoveredPayment(now, businessCalendar(h.daysOff))?.payment, interest = interestPerPayment(now)
   if (short && interest !== undefined) {
-    // The interest is told only of a balance that was sent, and a payment only when it's the one that was, or with reading on.
-    const isSent = short.from === from && short.amount === given.payment
-    return yield* refuse(`It doesn't work out${given.balance === undefined ? "" : `: each payment has about ${formatMoney(interest)} of interest in it`}, and ${
+    // With reading off, the interest is told only of a balance and a rate that were both sent, and a payment only when it's the one that was.
+    const isWorkable = given.balance !== undefined && (given.rate !== undefined || mayRead(asked)), isSent = short.from === from && short.amount === given.payment
+    return yield* refuse(`It doesn't work out${!isWorkable ? "" : `: each payment has about ${formatMoney(interest)} of interest in it`}, and ${
       mayRead(asked) || isSent ? `the payment of ${formatMoney(short.amount)} from ${mediumDate(short.from)}` : "a regular payment the app has"} doesn't cover it, so nothing would be paid off. Check the rate, the balance and the payment.`)
   }
   const [only] = all, list = all.map((o) => o.says).join(", ")
