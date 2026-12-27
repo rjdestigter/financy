@@ -61,6 +61,13 @@ describe("mark_paid", () => {
       expect(does(seeing, "mark_paid", which).text).toMatch(/^Marked Bow Valley Health as received: \+\$1,182\.35 into Everyday Chequing\. It was expected Dec 24, 2026\./)
     }
   })
+  it("asks which of two items with one name, unless only one is expected that day", () => {
+    const { items } = start.scheduling, telus = items.find((i) => i.name === "Telus")!, netflix = items.find((i) => i.name === "Netflix")!
+    const h = { ...start, scheduling: { ...start.scheduling, items: items.map((i) => (i === netflix ? { ...i, name: telus.name } : i)) } }
+    for (const tool of ["mark_paid", "skip_occurrence"] as const) expect(whyNot(h, tool, { name: "Telus" })).toMatch(/^More than one item is called “Telus”\. Say which occurrence with its `id`/)
+    expect(does(h, "skip_occurrence", { name: "Telus", due: "2026-12-11" }).text).toContain("Dec 11, 2026")
+    expect(does(h, "mark_paid", { id: expected(h, "Telus")[0]!.id }).ok).toBe(true)
+  })
   it("says why it can't", () => {
     expect(whyNot(start, "mark_paid", {})).toBe("It needs an `id` from get_calendar, or the item's `name`. Nothing was changed.")
     expect(whyNot(start, "mark_paid", { name: "Bell" })).toBe("Nothing expected is called “Bell”. Use the name as it is in the app's Scheduled list. Nothing was changed.")
@@ -319,6 +326,17 @@ describe("edit_transaction", () => {
     expect(byId(back.h, bank.row)).toMatchObject({ isMove: false, category: undefined, posting: { needsReview: true } })
     expect(whyNot(start, "edit_transaction", { id: row(start, "Sobeys").row, transfer: true })).toContain("is split into lines, each with its own category, so it can't be a transfer.")
   })
+  it("tells how much was kept back only with reading on", () => {
+    const moved = does(start, "record_transaction", { kind: "transfer", amount: 80, account: "High-Interest", toAccount: "Everyday Chequing" }), { ledger } = moved.h
+    const left = byId(moved.h, idIn(moved.text))!, was = ledger.entries.find((e) => e.id === left.entry)!
+    if (was.kind !== "recorded") throw new Error("It's one that was recorded.")
+    // A quarter of it never arrived.
+    const kept = left.amount / -4 as typeof left.amount, postings = was.postings.map((p) => (p.to === "account" && p.amount > 0 ? { ...p, amount: p.amount - kept as typeof p.amount } : p))
+    const h = { ...moved.h, ledger: { ...ledger, entries: ledger.entries.map((e) => (e === was ? { ...was, postings: [...postings, { to: "category" as const, category: ledger.categories.find((c) => c.role === "incomeTax")!.id, amount: kept }] } : e)) } }
+    const sent = { id: left.row, newAmount: 15 }
+    expect(whyNot(h, "edit_transaction", sent)).toBe("Part of it was kept back, such as tax, and `newAmount` isn't more than that part. The user can see it in the app. Nothing was changed.")
+    expect(whyNot(allowing(h, { reading: true }), "edit_transaction", sent)).toMatch(/^\$20\.00 of it was kept back/)
+  })
   it("sends what it doesn't change elsewhere, without listing that", () => {
     expect(whyNot(typed.h, "edit_transaction", { id, category: "Groceries" })).toBe("A transaction's category is changed with categorize_transaction; its lines in the app. Nothing was changed.")
     expect(Object.keys(inputSchema(tools.edit_transaction!.takes)["properties"] as object)).not.toContain("category")
@@ -332,6 +350,12 @@ describe("update_transaction", () => {
     expect(text).toMatch(/lines: “Oat milk”: renamed “.*” to “Oat milk”, category changed, quantity .* to 2 l/)
     expect(tell(h.ledger, shop.row)!.typed.lines![1]).toMatchObject({ amount: told()[1]!.amount, line: { name: "Oat milk", quantity: 2, unit: "l" } })
     expect(does(start, "update_transaction", { id: shop.row, editLines: [{ line: 2, category: "Coffee" }] }).text).toContain(`Changed the transaction: lines changed (${told().length} now).`)
+  })
+  it("changes a unit on a line without a quantity", () => {
+    const plain = does(seeing, "update_transaction", { id: shop.row, lines: [{ name: "Food", amount: -shop.amount / 100 }] }).h
+    const { h, text } = does(plain, "update_transaction", { id: shop.row, editLines: [{ line: 1, unit: "kg" }] })
+    expect(text).toContain("quantity none to kg")
+    expect(tell(h.ledger, shop.row)!.typed.lines![0]!.line.unit).toBe("kg")
   })
   it("replaces them all, when they add up", () => {
     const total = -shop.amount / 100, two = [{ name: "Food", amount: total + 5 }, { name: "Coupon", amount: -5 }]
