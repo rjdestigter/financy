@@ -153,6 +153,12 @@ describe("a deposit that comes in", () => {
       expect([dec(now, "2026-12-11"), partsOn(now, "2026-12-11")]).toEqual([undefined, [[[undefined, due, undefined]]]])
     })
   })
+  it("goes back to its payday when its statement was a bonus's by mistake", () => {
+    const wrong = download(filed(known(), bonus("2026-12-15", 3000, 650)), ["2026-12-15", "MAPLE WIDGETS PAYROLL", 2350]), of = (h: Household) => register(h.ledger).at(-1)!.posting.settles
+    const right = filed(wrong, statement("2026-12-15", ...usual))
+    expect([of(wrong), of(right), partsOn(right, "2026-12-15")]).toEqual([{ item: pay.id }, settling(pay, "2026-12-15"), [split]])
+    expect(expected(right).some((i) => i.nominal === d("2026-12-15"))).toBe(false)
+  })
   it("is what the forecast had when it's marked as received, in the pay's own lines", () => {
     const h = known(), next = expected(h)[0]!, now = does(h, markAsDone(h, next, d("2026-12-15"), fresh)).h
     const r = register(now.ledger).find((x) => x.posting.settles?.nominal === next.nominal)!
