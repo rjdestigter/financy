@@ -12,6 +12,8 @@ export type JsonSchema = Readonly<Record<string, unknown>>
 export interface Argument<A> {
   readonly schema: JsonSchema
   readonly isNeeded: boolean
+  /** It isn't listed: an assistant that sends it anyway is told what to do instead. */
+  readonly isUnlisted?: boolean
   /** `at` is where it is in what was sent: "lines[0].amount". */
   readonly read: (sent: unknown, at: string) => Result.Result<A, string>
 }
@@ -37,6 +39,10 @@ export const needed = <A>(of: Argument<A | undefined>, without?: string): Argume
   read: (sent, at) => Result.flatMap(of.read(sent, at), (a) => (a === undefined ? Result.fail(without ?? `It needs \`${at}\`.`) : Result.succeed(a)))
 })
 
+/** Something this tool doesn't take that an assistant may well send, with where it goes. */
+export const elsewhere = (told: string): Argument<undefined> =>
+  ({ schema: {}, isNeeded: false, isUnlisted: true, read: (sent) => (isLeftOut(sent) ? Result.succeed(undefined) : Result.fail(told)) })
+
 /** Text as it was sent, so an empty one clears what's there. */
 export const clearable = (description?: string): Argument<string | undefined> =>
   argument({ type: "string" }, description, "text", (sent) => (typeof sent === "string" ? sent.trim() : undefined))
@@ -48,6 +54,9 @@ export const text = (description?: string): Argument<string | undefined> => {
 
 export const day = (description = "yyyy-mm-dd"): Argument<Day | undefined> =>
   argument({ type: "string" }, description, "a date like 2026-12-15", (sent) => (typeof sent === "string" ? Days.fromIso(sent) : undefined))
+/** A day, or "none" for no such day. */
+export const dayOrNone = (description: string): Argument<Day | "none" | undefined> =>
+  argument({ type: "string" }, description, "a date like 2026-12-15, or \"none\"", (sent) => (typeof sent !== "string" ? undefined : sent.trim().toLowerCase() === "none" ? "none" : Days.fromIso(sent)))
 /** The first day of a month sent as "2026-12". Years far from any household's are a slip. */
 export const month = (description = "yyyy-mm"): Argument<Day | undefined> =>
   argument({ type: "string" }, description, "like 2026-12", (sent) =>
@@ -89,21 +98,27 @@ export const dayOfMonth = (description: string): Argument<number | "last" | unde
     return typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 31 ? n : undefined
   })
 
+const mostTold = 8
+/** What's wrong with several of a list is told at once, so it can be put right in one go. */
+const allOf = <A>(read: ReadonlyArray<Result.Result<A, string>>): Result.Result<ReadonlyArray<A>, string> => {
+  const wrong = read.flatMap((r) => (Result.isFailure(r) ? [r.failure] : []))
+  return wrong.length > 0 ? Result.fail(wrong.slice(0, mostTold).join(" ")) : Result.all(read)
+}
 export const listOf = <A>(of: Argument<A>, description?: string): Argument<ReadonlyArray<A> | undefined> => ({
   schema: { type: "array", items: of.schema, ...(description === undefined ? {} : { description }) }, isNeeded: false,
   read: (sent, at) => isLeftOut(sent) ? Result.succeed(undefined)
     : !Array.isArray(sent) ? Result.fail(`\`${at}\` should be a list.`)
-    : Result.all(sent.map((one, i) => of.read(one, `${at}[${i}]`)))
+    : allOf(sent.map((one, i) => of.read(one, `${at}[${i}]`)))
 })
-/** A few words or phrases, without the empty ones. */
+/** A few words or phrases, without the empty ones. One on its own will do. */
 export const phrases = (description: string): Argument<ReadonlyArray<string> | undefined> => {
   const any = listOf(needed(clearable()), description)
-  return { ...any, read: (sent, at) => Result.map(any.read(sent, at), (all) => all?.filter((t) => t !== "")) }
+  return { ...any, read: (sent, at) => Result.map(any.read(typeof sent === "string" ? [sent] : sent, at), (all) => all?.filter((t) => t !== "")) }
 }
 
 const schemaOfAll = (takes: Takes): JsonSchema => {
   const needs = Object.keys(takes).filter((k) => takes[k]!.isNeeded)
-  return { type: "object", ...(needs.length === 0 ? {} : { required: needs }), properties: Object.fromEntries(Object.entries(takes).map(([k, a]) => [k, a.schema])) }
+  return { type: "object", ...(needs.length === 0 ? {} : { required: needs }), properties: Object.fromEntries(Object.entries(takes).flatMap(([k, a]) => (a.isUnlisted ? [] : [[k, a.schema]]))) }
 }
 const readAll = <T extends Takes>(takes: T, sent: Readonly<Record<string, unknown>>, within = ""): Result.Result<Given<T>, string> =>
   Result.map(Result.all(Object.entries(takes).map(([k, a]) => Result.map(a.read(Object.hasOwn(sent, k) ? sent[k] : undefined, within + k), (value) => [k, value] as const))),

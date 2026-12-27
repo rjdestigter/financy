@@ -1,16 +1,16 @@
 import { Match, Result, Schema } from "effect"
 import {
-  type AccountId, type CatalogueItemId, type CategoryId, type Cents, Day, Days, type EntryId, type Moment, Money, remembered, type RowId, type ScheduledItemId
+  type AccountId, type CatalogueItemId, type CategoryId, type Cents, Day, Days, type EntryId, type LineId, type Moment, Money, remembered, type RowId, type ScheduledItemId
 } from "../../shared-kernel/index.ts"
 import { Account, type CardPaymentKey, type CardPaymentMove, groupOf, type KnownBalance, type CardHabit, isCash } from "./account.ts"
-import { Category, type CategoryRole, type NewCategory, problemWithNewCategory, withCategory } from "./category.ts"
+import { Category, type CategoryRole, type NewCategory, problemWithMoving, problemWithNewCategory, problemWithRenaming, withCategory, withCategoryMoved } from "./category.ts"
 import {
   accountPostings, areLinesChanged, type AccountPosting, type AdjustmentEntry, Entry, isBalanced, movements, type OpeningEntry,
   partsAddUp, type Posting, postingFor, type RecordedEntry, type RowPart, type Settles
 } from "./entry.ts"
 import { registerRows } from "./register.ts"
-import { type ReviewChoice, reviewed } from "./review.ts"
-import { billedAs, type BillSplit, type LineLink, type ReceiptSplit, relinked, splitBy, unsplit, withLinks, withoutReceipt } from "./splitting.ts"
+import { type ReviewChoice, reviewed, saidToMove } from "./review.ts"
+import { billedAs, type BillSplit, type LineLink, type ReceiptSplit, relinked, splitBy, unsplit, withLinesCalled, withLinks, withoutReceipt } from "./splitting.ts"
 
 /** The first thing that comes twice, if any. */
 const repeated = (ids: ReadonlyArray<string>): string | undefined => {
@@ -131,6 +131,10 @@ export const countsSinceKnown = (
 export type LedgerCommand =
   | { readonly kind: "openAccount"; readonly account: Account; readonly entry: EntryId }
   | { readonly kind: "addCategory"; readonly category: NewCategory }
+  /** What's filed under it, and what's inside it, stays with it. */
+  | { readonly kind: "renameCategory"; readonly category: CategoryId; readonly name: string }
+  /** `parent` undefined makes it a group of its own. */
+  | { readonly kind: "moveCategory"; readonly category: CategoryId; readonly parent: CategoryId | undefined }
   /** Files what the app works out under one that's here. No other has that job by then. */
   | { readonly kind: "giveRole"; readonly category: CategoryId; readonly role: CategoryRole }
   | { readonly kind: "recordEntry"; readonly entry: RecordedEntry; readonly adjustments: ReadonlyArray<EntryId> }
@@ -163,6 +167,8 @@ export type LedgerCommand =
     /** What the whole of it is under, where the parts don't say. */
     readonly filedUnder?: CategoryId
   }
+  /** Says that a row a bank reported is one side of a move between the household's own accounts, or that it isn't. */
+  | { readonly kind: "sayMove"; readonly row: RowId; readonly isMove: boolean }
   /** Other words for rows. Nothing else about them changes: one that waits to be looked at still does. */
   | { readonly kind: "renameRows"; readonly rows: ReadonlyArray<{ readonly row: RowId; readonly payee: string; readonly memo: string }> }
   /** Takes rows off the list to review, each group as chosen. What doesn't wait is left alone. */
@@ -177,6 +183,8 @@ export type LedgerCommand =
   | { readonly kind: "linkLines"; readonly links: ReadonlyArray<LineLink> }
   /** Lines that were one thing are another, or nothing known. Where they're filed stays. */
   | { readonly kind: "relinkLines"; readonly from: CatalogueItemId; readonly to: CatalogueItemId | undefined }
+  /** Gives lines a name, such as what the item they are is called. */
+  | { readonly kind: "renameLines"; readonly lines: ReadonlyArray<LineId>; readonly name: string }
   /** Entries that stood for an item's payment stand for the one due on another date now. */
   | { readonly kind: "restateSettled"; readonly item: ScheduledItemId; readonly entries: ReadonlyArray<{ readonly entry: EntryId; readonly nominal: Day }> }
   /** These items are gone: what stood for their payments stays, and stands for nothing. */
@@ -200,6 +208,8 @@ export type LedgerCommand =
 export type LedgerEvent =
   | { readonly kind: "accountOpened"; readonly account: Account; readonly opening: OpeningEntry }
   | { readonly kind: "categoryAdded"; readonly category: NewCategory }
+  | { readonly kind: "categoryRenamed"; readonly category: CategoryId; readonly name: string }
+  | { readonly kind: "categoryMoved"; readonly category: CategoryId; readonly parent: CategoryId | undefined }
   | { readonly kind: "roleGiven"; readonly category: CategoryId; readonly role: CategoryRole }
   | { readonly kind: "entryRecorded"; readonly entry: RecordedEntry }
   | { readonly kind: "entryRemoved"; readonly entry: EntryId }
@@ -219,7 +229,7 @@ export type LedgerEvent =
 export class LedgerRefusal extends Schema.TaggedError<LedgerRefusal>()("LedgerRefusal", {
   reason: Schema.Literals([
     "unbalanced", "tooManyAccounts", "noAccount", "unknownRow", "isMove", "unknownAccount", "unknownCategory", "alreadyThere", "missingId", "sameAccount", "otherGroup",
-    "notYet", "isImported", "badName", "notEstimated"
+    "notYet", "isImported", "badName", "cannotMove", "notEstimated"
   ]),
   message: Schema.String
 }) {}
@@ -513,6 +523,16 @@ const decideFileRow = (ledger: Ledger, { filedUnder: under, memo, parts, payee, 
   return Result.succeed([{ kind: "entryRestated", entry: filed(needsReview && !isFiled ? { ...mine, needsReview } : mine) }])
 }
 
+const decideSayMove = (ledger: Ledger, { isMove, row }: Extract<LedgerCommand, { kind: "sayMove" }>): Decision => {
+  const found = findRow(ledger, row)
+  if (!found) return notThere()
+  const { entry } = found
+  if (entry.isMove === isMove) return Result.succeed([])
+  if (accountPostings(entry).length > 1) return refuse("isMove", "Its other side is in another of your accounts, so it's a move between them.")
+  if (registerRows(entry)[0]!.parts.some((p) => p.line)) return refuse("isMove", "It's split into lines, each with its own category, so it can't be a transfer.")
+  return Result.succeed([{ kind: "entryRestated", entry: saidToMove(entry, row, isMove) }])
+}
+
 const decideSplitRow = (ledger: Ledger, { kind: _, ...split }: Extract<LedgerCommand, { kind: "splitRow" }>): Decision => {
   const found = findRow(ledger, split.row)
   if (!found) return notThere()
@@ -555,6 +575,14 @@ const decideRelinkLines = (ledger: Ledger, { from, to }: Extract<LedgerCommand, 
     const now = relinked(e, from, to)
     return now === e ? [] : [{ kind: "entryRestated", entry: now }]
   }))
+
+const decideRenameLines = (ledger: Ledger, { lines, name }: Extract<LedgerCommand, { kind: "renameLines" }>): Decision => {
+  const wanted = new Set(lines), called = name.trim()
+  return called === "" ? refuse("badName", "Give it a name.") : Result.succeed(recordedIn(ledger).flatMap((e): ReadonlyArray<LedgerEvent> => {
+    const now = withLinesCalled(e, wanted, called)
+    return now === e ? [] : [{ kind: "entryRestated", entry: now }]
+  }))
+}
 
 const decideSetCardPayment = (ledger: Ledger, { card, from, habit }: Extract<LedgerCommand, { kind: "setCardPayment" }>): Decision => {
   const payer = from === undefined ? undefined : findAccount(ledger, from)
@@ -600,6 +628,16 @@ const decideAddCategory = (ledger: Ledger, { category }: Extract<LedgerCommand, 
   return problem === undefined ? Result.succeed([{ kind: "categoryAdded", category }]) : refuse("badName", problem)
 }
 
+const decideRenameCategory = (ledger: Ledger, { category, name }: Extract<LedgerCommand, { kind: "renameCategory" }>): Decision => {
+  const problem = problemWithRenaming(ledger.categories, category, name)
+  return problem === undefined ? Result.succeed([{ kind: "categoryRenamed", category, name: name.trim() }]) : refuse("badName", problem)
+}
+
+const decideMoveCategory = (ledger: Ledger, { category, parent }: Extract<LedgerCommand, { kind: "moveCategory" }>): Decision => {
+  const problem = problemWithMoving(ledger.categories, category, parent)
+  return problem === undefined ? Result.succeed([{ kind: "categoryMoved", category, parent }]) : refuse("cannotMove", problem)
+}
+
 const decideGiveRole = (ledger: Ledger, { category, role }: Extract<LedgerCommand, { kind: "giveRole" }>): Decision =>
   !ledger.categories.some((c) => c.id === category) ? refuse("unknownCategory", "That category isn't there any more.")
     : ledger.categories.some((c) => c.role === role) ? refuse("alreadyThere", "Another category does that already.")
@@ -611,17 +649,21 @@ export const decide = (ledger: Ledger, command: LedgerCommand): Decision =>
     Match.discriminatorsExhaustive("kind")({
       openAccount: (c) => decideOpenAccount(ledger, c),
       addCategory: (c) => decideAddCategory(ledger, c),
+      renameCategory: (c) => decideRenameCategory(ledger, c),
+      moveCategory: (c) => decideMoveCategory(ledger, c),
       giveRole: (c) => decideGiveRole(ledger, c),
       recordEntry: (c) => decideRecordEntry(ledger, c),
       recordStatement: (c) => decideRecordStatement(ledger, c),
       removeRow: (c) => decideRemoveRow(ledger, c),
       fileRow: (c) => decideFileRow(ledger, c),
       renameRows: (c) => decideRenameRows(ledger, c),
+      sayMove: (c) => decideSayMove(ledger, c),
       splitRow: (c) => decideSplitRow(ledger, c),
       billRow: (c) => decideBillRow(ledger, c),
       unsplitRow: (c) => decideUnsplitRow(ledger, c),
       linkLines: (c) => decideLinkLines(ledger, c),
       relinkLines: (c) => decideRelinkLines(ledger, c),
+      renameLines: (c) => decideRenameLines(ledger, c),
       reviewRows: ({ choice, rows }) => (choice.kind === "category" && !ledger.categories.some((c) => c.id === choice.category)
         ? refuse("unknownCategory", "That category isn't there any more.")
         : Result.succeed(reviewed(ledger, new Set(rows), choice).map((entry): LedgerEvent => ({ kind: "entryRestated", entry })))),
@@ -645,6 +687,8 @@ const evolve = (ledger: Ledger, event: LedgerEvent): Ledger =>
         entries: [...ledger.entries, e.opening]
       }),
       categoryAdded: (e) => ({ ...ledger, categories: withCategory(ledger.categories, e.category) }),
+      categoryRenamed: ({ category, name }) => ({ ...ledger, categories: ledger.categories.map((c) => (c.id === category ? { ...c, name } : c)) }),
+      categoryMoved: ({ category, parent }) => ({ ...ledger, categories: withCategoryMoved(ledger.categories, category, parent) }),
       roleGiven: ({ category, role }) => ({ ...ledger, categories: ledger.categories.map((c) => (c.id === category ? { ...c, role } : c)) }),
       entryRecorded: (e) => ({ ...ledger, entries: [...ledger.entries, e.entry] }),
       entryRemoved: (e) => ({ ...ledger, entries: ledger.entries.filter((x) => x.id !== e.entry) }),

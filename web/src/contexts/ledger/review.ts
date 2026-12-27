@@ -39,6 +39,12 @@ const looked = (entry: RecordedEntry, row: RowId): RecordedEntry => ({
   })
 })
 
+/** The entry of a bank's row that's a move now, or isn't one any more. Then nobody has said what it was for, so it waits for that. */
+export const saidToMove = (entry: RecordedEntry, row: RowId, isMove: boolean): RecordedEntry => {
+  const now = looked(refiled(entry, row, { category: undefined, isMove }), row)
+  return isMove ? now : { ...now, postings: now.postings.map((p) => (p.to === "account" && p.row === row ? { ...p, needsReview: true } : p)) }
+}
+
 /** The entries that change when these rows are looked at, as chosen. Rows that don't wait are left alone. */
 export const reviewed = (ledger: Ledger, rows: ReadonlySet<RowId>, choice: ReviewChoice): ReadonlyArray<RecordedEntry> => {
   const changed = new Map<EntryId, RecordedEntry>(), entries = new Map(ledger.entries.flatMap((e) => (e.kind === "recorded" ? [[e.id, e] as const] : [])))

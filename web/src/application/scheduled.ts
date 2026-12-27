@@ -259,6 +259,10 @@ const carriedWords = ({ flow }: ScheduledItem) => ({ from, kind, to }: Carried):
   )
 }
 
+/** What other dates would take along of what was already dealt with, a sentence for each. */
+export const takenAlong = (h: Household, item: ScheduledItem, schedule: Schedule, today: Day): ReadonlyArray<string> =>
+  Result.match(changeDates(item, { kind: "changeDates", item: item.id, schedule, today }, schedulingFacts(h)), { onFailure: () => [], onSuccess: ({ carried }) => carried.map(carriedWords(item)) })
+
 /** Gives an item other dates, and says what went along. */
 export const rescheduled = (h: Household, item: ScheduledItemId, schedule: Schedule, today: Day): Dealing => {
   const now = h.scheduling.items.find((i) => i.id === item)

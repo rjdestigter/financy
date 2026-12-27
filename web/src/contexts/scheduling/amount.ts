@@ -61,6 +61,18 @@ export const withSeasonAdded = (seasons: ReadonlyArray<Season>): ReadonlyArray<S
 export const inTwoSeasons = (seasons: ReadonlyArray<Season>): ReadonlyArray<number> =>
   months.map((_, i) => i + 1).filter((m) => seasons.filter((s) => covers(s, m)).length > 1)
 
+/**
+ * The amount with another one from a day on, for an item that starts on `start`. Undefined for one that goes by the season, which has no
+ * one amount to change from.
+ */
+export const amountFrom = (a: Amount, start: Day, from: Day, amount: Cents): Amount | undefined => {
+  if (a.kind === "seasonal") return undefined
+  // Until the first change it's what that one says.
+  const first: AmountStep = { from: start, amount: amountOn(a, start) }, before = a.kind === "steps" && a.steps.some((s) => s.from <= start) ? a.steps : [first, ...(a.kind === "steps" ? a.steps : [])]
+  const kept = before.filter((s) => s.from < from).toSorted((x, y) => x.from - y.from)
+  return kept.length === 0 ? { kind: "fixed", amount } : { kind: "steps", steps: [...kept, { from, amount }] }
+}
+
 /** One figure for it: what it is, what a month of the year comes to on average, or what it is in the end. */
 export const typicalAmount = (a: Amount): Cents =>
   Match.value(a).pipe(

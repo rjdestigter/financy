@@ -21,6 +21,16 @@ export const movedInto = (budget: Budget, target: AdjustmentTarget, month: Day):
   return Money.sum(bookOf(budget).adjustments.flatMap((a) => (a.month === first && isSameTarget(a.target, target) ? [a.amount] : [])))
 }
 
+/** Whether two books come to the same, however it was moved. */
+export const hasSameTotals = (a: Budget, b: Budget): boolean => {
+  const totals = ({ adjustments, closed }: Book) => {
+    const byTarget = Map.groupBy(adjustments, ({ month, target }) => [month, target.kind, target.kind === "room" ? "" : target.category].join())
+    const sums = [...byTarget].flatMap(([at, all]) => { const sum = Money.sum(all.map((x) => x.amount)); return sum === 0 ? [] : [`${at}:${sum}`] })
+    return JSON.stringify([sums.toSorted(), closed])
+  }
+  return totals(bookOf(a)) === totals(bookOf(b))
+}
+
 /**
  * The make-ups: what a plan set over covering added, so that its month shows the amount that was typed. They're the only ones
  * made alone, since covering and closing always make at least two.

@@ -210,7 +210,7 @@ export const moveThisOne = (h: Household, shown: ForecastItem, to: Day, today: D
 // ── By itself ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The note on what the app recorded by itself. */
-const recordedByItself = "Recorded automatically"
+export const recordedByItself = "Recorded automatically"
 
 interface Run {
   readonly h: Household

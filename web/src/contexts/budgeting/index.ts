@@ -1,5 +1,5 @@
 export * from "./budget.ts"
-export { closing, firstOpenMonth, isClosed, movedInto, room } from "./book.ts"
+export { closing, firstOpenMonth, hasSameTotals, isClosed, movedInto, room } from "./book.ts"
 export { type BudgetingCommand, BudgetingRefusal, type CloseTo, handleBudgeting, hasPlanFrom } from "./changing.ts"
 export { type Counted, type CountedPart, nothingCounted, type SavingsMove } from "./counted.ts"
 export * from "./month.ts"

@@ -23,11 +23,12 @@ export interface Told {
   /** What the person reads. */
   readonly did: string | undefined
 }
+/** Never the same twice, as in the app. */
+let ids = 0
 export const call = (h: Household, tool: ToolName, sent: unknown = {}, on = "2026-12-07", learnsRules = true): Told => {
-  let n = 0
   const called = callTool(tool, sent, {
     household: h, today: d(on), dayOf, assistant: "Claude", learnsRules,
-    fresh: { now: ((d(on) - d("2001-01-01")) * 86_400 + 43_200) as Moment, id: () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}` }
+    fresh: { now: ((d(on) - d("2001-01-01")) * 86_400 + 43_200) as Moment, id: () => `00000000-0000-4000-8000-${String(++ids).padStart(12, "0")}` }
   })
   if (called.kind !== "answered") return { ok: false, text: called.text, h, did: undefined }
   const { change: made, text } = called.answer

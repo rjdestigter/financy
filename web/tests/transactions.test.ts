@@ -51,6 +51,19 @@ describe("typing one in", () => {
       .map((t) => last(after(h, recordTransaction(h, t, today, fresh()))).payee)
     expect(names).toEqual(["Groceries", "Spending", "Money in"])
   })
+  it("is the scheduled payment it fits, filed like it, once", () => {
+    const a = chequing(), b = savings(), gym = bill("Gym", 45, monthly(9), a, { category: food }), aside = transfer("Set aside", 200, monthly(10), a, b), h = home([a, b], [gym, aside])
+    const expected = (h: Household) => householdForecast(h, today).items.filter((i) => i.source.kind === "scheduled" && i.nominal <= today).map((i) => i.name), typed = spent(a, { payee: "Gym", amount: $(45), category: undefined })
+    expect(expected(h)).toEqual(["Gym", "Set aside"])
+    const doing = recordTransaction(h, typed, today, fresh()), paid = after(h, doing)
+    expect(Result.getOrThrow(doing).says).toBe("Recorded Gym: −$45.00 from Chequing on Dec 9, 2026. Counts as Gym on Dec 9, 2026, so it comes off the forecast.")
+    expect([expected(paid), tell(paid.ledger, rowOf(paid))!.typed.category]).toEqual([["Set aside"], food])
+    expect(opened(after(paid, recordTransaction(paid, typed, today, fresh()))).settles).toBeUndefined()
+    // Neither another kind nor another account to go to is the scheduled one.
+    const move = spent(a, { kind: "transfer", to: b.id, amount: $(200), payee: "Set aside", category: undefined })
+    expect(expected(after(paid, recordTransaction(paid, { ...move, kind: "spending", to: undefined }, today, fresh())))).toEqual(["Set aside"])
+    expect(expected(after(paid, recordTransaction(paid, move, today, fresh())))).toEqual([])
+  })
   it("not for nothing, not in the future, and not to the same account", () => {
     const a = chequing(), h = home([a])
     const say = (more: Partial<TypedIn>) => why(recordTransaction(h, spent(a, more), today, fresh()))
@@ -85,6 +98,9 @@ describe("changing one", () => {
     const opened = tell(paid.ledger, accountPostings(last(paid))[1]!.row)!
     expect(opened.typed).toMatchObject({ kind: "transfer", account: a.id, to: car.id, amount: $(150) })
     expect(standsFor(paid, opened)).toBe("Counts as Car payment on Dec 10, 2026, so it comes off the forecast.")
+    // Typed in, it's filed the same.
+    const [typedIn] = accountPostings(last(after(h, recordTransaction(h, spent(a, { kind: "transfer", to: car.id, amount: $(150), day: today, payee: "Car payment", category: undefined }), today, fresh()))))
+    expect([typedIn!.filedUnder, typedIn!.settles]).toEqual([loans, accountPostings(last(paid))[0]!.settles])
     const noted = after(paid, changeTransaction(paid, opened, { ...opened.typed, memo: "early" }, today, fresh()))
     const [left, arrived] = accountPostings(last(noted))
     expect([left!.filedUnder, left!.settles?.item, arrived!.filedUnder]).toEqual([loans, h.scheduling.items[0]!.id, undefined])

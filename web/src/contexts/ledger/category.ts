@@ -112,6 +112,40 @@ export const problemWithNewCategory = (categories: ReadonlyArray<Category>, { na
 
 const colours = ["Income", "Mortgage", "Loans", "Home", "Irregular", "Utilities", "Food", "Gifts & donations", "Health", "Subscriptions", "Fees"]
 
+// ── Another name, another place ─────────────────────────────────────────────────────────────────────────────────────
+
+/** As they are, but with this one's name out of the way, so a check of names doesn't find itself. */
+const nameless = (categories: ReadonlyArray<Category>, id: CategoryId): ReadonlyArray<Category> => categories.map((c) => (c.id === id ? { ...c, name: "" } : c))
+const parentOf = (c: Category): CategoryId | undefined => (c.kind === "inside" ? c.parent : undefined)
+const notThere = "That category isn't there any more."
+
+/** Why a category can't be called that where it is. Undefined when it can. */
+export const problemWithRenaming = (categories: ReadonlyArray<Category>, id: CategoryId, name: string): string | undefined => {
+  const it = categories.find((c) => c.id === id)
+  return it ? problemWithNewCategory(nameless(categories, id), { name, parent: parentOf(it) }) : notThere
+}
+
+/** Why a category, with everything inside it, can't go there: `parent` undefined is a group of its own. Undefined when it can. */
+export const problemWithMoving = (categories: ReadonlyArray<Category>, id: CategoryId, parent: CategoryId | undefined): string | undefined => {
+  const it = categories.find((c) => c.id === id), up = lineage(categories), inside = insideOf(categories, id)
+  if (!it) return notThere
+  if (parent === id || inside.some((c) => c.id === parent)) return `${it.name} can't go inside itself.`
+  const levels = Math.max(...[it, ...inside].map((c) => up(c.id).length)) - up(id).length + 1
+  if (parent !== undefined && up(parent).length + levels > mostLevels) return `That would make more than ${mostLevels} levels, like Utilities › Electricity › Usage.`
+  return problemWithNewCategory(nameless(categories, id), { name: it.name, parent })
+}
+
+/** The categories with one in another place, after the last that's there, and everything inside it along. A group of its own stays the colour and the kind of money it was. */
+export const withCategoryMoved = (categories: ReadonlyArray<Category>, id: CategoryId, parent: CategoryId | undefined): ReadonlyArray<Category> => {
+  const it = categories.find((c) => c.id === id)!, along = new Set([id, ...insideOf(categories, id).map((c) => c.id)]), top = lineage(categories)(id).at(-1)
+  const same = { id, name: it.name, ...(it.archived === undefined ? {} : { archived: it.archived }), ...(it.role === undefined ? {} : { role: it.role }) }
+  const moved: Category = parent !== undefined ? { kind: "inside", ...same, parent }
+    : top?.kind === "top" ? { kind: "top", ...same, isIncome: top.isIncome, isIrregular: top.isIrregular, colorKey: top.colorKey } : it
+  const rest = categories.filter((c) => !along.has(c.id)), group = new Set(parent === undefined ? [] : [parent, ...insideOf(rest, parent).map((c) => c.id)])
+  const at = parent === undefined ? rest.length : rest.findLastIndex((c) => group.has(c.id)) + 1
+  return rest.toSpliced(at, 0, ...categories.flatMap((c) => (c.id === id ? [moved] : along.has(c.id) ? [c] : [])))
+}
+
 /** The categories with one more: after the last of its group, or at the end, in a colour no other group has yet. */
 export const withCategory = (categories: ReadonlyArray<Category>, { id, name, parent, role }: NewCategory): ReadonlyArray<Category> => {
   const doing = role === undefined ? {} : { role }

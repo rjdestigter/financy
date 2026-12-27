@@ -197,6 +197,13 @@ describe("the desk", () => {
     expect(all.every((a) => a.ok)).toBe(true)
     expect(assistanceIn(at).activity).toMatchObject([{ times: 5 }])
   })
+  it("doesn't pass on what went wrong inside, which can have a figure in it", async () => {
+    const { session } = open(reading), said = vi.spyOn(console, "error").mockImplementation(() => undefined), wrong = new RangeError("123.45 is too much")
+    const desk = openDesk({ session, today: () => { throw wrong }, dayOf: () => d("2026-12-07"), learnsRules: () => true, callForAttention: () => undefined, fresh: () => ({ now: 0 as Moment, id: () => "x" }) })
+    const told = JSON.parse(await desk.answer("{\"tool\":\"list_items\",\"relay\":2}")) as { readonly ok: boolean; readonly text: string }
+    expect([told.ok, told.text.includes("123.45"), said.mock.calls]).toEqual([false, false, [[wrong]]])
+    said.mockRestore()
+  })
   it("says so when there's no household, or it can't be read", async () => {
     const { session } = { session: createActor(sessionMachine, { input: { open: async () => undefined, save: async () => undefined, putInPlace: async () => undefined, fileNow: async () => "same" as const, whatFollows: () => undefined } }).start() }
     const desk = openDesk({ session, today: () => d("2026-12-07"), dayOf: () => d("2026-12-07"), learnsRules: () => true, callForAttention: () => undefined, fresh: () => ({ now: 0 as Moment, id: () => "x" }) })

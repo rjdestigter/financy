@@ -131,14 +131,26 @@ export const withLinks = (entry: RecordedEntry, links: ReadonlyMap<LineId, LineL
   return parts.every((p, i) => p === r.parts[i]) ? entry : madeUpOf(entry, r.row, parts)
 }
 
-/** The entry with its lines of one item known as another, or as nothing. The same one when it has none. */
-export const relinked = (entry: RecordedEntry, from: CatalogueItemId, to: CatalogueItemId | undefined): RecordedEntry => {
-  const now = (line: Line): Line => {
-    if (line.item !== from) return line
-    const { item: _, ...rest } = line
-    return to === undefined ? rest : { ...rest, item: to }
+/** The entry with each of its lines as `now` has it. The same one when that changes none. */
+const withLines = (entry: RecordedEntry, now: (line: Line) => Line): RecordedEntry => {
+  const same = <P extends { readonly line?: Line }>(p: P): P => {
+    const line = p.line && now(p.line)
+    return line === p.line ? p : { ...p, line }
   }
-  const has = entry.postings.some((p) => (p.to === "account" ? p.parts?.some((x) => x.line?.item === from) : p.to !== "equity" && p.line?.item === from))
-  return has ? { ...entry, postings: entry.postings.map((p) =>
-    p.to === "account" ? (p.parts ? { ...p, parts: p.parts.map((x) => (x.line ? { ...x, line: now(x.line) } : x)) } : p) : p.to !== "equity" && p.line ? { ...p, line: now(p.line) } : p) } : entry
+  const postings = entry.postings.map((p) => {
+    if (p.to === "equity") return p
+    if (p.to !== "account") return same(p)
+    const parts = p.parts?.map(same)
+    return !parts || parts.every((x, i) => x === p.parts![i]) ? p : { ...p, parts }
+  })
+  return postings.every((p, i) => p === entry.postings[i]) ? entry : { ...entry, postings }
 }
+
+/** The entry with its lines of one item known as another, or as nothing. */
+export const relinked = (entry: RecordedEntry, from: CatalogueItemId, to: CatalogueItemId | undefined): RecordedEntry => withLines(entry, (line) => {
+  if (line.item !== from) return line
+  const { item: _, ...rest } = line
+  return to === undefined ? rest : { ...rest, item: to }
+})
+export const withLinesCalled = (entry: RecordedEntry, lines: ReadonlySet<LineId>, name: string): RecordedEntry =>
+  withLines(entry, (line) => (lines.has(line.id) && line.name !== name ? { ...line, name } : line))

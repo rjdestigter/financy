@@ -25,6 +25,8 @@ export interface NewRow {
   readonly row: FileRow
   readonly account: Account
   readonly fingerprint: string
+  /** The balance that comes with it has it in it, whenever someone typed it in. */
+  readonly isInBalance?: boolean
 }
 
 export interface StatementEntries {
@@ -56,13 +58,14 @@ const recognisables = (h: Household, account: AccountId, first: Day, last: Day):
     payments: paymentsNear(item, first, last, calendar, (payment) => size(item, payment)?.amount ?? scheduledAmount(item, payment.nominal, inflation))
   }))
   if (mortgage?.payFromAccountID !== account) return items
-  const due = (schedule: typeof mortgage.paymentSchedule, amountOf: (nominal: Day) => Cents) =>
+  const due = (schedule: typeof mortgage.paymentSchedule, amountOf: (on: { readonly nominal: Day; readonly actual: Day }) => Cents) =>
     occurrences(schedule, Days.addDays(first, -recognisedFrom), Days.addDays(last, recognisedThrough), calendar)
-      .map((o) => ({ nominal: o.nominal, turn: o.turn, days: [o.actual], amount: Money.negate(amountOf(o.nominal)) }))
+      .map((o) => ({ nominal: o.nominal, turn: o.turn, days: [o.actual], amount: Money.negate(amountOf(o)) }))
   return [
     ...items,
-    { key: mortgage.paymentRuleID, matchText: mortgage.paymentMatchText, isRough: false, payments: due(mortgage.paymentSchedule, (d) => paymentOn(mortgage, d)?.amount ?? Money.zero) },
-    ...mortgage.extras.map((x): Recognisable => ({ key: x.id, matchText: x.matchText, isRough: true, payments: due(x.schedule, (d) => amountOn(x.amount, d)) }))
+    // The amount in force on the day it's made, as the forecast has it.
+    { key: mortgage.paymentRuleID, matchText: mortgage.paymentMatchText, isRough: false, payments: due(mortgage.paymentSchedule, ({ actual }) => paymentOn(mortgage, actual)?.amount ?? Money.zero) },
+    ...mortgage.extras.map((x): Recognisable => ({ key: x.id, matchText: x.matchText, isRough: true, payments: due(x.schedule, ({ nominal }) => amountOn(x.amount, nominal)) }))
   ]
 }
 
@@ -78,6 +81,33 @@ export const whatItSettles = (h: Household, r: RegisterRow): Settles | undefined
   const between = betweenPaydays(h, { account: r.account, amount: r.amount, day: r.day, words }, forNoPayday(others), isPaid)
   if (between) return between
   return recognise({ day: r.day, amount: r.amount, words }, recognisables(h, r.account, r.day, r.day), isPaid)
+}
+
+/** One that pays a bill to the cent was for what that charged, and a deposit that's what a pay statement left is made of its lines. Unless someone said what it was for. */
+const itemised = (h: Household, entry: RecordedEntry, row: RowId, settles: Settles, id: Fresh["id"]): RecordedEntry => {
+  const own = registerRows(entry).find((r) => r.row === row)!, { item, nominal } = settles, bill = statedOn(h, settles, own) ?? (nominal === undefined ? undefined : chargedOn(h, item, nominal))
+  return !bill || own.isMove || !paysInFull(own.amount, bill.amount) || own.parts.some((p) => p.line) || own.posting.hasOwnLines ? entry
+    : billedAs(entry, own.posting, { category: h.scheduling.items.find((i) => i.id === item)?.category, lines: asLines(bill.charges, id) })
+}
+
+/**
+ * What someone typed in, as the scheduled payment it turns out to be, which then isn't expected any more. Only one of its own kind: a transfer
+ * goes to the account the schedule says. It's filed like the scheduled one when nobody said where it goes.
+ */
+export const asScheduled = (h: Household, entry: RecordedEntry, { id }: Fresh): RecordedEntry => {
+  const rows = registerRows(entry), r = rows[0]!, to = rows[1]?.account
+  const flows = new Map(h.scheduling.items.map((i) => [i.id, i.flow])), isAlike = ({ key }: Recognisable): boolean => {
+    const flow = flows.get(key)
+    return flow !== undefined && (flow.kind === "transfer" ? entry.isMove && flow.to === to : !entry.isMove)
+  }
+  const all = register(h.ledger), words = `${r.payee} ${r.memo}`, done = all.flatMap((x) => x.posting.settles ?? []), isPaid = (key: ScheduledItemId, { nominal, turn }: PaymentOn): boolean => turn <= done.filter((s) => s.item === key && s.nominal === nominal).length
+  const settles = betweenPaydays(h, { account: r.account, amount: r.amount, day: r.day, words }, forNoPayday(all), isPaid) ?? recognise({ day: r.day, amount: r.amount, words }, recognisables(h, r.account, r.day, r.day).filter(isAlike), isPaid)
+  if (!settles) return entry
+  const category = h.scheduling.items.find((i) => i.id === settles.item)?.category
+  const isAsTyped = category === undefined || r.category !== undefined || r.parts.some((p) => p.category !== undefined), filed = isAsTyped || entry.isMove ? entry : refiled(entry, r.row, { category, isMove: false })
+  // A move, such as a loan's payment, is filed on the side that left, as when it's marked as paid.
+  const own = { settles, ...(!isAsTyped && entry.isMove ? { filedUnder: category } : {}) }
+  return itemised(h, { ...filed, postings: filed.postings.map((p) => (p.to === "account" && p.row === r.row ? { ...p, ...own } : p)) }, r.row, settles, id)
 }
 
 /** What a scheduled item, the mortgage's payment or an extra one is known by on a statement. */
@@ -164,10 +194,7 @@ export const statementEntries = (h: Household, rows: ReadonlyArray<NewRow>, { id
         }
       }
     })()
-    // One that pays a bill to the cent was for what that charged, and a deposit that's what a pay statement left is made of its lines. Unless someone said what it was for.
-    const bill = settles === undefined ? undefined : statedOn(h, settles, { account: account.id, amount: row.amount, day: row.day }) ?? (settles.nominal === undefined ? undefined : chargedOn(h, settles.item, settles.nominal)), own = registerRows(stands.entry).find((r) => r.row === stands.row)!
-    const base = !bill || own.isMove || !paysInFull(row.amount, bill.amount) || own.parts.some((p) => p.line) || own.posting.hasOwnLines ? stands
-      : { ...stands, entry: billedAs(stands.entry, own.posting, { category: item?.category, lines: asLines(bill.charges, id) }) }
+    const base = settles === undefined ? stands : { ...stands, entry: itemised(h, stands.entry, stands.row, settles, id) }
     const needsReview = !isFiled(registerRows(base.entry).find((r) => r.row === base.row)!)
     // What a rule filed waits for a look, unless a person had filed it or it was settled when it was scheduled.
     const awaitingReview = !needsReview && filedBy !== undefined && settles === undefined && !isDebtOfHome && !keeps
@@ -175,8 +202,8 @@ export const statementEntries = (h: Household, rows: ReadonlyArray<NewRow>, { id
       ...base.entry,
       postings: base.entry.postings.map((p) => {
         if (p.to !== "account" || p.row !== base.row) return p
-        const { awaitingReview: _, needsReview: __, ...posting } = p
-        return { ...posting, ...(needsReview ? { needsReview } : {}), ...(awaitingReview ? { awaitingReview } : {}) }
+        const { awaitingReview: _, needsReview: __, recordedAt, ...posting } = p
+        return { ...posting, ...(recordedAt === undefined || given.isInBalance ? {} : { recordedAt }), ...(needsReview ? { needsReview } : {}), ...(awaitingReview ? { awaitingReview } : {}) }
       })
     })
     return { entry: base.entry.id, row: base.row, isMatched: settles !== undefined }

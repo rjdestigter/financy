@@ -5,6 +5,7 @@ import {
 } from "../contexts/ledger/index.ts"
 import { type Day, Days, type EntryId, Money, type RowId } from "../shared-kernel/index.ts"
 import { type Dealt, type Fresh, NotDealt } from "./dealing.ts"
+import { asScheduled } from "./statement-entries.ts"
 
 /*
  * Transactions someone types in, changes or takes out. What a statement said stays as the bank said it: only what it was
@@ -27,13 +28,13 @@ export const openTransaction = (h: Household, row: RowId): Told | undefined => t
 export const recordTransaction = (h: Household, typed: TypedIn, today: Day, fresh: Fresh): Doing => {
   const wrong = problemWith(h.ledger, typed, today)
   if (wrong) return refuse(wrong.message)
-  const entry = entryTyped(h.ledger, typed, typedIds(fresh))
+  const entry = asScheduled(h, entryTyped(h.ledger, typed, typedIds(fresh)), fresh), settles = accountPostings(entry).find((p) => p.settles)?.settles
   const amount = typed.kind === "moneyIn" ? typed.amount : Money.negate(typed.amount)
   const name = findAccount(h.ledger, typed.account)?.name ?? "its account"
   return Result.succeed({
     command: recording(entry, fresh),
     says: `Recorded ${entry.payee}: ${Money.formatMoney(amount, { sign: true })} ${amount > 0 ? "into" : "from"} ${name} ${
-      typed.day === today ? "today" : `on ${Days.mediumDate(typed.day)}`}.`
+      typed.day === today ? "today" : `on ${Days.mediumDate(typed.day)}`}.${settles ? ` ${standsFor(h, { settles })}` : ""}`
   })
 }
 
@@ -99,7 +100,7 @@ export const beforeDeleting = ({ entry, isImported }: Told): string =>
     : `Balances go back to what they were without it.${accountPostings(entry).length > 1 ? " Both sides of the transfer are removed." : ""}`
 
 /** The scheduled payment one stands for, in words. */
-export const standsFor = (h: Household, { settles }: Told): string | undefined => {
+export const standsFor = (h: Household, { settles }: Pick<Told, "settles">): string | undefined => {
   const item = settles && h.scheduling.items.find((i) => i.id === settles.item)
   return item && `Counts as ${item.name}${settles.nominal === undefined ? "" : ` on ${Days.mediumDate(settles.nominal)}`}, so it comes off the forecast.`
 }
