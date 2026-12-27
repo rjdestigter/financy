@@ -40,7 +40,8 @@ export const spendingAccount = (h: Household, replaced: ReadonlyArray<Estimate>)
 
 /** How a forecast spends day to day, given what's scheduled in it. Undefined when nothing is planned: the estimates are spent. */
 export const followedBy = (h: Household, today: Day, through: Day, inflation: number) => (expected: ReadonlyArray<ForecastItem>): DayToDay | undefined => {
-  if (h.budget.plans.length === 0) return undefined
+  // Covering or closing a month can plan a category that has no plan of its own.
+  if (h.budget.plans.length === 0 && h.budget.book === undefined) return undefined
   const estimates = estimatesOf(h, today, inflation), without = (gone: ReadonlySet<ScheduledItemId>) => expected.filter((i) => i.source.kind !== "scheduled" || !gone.has(i.source.item))
   const about = { budget: h.budget, facts: budgetFacts(h), today, recordedIn: recordedIn(h), setIn: setIn(h, today) }
   // Without them, or one that's filed under a plan would count against it twice.
