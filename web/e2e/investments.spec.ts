@@ -52,8 +52,9 @@ test("which account first opens and folds", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "How people often choose" })).toBeVisible()
 })
 
-test("Wealthsimple is only signed in to in the desktop app, and what it keeps can be changed here", async ({ page }) => {
+test("Wealthsimple is only signed in to in the desktop app, and what it keeps can be changed in Settings", async ({ page }) => {
   await open(page)
+  await page.locator(".screens").getByRole("button", { name: "Settings", exact: true }).click()
   const section = page.getByRole("region", { name: "Wealthsimple", exact: true }).first()
   await expect(section).toContainText("Signing in to Wealthsimple takes Financy's desktop app.")
   await expect(section.getByRole("button", { name: /Sign in|Sync now/ })).toHaveCount(0)

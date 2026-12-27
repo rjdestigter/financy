@@ -31,8 +31,8 @@ const start = async (folder: string, address?: string) => {
   page.setDefaultTimeout(8000)
   return { app, page }
 }
-const toInvestments = async (page: Page) => {
-  await page.locator(".screens").getByRole("button", { name: "Investments", exact: true }).click()
+const toWealthsimple = async (page: Page) => {
+  await page.locator(".screens").getByRole("button", { name: "Settings", exact: true }).click()
   return page.getByRole("region", { name: "Wealthsimple", exact: true }).first()
 }
 const world = (): World => ({
@@ -44,7 +44,7 @@ const world = (): World => ({
 test("signing in with a password and a code syncs, and signing out keeps what was read", async () => {
   const folder = await mkdtemp(join(tmpdir(), "financy-e2e-")), there = await serve(world()), { app, page } = await start(folder, there.address)
   await page.getByRole("button", { name: "Try a sample household" }).click()
-  const section = await toInvestments(page), banner = page.locator(".banner .message"), dialog = page.getByRole("dialog")
+  const section = await toWealthsimple(page), banner = page.locator(".banner .message"), dialog = page.getByRole("dialog")
   await expect(section).toContainText("Not connected.")
   await section.getByRole("button", { name: "Sign in to Wealthsimple…" }).click()
   await dialog.getByRole("radio", { name: "Email and password" }).click()
@@ -106,7 +106,7 @@ test("signing in with a password and a code syncs, and signing out keeps what wa
 test("a passkey signs in by way of the browser, and a sign-in elsewhere isn't this household's", async () => {
   const folder = await mkdtemp(join(tmpdir(), "financy-e2e-")), there = await serve(world()), { app, page } = await start(folder, there.address)
   await page.getByRole("button", { name: "Try a sample household" }).click()
-  const section = await toInvestments(page), dialog = page.getByRole("dialog"), clipboard = () => app.evaluate(({ clipboard }) => clipboard.readText())
+  const section = await toWealthsimple(page), dialog = page.getByRole("dialog"), clipboard = () => app.evaluate(({ clipboard }) => clipboard.readText())
   await section.getByRole("button", { name: "Sign in to Wealthsimple…" }).click()
   await dialog.getByRole("button", { name: "Copy the snippet" }).click()
   await dialog.getByRole("button", { name: "Paste and sign in" }).click()
@@ -142,7 +142,7 @@ test("RI-83: a redirect to anywhere else isn't followed, and a copy for checks r
   for (const address of [`http://127.0.0.1:${(sends.address() as AddressInfo).port}`, undefined]) {
     const folder = await mkdtemp(join(tmpdir(), "financy-e2e-")), { app, page } = await start(folder, address)
     await page.getByRole("button", { name: "Try a sample household" }).click()
-    const section = await toInvestments(page), dialog = page.getByRole("dialog")
+    const section = await toWealthsimple(page), dialog = page.getByRole("dialog")
     await section.getByRole("button", { name: "Sign in to Wealthsimple…" }).click()
     await dialog.getByRole("button", { name: "Copy the snippet" }).click()
     await expect(dialog.getByRole("alert")).toContainText("Wealthsimple couldn't be reached.")
