@@ -5,7 +5,7 @@ import {
   type RowPart, type Settles
 } from "../ledger/index.ts"
 import type { MortgageSplit } from "../mortgage/index.ts"
-import type { ForecastItem } from "./item.ts"
+import { isOfThePlan, type ForecastItem } from "./item.ts"
 import { keepsTax, withTax } from "./money-out.ts"
 
 /*
@@ -22,9 +22,9 @@ export const verbOf = (ledger: Ledger, item: ForecastItem): Verb => {
   return item.isTransfer && !(to && isDebt(to)) ? "done" : "paid"
 }
 
-/** Interest comes with a statement, tax with its withdrawal, an RRSP contribution with its pay, everyday spending as it's spent, and what has left was recorded or is in a balance already. */
+/** Interest comes with a statement, tax with its withdrawal, what the plan brings is nobody's to mark, an RRSP contribution with its pay, everyday spending as it's spent, and what has left was recorded or is in a balance already. */
 export const canMark = ({ hasLeft, source }: ForecastItem): boolean =>
-  !hasLeft && source.kind !== "growth" && source.kind !== "taxHeldBack" && source.kind !== "budget" && source.kind !== "alongside"
+  !hasLeft && source.kind !== "growth" && source.kind !== "taxHeldBack" && source.kind !== "budget" && source.kind !== "alongside" && !isOfThePlan(source)
 
 /** The day it's taken to have gone through: when a late one was due. What's owed on a card is worked out as of now. */
 export const usualDay = (item: ForecastItem, today: Day): Day =>

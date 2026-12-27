@@ -207,7 +207,8 @@ describe("what moved", () => {
     const fund = account("Fund", 200, "2026-12-06", { kind: "investment" }), h = home([fund], [bill("Roof", 900, on("2026-12-20"), fund)])
     const [due, week] = [period(h, d("2026-12-20"), d("2026-12-20"), today), period(h, d("2026-12-06"), d("2026-12-12"), today)]
     expect([due.movements, due.shortDays, week.shortDays]).toEqual([[], [d("2026-12-20")], []])
-    expect([period(demo(), d("2026-12-07"), d("2026-12-09"), today).notCounted.length > 0, period(demo(), d("2026-12-01"), d("2026-12-02"), today).notCounted]).toEqual([true, []])
+    const { payroll: { main, ...others }, ...h2 } = demo(), { rrspAccountID: _, ...loose } = main!, untold = { ...h2, payroll: { ...others, main: loose } }
+    expect([period(untold, d("2026-12-07"), d("2026-12-09"), today).notCounted, period(untold, d("2026-12-01"), d("2026-12-02"), today).notCounted]).toEqual([["RRSP contributions taken from your pay"], []])
   })
   it("what was in an account that's gone counts nowhere", () => {
     const a = account("Chequing", 700, "2026-12-01"), gone = account("Gone", 40, "2026-12-01"), spent = row(gone, -20, "2026-12-05")

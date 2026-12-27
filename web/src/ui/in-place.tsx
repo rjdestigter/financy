@@ -70,13 +70,13 @@ export const AmountInPlace = ({ canBeCredit = false, hidesLabel = false, hint, l
 )
 
 /** An amount that may not be known: left empty, it isn't zero. */
-export const AmountOrNone = ({ label, onSave, placeholder, showsLabel = false, value }: {
-  readonly label: string; readonly showsLabel?: boolean; readonly value: Cents | undefined; readonly placeholder: string
+export const AmountOrNone = ({ hint, label, onSave, placeholder, showsLabel = false, value }: {
+  readonly label: string; readonly showsLabel?: boolean; readonly value: Cents | undefined; readonly placeholder: string; readonly hint?: string
   /** Says why not, if it's refused. */
   readonly onSave: (value: Cents | undefined) => string | undefined | void
 }) => (
   <Quick
-    label={label} hidesLabel={!showsLabel} className="input amount" read="decimal" shown={value === undefined ? "" : showCents(value)} placeholder={placeholder}
+    label={label} hidesLabel={!showsLabel} hint={hint} className="input amount" read="decimal" shown={value === undefined ? "" : showCents(value)} placeholder={placeholder}
     onSave={(typed) => {
       const read = typed.trim() === "" ? undefined : readAmount(typed)
       if (read && "problem" in read) return read.problem

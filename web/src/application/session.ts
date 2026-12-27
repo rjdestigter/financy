@@ -1,6 +1,6 @@
 import { Result } from "effect"
 import { type ActorRefFrom, and, assertEvent, assign, enqueueActions, fromPromise, setup, type SnapshotFrom, waitFor } from "xstate"
-import { change, type Household, type HouseholdCommand, isSafe, type Undo, undoOf } from "../contexts/household/index.ts"
+import { change, type Household, type HouseholdCommand, isSafe, plannedIn, type Undo, undoOf } from "../contexts/household/index.ts"
 import type { FileNow } from "./household-repository.ts"
 
 /** What the session needs done outside itself. Each fails with a refusal whose message the person can read. */
@@ -19,6 +19,13 @@ export interface Notice {
   readonly text: string
 }
 
+/** Changes to what's planned that someone is trying. They're made and saved like any other: this is the way back. */
+export interface Trial {
+  readonly before: Household
+  /** In words that follow "You changed". */
+  readonly changes: ReadonlyArray<string>
+}
+
 export interface SessionContext {
   readonly ports: SessionPorts
   readonly household: Household | undefined
@@ -28,8 +35,12 @@ export interface SessionContext {
   readonly saved: Household | undefined
   /** What the save that's running, or the last one that ran, was given. */
   readonly saving: Household | undefined
-  readonly undo: { readonly of: string; readonly change: Undo; readonly opensAnother?: true } | undefined
+  readonly undo: { readonly of: string; readonly change: Undo; readonly opensAnother?: {
+    /** What was being tried in the one before. */
+    readonly trial: Trial | undefined
+  } } | undefined
   readonly notice: Notice | undefined
+  readonly trial: Trial | undefined
 }
 
 export type SessionEvent =
@@ -37,6 +48,10 @@ export type SessionEvent =
   | { readonly type: "change"; readonly command: HouseholdCommand; readonly says: string }
   /** What the app does by itself, which would only be done again if it were undone. With no words, it isn't worth saying. */
   | { readonly type: "keepUp"; readonly command: HouseholdCommand; readonly says?: string | undefined }
+  /** A change to what's planned, to see what it does: it's kept or put back later, with the others tried. */
+  | { readonly type: "try"; readonly command: HouseholdCommand; readonly what: string }
+  | { readonly type: "keepTrial" }
+  | { readonly type: "putBack" }
   | { readonly type: "undo" }
   | { readonly type: "adopt"; readonly household: Household }
   | { readonly type: "tell"; readonly notice: Notice }
@@ -77,6 +92,10 @@ const undoAfter = ({ household, undo }: SessionContext, command: HouseholdComman
     onFailure: () => undefined,
     onSuccess: (before) => ({ ...undo, change: undoOf(before, after) })
   })
+
+/** Trying something that was so already is no change. */
+const isPlannedAlike = (a: Household, b: Household): boolean =>
+  JSON.stringify([a.retirement, a.scheduling.items]) === JSON.stringify([b.retirement, b.scheduling.items])
 
 const isTagged = (e: unknown, tag: string): boolean => typeof e === "object" && e !== null && "_tag" in e && e._tag === tag
 
@@ -121,11 +140,28 @@ export const sessionMachine = setup({
             household: after,
             undo: { of: event.says, change: undoOf(before, after) },
             // What it says now is this change, with its Undo.
-            notice: undefined
+            notice: undefined,
+            // Without a plan there's nothing left to try.
+            ...(after.retirement ? {} : { trial: undefined })
           }
         }
       })
     }),
+    try: assign(({ context, event }) => {
+      assertEvent(event, "try")
+      const { household: before, trial } = context
+      return before === undefined ? {} : Result.match(change(before, event.command), {
+        onFailure: (refusal): Partial<SessionContext> => ({ notice: problem(refusal) }),
+        onSuccess: (changed) => isPlannedAlike(before, changed) ? {} : {
+          household: withWhatFollows(context.ports, changed), undo: undefined, notice: undefined,
+          trial: { before: trial?.before ?? before, changes: trial?.changes.at(-1) === event.what ? trial.changes : [...trial?.changes ?? [], event.what] }
+        }
+      })
+    }),
+    putBack: assign(({ context: { household, trial } }) => household === undefined || trial === undefined ? {} : Result.match(change(household, { domain: "planned", was: plannedIn(trial.before) }), {
+      onFailure: (refusal): Partial<SessionContext> => ({ notice: problem(refusal) }),
+      onSuccess: (back) => ({ household: back, trial: undefined, notice: undefined, undo: { of: "Your plan is as it was before what you tried.", change: undoOf(household, back) } })
+    })),
     keepUp: assign(({ context, event }) => {
       assertEvent(event, "keepUp")
       return context.household === undefined ? {} : Result.match(change(context.household, event.command), {
@@ -144,13 +180,13 @@ export const sessionMachine = setup({
     }),
     undo: enqueueActions(({ context: { household, opened, undo }, enqueue }) => {
       if (household && undo) enqueue.emit({ type: "undone", from: household, to: undo.change.before })
-      enqueue.assign({ household: undo?.change.before, undo: undefined, opened: undo?.opensAnother ? opened + 1 : opened })
+      enqueue.assign({ household: undo?.change.before, undo: undefined, opened: undo?.opensAnother ? opened + 1 : opened, ...(undo?.opensAnother ? { trial: undo.opensAnother.trial } : {}) })
     })
   },
   delays: { saveAfter }
 }).createMachine({
   id: "session",
-  context: ({ input }) => ({ ports: input, household: undefined, opened: 0, saved: undefined, saving: undefined, undo: undefined, notice: undefined }),
+  context: ({ input }) => ({ ports: input, household: undefined, opened: 0, saved: undefined, saving: undefined, undo: undefined, notice: undefined, trial: undefined }),
   initial: "opening",
   on: {
     tell: { actions: assign({ notice: ({ event }) => event.notice }) },
@@ -158,7 +194,7 @@ export const sessionMachine = setup({
   },
   states: {
     opening: {
-      on: { change: { actions: "sayNotNow" }, undo: { actions: "sayNotNow" }, adopt: { actions: "sayNotNow" } },
+      on: { change: { actions: "sayNotNow" }, try: { actions: "sayNotNow" }, putBack: { actions: "sayNotNow" }, undo: { actions: "sayNotNow" }, adopt: { actions: "sayNotNow" } },
       invoke: {
         src: "open",
         input: ({ context }) => context.ports,
@@ -167,7 +203,7 @@ export const sessionMachine = setup({
             guard: ({ event }) => event.output !== undefined,
             target: "ready",
             // Undo goes: it was made from what the file held before.
-            actions: assign(({ context, event }) => ({ household: event.output, opened: context.opened + 1, saved: event.output, undo: undefined }))
+            actions: assign(({ context, event }) => ({ household: event.output, opened: context.opened + 1, saved: event.output, undo: undefined, trial: undefined }))
           },
           { target: "welcome" }
         ],
@@ -181,7 +217,7 @@ export const sessionMachine = setup({
     },
     /** Takes in a household from a file the person picked, or the sample. */
     adopting: {
-      on: { change: { actions: "sayNotNow" }, undo: { actions: "sayNotNow" }, adopt: { actions: "sayNotNow" } },
+      on: { change: { actions: "sayNotNow" }, try: { actions: "sayNotNow" }, putBack: { actions: "sayNotNow" }, undo: { actions: "sayNotNow" }, adopt: { actions: "sayNotNow" } },
       invoke: {
         src: "putInPlace",
         input: ({ context, event }) => {
@@ -194,10 +230,10 @@ export const sessionMachine = setup({
             household: event.output.household,
             opened: context.opened + 1,
             saved: event.output.household,
-            notice: undefined,
+            notice: undefined, trial: undefined,
             undo: context.household && {
               of: `Opened another household.${event.output.copy ? " The one before is under Kept copies, in the menu." : ""}`,
-              change: undoOf(context.household, event.output.household), opensAnother: true
+              change: undoOf(context.household, event.output.household), opensAnother: { trial: context.trial }
             }
           }))
         },
@@ -226,6 +262,9 @@ export const sessionMachine = setup({
           target: ".waiting",
           actions: "change"
         },
+        try: { target: ".waiting", actions: "try" },
+        putBack: { target: ".waiting", actions: "putBack" },
+        keepTrial: { actions: assign({ trial: undefined }) },
         keepUp: { target: ".waiting", actions: "keepUp" },
         undo: {
           target: ".waiting",
@@ -272,7 +311,7 @@ export const sessionMachine = setup({
         saving: {
           entry: assign({ saving: ({ context }) => context.household }),
           // A change made while this runs doesn't stop it: it's saved next.
-          on: { change: { actions: "change" }, keepUp: { actions: "keepUp" }, undo: { guard: "canUndo", actions: "undo" } },
+          on: { change: { actions: "change" }, try: { actions: "try" }, putBack: { actions: "putBack" }, keepUp: { actions: "keepUp" }, undo: { guard: "canUndo", actions: "undo" } },
           invoke: {
             src: "save",
             input: ({ context }) => context,

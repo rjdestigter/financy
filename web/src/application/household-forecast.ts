@@ -2,11 +2,13 @@ import { businessCalendar } from "../contexts/calendar/index.ts"
 import { forecast, type Forecast, type SizeOf } from "../contexts/forecast/index.ts"
 import { type Household, jobsOf } from "../contexts/household/index.ts"
 import { type RateScenario } from "../contexts/ledger/index.ts"
+import { everydayAccountOf } from "../contexts/retirement/index.ts"
 import { type Day, Days } from "../shared-kernel/index.ts"
 import { followedBy } from "./budget/following.ts"
 import { sizeOfBill } from "./bills/expected-bills.ts"
 import { inflationOf, lastDayAhead } from "./looking-ahead.ts"
 import { depositOf, sizeOfPay } from "./pay/job-pays.ts"
+import { planAhead } from "./retirement/plan-ahead.ts"
 
 /** Jobs whose pay is expected, with neither a gross to work it out from nor an amount of their own. */
 const unknownPay = (h: Household): boolean => jobsOf(h).some((job) => {
@@ -20,12 +22,18 @@ export const sizeOf = (h: Household, through: Day): SizeOf => {
   return (item, payment) => pay(item, payment) ?? bill(item, payment)
 }
 
+/** An as-needed transfer that never moves anything: they keep the everyday account of a retirement plan topped up, or take what's extra out of it. */
+const hasIdleTransfer = (h: Household): boolean => {
+  const everyday = h.retirement && everydayAccountOf(h.retirement, h.ledger.accounts)?.id
+  return h.scheduling.items.some(({ flow, isActive, sizing }) =>
+    isActive && sizing === "asNeeded" && flow.kind === "transfer" && (everyday === undefined || (flow.from !== everyday && flow.to !== everyday)))
+}
+
 /** What this household has that the forecast doesn't count yet, in words to finish "Not counted yet: …". */
 export const notCounted = (h: Household): ReadonlyArray<string> => [
-  ...(h.scheduling.items.some((i) => i.isActive && i.sizing === "asNeeded") ? ["transfers made as needed"] : []),
+  ...(hasIdleTransfer(h) ? [h.retirement ? "as-needed transfers that don't touch your everyday account" : "as-needed transfers, which need a retirement plan"] : []),
   ...(unknownPay(h) ? ["pay from a job that has no gross pay yet"] : []),
-  ...(jobsOf(h).some((j) => j.rrspRate + j.employerRRSPRate > 0 && j.rrspAccountID === undefined) ? ["RRSP contributions taken from your pay"] : []),
-  ...(h.retirement ? ["your retirement plan"] : [])
+  ...(jobsOf(h).some((j) => j.rrspRate + j.employerRRSPRate > 0 && j.rrspAccountID === undefined) ? ["RRSP contributions taken from your pay"] : [])
 ]
 
 /** How far ahead an account is looked at. */
@@ -41,7 +49,9 @@ export interface ForecastOptions {
 
 /** A household's forecast: the one place its parts are brought together for it. */
 export const householdForecast = (h: Household, today: Day, { scenario, through: end, withoutThisMonthsPlans = false }: ForecastOptions = {}): Forecast => {
-  const through = end ?? Days.addMonths(today, h.preferences.projectionMonths), inflation = inflationOf(h), follow = followedBy(h, today, through, inflation)
+  const through = end ?? Days.addMonths(today, h.preferences.projectionMonths), inflation = inflationOf(h), retirement = planAhead(h, today)
+  // GIS goes by all of next year's pay, wherever the forecast ends.
+  const known = retirement ? Days.latest(through, Days.day(Days.civil(today).year + 1, 12, 31)) : through, follow = followedBy(h, today, through, inflation)
   return forecast({
     today,
     through,
@@ -51,7 +61,8 @@ export const householdForecast = (h: Household, today: Day, { scenario, through:
     calendar: businessCalendar(h.daysOff),
     inflation,
     scenario: scenario ?? h.preferences.rateScenario ?? "expected",
-    sizeOf: sizeOf(h, through),
+    sizeOf: sizeOf(h, known),
+    retirement,
     dayToDay: (expected) => {
       const spending = follow(expected)
       return spending && withoutThisMonthsPlans ? { ...spending, weeks: spending.weeks.filter((w) => !w.isThisMonth) } : spending

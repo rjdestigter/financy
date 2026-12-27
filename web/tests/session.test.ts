@@ -173,6 +173,18 @@ describe("a session", () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(canUndo(now().context)).toBe(true)
   })
+  it("what's being tried waits with its household, and is there again when that one comes back", async () => {
+    const { actor, now } = await start(), plan = household.retirement!
+    actor.send({ type: "try", what: "when CPP starts", command: { domain: "retirement", command: { kind: "keepPlan", plan: { ...plan, cppStartAge: 66 } } } })
+    await vi.advanceTimersByTimeAsync(5000)
+    actor.send({ type: "adopt", household: { ...household, preferences: { ...household.preferences, lookAheadDays: 9 } } })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(now().context.trial).toBeUndefined()
+    actor.send({ type: "undo" })
+    expect(now().context.trial?.changes).toEqual(["when CPP starts"])
+    actor.send({ type: "putBack" })
+    expect(now().context.household?.retirement).toEqual(plan)
+  })
   it("counts each household that takes another's place, also one that Undo brings back", async () => {
     const { actor, now } = await start(), before = now().context.opened, opened = () => now().context.opened - before
     actor.send({ type: "adopt", household: { ...household, preferences: { ...household.preferences, lookAheadDays: 9 } } })
@@ -254,5 +266,29 @@ describe("a session", () => {
     const again = finishSaving(actor)
     await vi.advanceTimersByTimeAsync(5000)
     expect([await again, hasUnsaved(now())]).toEqual([false, true])
+  })
+})
+
+describe("trying a change to what's planned", () => {
+  const plan = household.retirement!
+  const cppAt = (age: number): SessionEvent => ({ type: "try", what: "when CPP starts", command: { domain: "retirement", command: { kind: "keepPlan", plan: { ...plan, cppStartAge: age } } } })
+  it("keeps the way back over several changes, and puts it all back at once", async () => {
+    const { actor, now } = await start()
+    for (const e of [cppAt(62), cppAt(63), cppAt(63), setBalance(4)]) actor.send(e)
+    expect(now().context.trial).toEqual({ before: household, changes: ["when CPP starts"] })
+    actor.send({ type: "putBack" })
+    // What isn't planned stays as it is now.
+    expect([now().context.household!.retirement, knownIn(now().context.household), now().context.trial]).toEqual([plan, 4, undefined])
+    actor.send({ type: "undo" })
+    expect(now().context.household!.retirement!.cppStartAge).toBe(63)
+  })
+  it("is over once it's kept, and nothing's tried when nothing changes", async () => {
+    const { actor, now } = await start()
+    actor.send(cppAt(plan.cppStartAge))
+    expect([now().context.trial, now().context.household === household]).toEqual([undefined, true])
+    actor.send(cppAt(61))
+    actor.send({ type: "keepTrial" })
+    actor.send({ type: "putBack" })
+    expect([now().context.trial, now().context.household!.retirement!.cppStartAge]).toEqual([undefined, 61])
   })
 })

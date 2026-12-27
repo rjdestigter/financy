@@ -13,6 +13,7 @@ import { browserFolder } from "./infrastructure/household-file/browser-folder.ts
 import { read, writeHousehold } from "./infrastructure/household-file/codec.ts"
 import { Folder } from "./infrastructure/household-file/folder.ts"
 import { fileRepository } from "./infrastructure/household-file/repository.ts"
+import { browserPlanner } from "./infrastructure/planner/worker-planner.ts"
 import { Days, type EntryId, dateFromMoment, momentFromDate } from "./shared-kernel/index.ts"
 import { App } from "./ui/app.tsx"
 import type { Services } from "./ui/services.ts"
@@ -114,6 +115,7 @@ const services: Services = {
     }
   },
   ...(desktop ? { downloads: desktop.downloads } : {}),
+  planner: browserPlanner(),
   guessedProvince: () => guessProvince(Intl.DateTimeFormat().resolvedOptions().timeZone) ?? "AB",
   keptIn: desktop ? "in Financy's own folder on this computer" : "in this browser, on this computer"
 }

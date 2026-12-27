@@ -19,7 +19,7 @@ export interface AddItem { readonly kind: "addItem"; readonly item: ScheduledIte
 export type Edit = {
   readonly [K in "name" | "detail" | "note" | "flow" | "amount" | "matchText" | "isEstimate" | "isActive"]?: ScheduledItem[K]
 } & {
-  readonly [K in "category" | "amountVaries" | "sizing" | "rises" | "owner" | "recordsItselfFrom" | "keptWithBudget"]?: ScheduledItem[K] | undefined
+  readonly [K in "category" | "amountVaries" | "sizing" | "rises" | "owner" | "recordsItselfFrom" | "keptWithBudget" | "runsForLife"]?: ScheduledItem[K] | undefined
 }
 export interface EditItem { readonly kind: "editItem"; readonly item: ScheduledItemId; readonly edit: Edit; readonly today: Day }
 
@@ -34,6 +34,9 @@ export interface ChangeDates {
 
 /** The entries that stood for their payments stay in the ledger, and stand for nothing any more. */
 export interface RemoveItems { readonly kind: "removeItems"; readonly items: ReadonlyArray<ScheduledItemId> }
+
+/** Every item as it was before changes that are taken back. What the app recorded meanwhile stays noted, so it isn't recorded twice. */
+export interface PutItemsBack { readonly kind: "putItemsBack"; readonly items: ReadonlyArray<ScheduledItem> }
 
 type Decided<A> = Result.Result<A, SchedulingRefusal>
 
@@ -103,6 +106,11 @@ export const editItem = (item: ScheduledItem, { edit, today }: EditItem, facts: 
 export const removeItems = (s: Scheduling, { items }: RemoveItems): Scheduling => {
   const gone = new Set(items)
   return { ...s, items: s.items.filter((i) => !gone.has(i.id)) }
+}
+
+export const putItemsBack = (s: Scheduling, { items }: PutItemsBack): Scheduling => {
+  const recorded = new Map(s.items.flatMap((i) => (i.recordedByApp ? [[i.id, i.recordedByApp] as const] : [])))
+  return { ...s, items: items.map((i) => (recorded.has(i.id) ? setRecordedByApp(i, recorded.get(i.id)!) : i)) }
 }
 
 // ── Other dates ─────────────────────────────────────────────────────────────────────────────────────────────────────

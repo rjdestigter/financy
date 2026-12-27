@@ -2,6 +2,7 @@ import { useSelector } from "@xstate/react"
 import { useEffect } from "react"
 import { recordWhatsDue } from "../application/dealing.ts"
 import { receiptsAfter } from "../application/receipts.ts"
+import { completeOldPlan } from "../application/retirement/starting.ts"
 import { type Services, ServicesContext, type Session } from "./services.ts"
 import { Refused } from "./refused.tsx"
 import { Setup } from "./setup.tsx"
@@ -26,7 +27,7 @@ const useKeepingUp = (session: Session, { fresh, today }: Services): void => {
       if (!household || !now.matches("ready") || document.visibilityState !== "visible" || isBusyTyping()) return
       if (last?.household === household && last.day === day) return
       const due = recordWhatsDue(household, day, fresh())
-      const follows = due ? undefined : receiptsAfter(household, fresh())
+      const follows = due ? undefined : completeOldPlan(household, day) ?? receiptsAfter(household, fresh())
       const event = due ? { type: "keepUp" as const, command: due.command, says: due.recorded > 0 ? due.says : undefined }
         : follows && { type: "keepUp" as const, command: follows.command }
       // While a save is failing it isn't taken, and is tried again later.

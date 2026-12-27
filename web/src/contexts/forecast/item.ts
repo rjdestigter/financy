@@ -1,6 +1,7 @@
 import type { AccountId, CategoryId, Cents, Day, PartId, ScheduledItemId } from "../../shared-kernel/index.ts"
 import type { CardPaymentKey } from "../ledger/index.ts"
 import type { MortgageSplit } from "../mortgage/index.ts"
+import type { Person } from "../retirement/index.ts"
 
 /** What makes the forecast expect something. */
 export type Source =
@@ -16,6 +17,25 @@ export type Source =
   | { readonly kind: "alongside"; readonly item: ScheduledItemId }
   /** What the budget plans to spend day to day. */
   | { readonly kind: "budget" }
+  | OfThePlan
+
+/** What the retirement plan brings by itself, that nobody scheduled. */
+export type OfThePlan =
+  /** GIS, and what a province adds to it, are the supplements. */
+  | { readonly kind: "cpp" | "oas" | "gis" | "supplement"; readonly who: Person }
+  | { readonly kind: "planIncome"; readonly income: PartId; readonly who: Person; readonly isTaxable: boolean; readonly isPension: boolean }
+  /** What has to come out of a RRIF or the like. */
+  | { readonly kind: "minimum" }
+  | { readonly kind: "yearsTax"; readonly year: number }
+  /** The home's value leaves its account, and what's left of it arrives in another. */
+  | { readonly kind: "homeSold" }
+  | { readonly kind: "homeProceeds" }
+  | { readonly kind: "rent" }
+
+const ofThePlan: ReadonlySet<Source["kind"]> = new Set<OfThePlan["kind"]>([
+  "cpp", "oas", "gis", "supplement", "planIncome", "minimum", "yearsTax", "homeSold", "homeProceeds", "rent"
+])
+export const isOfThePlan = (source: Source): source is OfThePlan => ofThePlan.has(source.kind)
 
 /** The days a card payment can go on, and what sets them. */
 export interface CardPaymentSlot {
