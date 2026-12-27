@@ -115,8 +115,8 @@ const matchTextOf = (h: Household, item: ScheduledItemId | undefined): ReadonlyA
 
 // ── All of a statement ──────────────────────────────────────────────────────────────────────────────────────────────
 
-/** The entries for rows that aren't here yet, the oldest first. */
-export const statementEntries = (h: Household, rows: ReadonlyArray<NewRow>, { id }: Fresh): StatementEntries => {
+/** The entries for rows that aren't here yet, the oldest first. `saidHere` has the accounts that rows which are here were said to be moves with. */
+export const statementEntries = (h: Household, rows: ReadonlyArray<NewRow>, { id }: Fresh, saidHere: ReadonlyMap<RowId, AccountId> = new Map()): StatementEntries => {
   if (rows.length === 0) return { added: [], revised: [], removed: [], matched: 0, needCategory: new Set(), replaced: 0 }
   const { categories } = h.ledger, { mortgage } = h, days = rows.map((r) => r.row.day), before = new Map(h.ledger.entries.flatMap((e) => (e.kind === "recorded" ? [[e.id, e] as const] : [])))
   /** Every entry this makes, changes or takes out, as it is so far. */
@@ -207,7 +207,7 @@ export const statementEntries = (h: Household, rows: ReadonlyArray<NewRow>, { id
     return { entry: base.entry.id, row: base.row, isMatched: settles !== undefined }
   })
 
-  const said = new Map(made.flatMap((m, i) => { const other = rows[i]!.row.otherAccount; return other === undefined ? [] : [[m.row, other] as const] }))
+  const said = new Map([...saidHere, ...made.flatMap((m, i) => { const other = rows[i]!.row.otherAccount; return other === undefined ? [] : [[m.row, other] as const] })])
   joinTransfers(h, before, now, new Set(made.map((m) => m.row)), said, days)
   splitPayments(h, now, id)
 
@@ -277,14 +277,11 @@ export const tiedToMortgage = (h: Household, { id }: Fresh): TiedPayments | unde
 export interface MovedRow {
   readonly row: RowId
   readonly day: Day
-  /** The account that it went to or came from, when that's known. */
-  readonly otherAccount: AccountId | undefined
 }
-/** What's changed so far, with the rows that became moves joined to their other sides. */
-export const withMovesJoined = (h: Household, changed: ReadonlyMap<EntryId, RecordedEntry | undefined>, moved: ReadonlyArray<MovedRow>): ReadonlyMap<EntryId, RecordedEntry | undefined> => {
+/** What's changed so far, with the rows that became moves joined to their other sides. `said` is as for a statement's. */
+export const withMovesJoined = (h: Household, changed: ReadonlyMap<EntryId, RecordedEntry | undefined>, moved: ReadonlyArray<MovedRow>, said: ReadonlyMap<RowId, AccountId>): ReadonlyMap<EntryId, RecordedEntry | undefined> => {
   if (moved.length === 0) return changed
   const before = new Map(h.ledger.entries.flatMap((e) => (e.kind === "recorded" ? [[e.id, e] as const] : []))), now: Working = new Map(changed)
-  const said = new Map(moved.flatMap((m) => (m.otherAccount === undefined ? [] : [[m.row, m.otherAccount] as const])))
   joinTransfers(h, before, now, new Set(moved.map((m) => m.row)), said, moved.map((m) => m.day))
   return now
 }
