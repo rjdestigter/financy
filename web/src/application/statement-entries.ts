@@ -267,7 +267,7 @@ export const tiedToMortgage = (h: Household, { id }: Fresh): TiedPayments | unde
       return { ...posting, settles: { item: rule, nominal } }
     }) })
   })
-  joinTransfers(h, before, now, new Set(tied.map((r) => r.row)), days)
+  joinTransfers(h, before, now, new Set(tied.map((r) => r.row)), new Map(), days)
   splitPayments(h, now, id)
   const command = revising(now, id)
   return command && { command, count: tied.length }
