@@ -2,6 +2,7 @@ import { businessCalendar } from "../contexts/calendar/index.ts"
 import { forecast, type Forecast, type SizeOf } from "../contexts/forecast/index.ts"
 import { type Household, jobsOf } from "../contexts/household/index.ts"
 import { type RateScenario } from "../contexts/ledger/index.ts"
+import { everydayAccountOf } from "../contexts/retirement/index.ts"
 import { type Day, Days } from "../shared-kernel/index.ts"
 import { followedBy } from "./budget/following.ts"
 import { sizeOfBill } from "./bills/expected-bills.ts"
@@ -21,8 +22,16 @@ export const sizeOf = (h: Household, through: Day): SizeOf => {
   return (item, payment) => pay(item, payment) ?? bill(item, payment)
 }
 
+/** An as-needed transfer that never moves anything: they keep the everyday account of a retirement plan topped up, or take what's extra out of it. */
+const hasIdleTransfer = (h: Household): boolean => {
+  const everyday = h.retirement && everydayAccountOf(h.retirement, h.ledger.accounts)?.id
+  return h.scheduling.items.some(({ flow, isActive, sizing }) =>
+    isActive && sizing === "asNeeded" && flow.kind === "transfer" && (everyday === undefined || (flow.from !== everyday && flow.to !== everyday)))
+}
+
 /** What this household has that the forecast doesn't count yet, in words to finish "Not counted yet: …". */
 export const notCounted = (h: Household): ReadonlyArray<string> => [
+  ...(hasIdleTransfer(h) ? [h.retirement ? "as-needed transfers that don't touch your everyday account" : "as-needed transfers, which need a retirement plan"] : []),
   ...(unknownPay(h) ? ["pay from a job that has no gross pay yet"] : []),
   ...(jobsOf(h).some((j) => j.rrspRate + j.employerRRSPRate > 0 && j.rrspAccountID === undefined) ? ["RRSP contributions taken from your pay"] : [])
 ]

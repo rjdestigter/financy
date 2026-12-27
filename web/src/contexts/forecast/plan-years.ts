@@ -156,7 +156,7 @@ export const planYears = (f: Forecast, ahead: PlanAhead, accounts: ReadonlyArray
     return {
       ...totals, age: years, year, tax: Money.rounded(Math.max(0, tax) * 100),
       ...withoutRoundTrips(totals, takenIn(adds), ahead.extraInto?.id),
-      saved: inToday([...saved].reduce((sum, id) => sum + Math.max(0, balance(id, starts)), 0)),
+      saved: inToday([...saved].reduce((sum, id) => sum + balance(id, starts), 0)),
       everyday: inToday(everyday.reduce((sum, a) => sum + balance(a.id, starts), 0))
     }
   })

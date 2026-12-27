@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
-import { householdForecast } from "../src/application/household-forecast.ts"
+import { householdForecast, notCounted } from "../src/application/household-forecast.ts"
 import { planAhead, planOf } from "../src/application/retirement/plan-ahead.ts"
+import { answerTheRest, after, questionIn } from "../src/application/retirement/playing.ts"
+import { accountsAt } from "../src/application/retirement/words.ts"
 import { balanceAt, type Forecast, type ForecastItem, type PlanYear, planYears } from "../src/contexts/forecast/index.ts"
 import { withholding } from "../src/contexts/forecast/money-out.ts"
 import type { Household } from "../src/contexts/household/index.ts"
@@ -317,4 +319,40 @@ it("a home with no mortgage sold: what's set to stop does, and the money arrives
   const owing = account("Mortgage", -200_000, start, { kind: "mortgage" }), g = run(home([a, house, savings, owing], [], plan("1966-01-01", { homeSale: sale }), { mortgage: mortgageOf(owing, a) }), 3)
   const left: Cents = g.payoff!.rows.findLast((r) => r.day <= sale.date!)!.balance
   expect(atEnd(g, savings)).toBe(380_000 - left / 100)
+})
+
+describe("which accounts a plan's figures are about", () => {
+  it("counts a job's pay as income, also into an account that's chosen as saved for retirement", () => {
+    const h = demo(), pay = h.scheduling.items.find((i) => i.id === h.payroll.main!.ruleID)!, into = pay.flow.kind === "income" ? pay.flow.account : undefined
+    const chosen = { ...h, retirement: { ...h.retirement!, accounts: [into!, ...h.ledger.accounts.filter((a) => a.kind === "investment").map((a) => a.id)] } }
+    const [was, now] = [h, chosen].map((x) => yearsOf(x)[1]!)
+    expect(was!.work).toBeGreaterThan(0)
+    expect([now!.work, now!.tax]).toEqual([was!.work, was!.tax])
+  })
+  it("takes savings below zero off all your money", () => {
+    const a = chequing(1000), savings = pot("Savings", -600, undefined, "savings"), [first] = yearsOf(home([a, savings], [], plan("1960-01-01")))
+    expect([first!.saved, first!.everyday]).toEqual([$(-600), $(1000)])
+  })
+  it("has cash among the money of an age, and in its net worth", () => {
+    const a = chequing(1000), wallet = pot("Wallet", 250, undefined, "cash"), h = home([a, wallet], [], plan("1960-01-01"))
+    const now = { age: 66, day: today, balances: new Map([[a.id, $(1000)], [wallet.id, $(250)]]) }, { money, net, others } = accountsAt(h, now, now)
+    expect([money.map((m) => m.account.name), others, net]).toEqual([["Chequing", "Wallet"], [], $(1250)])
+  })
+  it("says when an as-needed transfer never moves anything", () => {
+    const a = chequing(), [b, c] = [pot("One", 5000), pot("Two", 5000)], sweep = (from: Account, to: Account) => transfer("Sweep", 0, monthly(1, { start: today }), from, to, { sizing: "asNeeded" })
+    const said = (item: ScheduledItem, p: RetirementPlan | undefined) => notCounted(home([a, b, c], [item], p))
+    expect(said(sweep(b, a), undefined)).toEqual(["as-needed transfers, which need a retirement plan"])
+    expect(said(sweep(b, c), plan("1960-01-01"))).toEqual(["as-needed transfers that don't touch your everyday account"])
+    expect([said(sweep(b, a), plan("1960-01-01")), said({ ...sweep(b, a), isActive: false }, undefined)]).toEqual([[], []])
+  })
+  it("a LIF that gave its year's maximum isn't offered again for the same stretch", () => {
+    const a = chequing(5000), lif = pot("LIF", 500_000, "lif"), tfsa = pot("TFSA", 100_000, "tfsa")
+    const h = home([a, lif, tfsa], [bill("Living", 6000, monthly(3), a)], plan("1955-06-01", { lifeExpectancy: 73 })), ids = ["one", "two", "three", "four", "five", "six", "seven", "eight"]
+    const on = (x: Household) => questionIn(x, householdForecast(x, today, { through: d("2029-06-01"), scenario: "expected" }))
+    let made = 0
+    const commands = answerTheRest(h, today, "expected", () => ids[made++] ?? `more-${made}`), one = after(h, commands[0]!), next = on(one)!
+    expect(on(h)!.accounts.map((x) => x.name)).toEqual(["LIF", "TFSA"])
+    expect([next.kind, next.accounts.map((x) => x.name)]).toEqual(["short", ["TFSA"]])
+    expect(on(commands.reduce(after, h))).toBeUndefined()
+  })
 })
