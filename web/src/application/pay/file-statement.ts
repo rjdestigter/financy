@@ -86,12 +86,15 @@ const depositAlready = (h: Household, job: Job, s: PayStatement, { id }: Fresh):
   }
   const pays = paysNear(h, job, s.payDate), nominal = pays.find((p) => p.pay === s)?.payday
   const paydayOf = (r: RegisterRow): Day | undefined => r.posting.settles?.nominal
-  // A payday with a statement of its own has its own deposit too.
-  const isTaken = (day: Day): boolean => pays.some((p) => p.payday === day && !p.working && p.pay !== s)
+  // Taken for another payday, but nearer to this statement than to that one, which has no statement of its own.
+  const isMistaken = (r: RegisterRow): boolean => {
+    const day = paydayOf(r), other = pays.find((p) => p.payday === day)
+    return isWhole(r) && day !== undefined && !(other && (!other.working || Math.abs(other.pay.payDate - r.day) <= Math.abs(s.payDate - r.day)))
+  }
   const its = near.filter((r) => nominal !== undefined && paydayOf(r) === nominal)
-  const known = its.find(isWhole) ?? near.find((r) => { const day = paydayOf(r); return isWhole(r) && day !== undefined && !isTaken(day) }) ?? its[0]
+  const known = its.find(isWhole) ?? (nominal === undefined ? near.find((r) => isWhole(r) && paydayOf(r) !== undefined) : near.some(isMistaken) ? undefined : its[0])
   const by = known?.posting.settles?.nominal, isEstimate = known !== undefined && !isImported(known.posting) && by !== undefined && known.posting.isEstimated === true
-  return afterBill(charged, { known, isEstimate, found: near.find((r) => isWhole(r) && !r.posting.settles && !bonusOf(job, r) && (!known || isImported(r.posting))) }, {
+  return afterBill(charged, { known, isEstimate, found: near.find((r) => isWhole(r) && !r.posting.settles && !bonusOf(job, r) && (!known || isImported(r.posting))) ?? near.find(isMistaken) }, {
     settles: { item: item.id, ...(nominal === undefined ? {} : { nominal }) }, category
   })
 }
