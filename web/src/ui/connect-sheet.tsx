@@ -20,7 +20,7 @@ const CopyKept = () => <p className="hint">A copy of the file as it is now is ke
 const Claude = ({ at, entry, onConnect }: { readonly at: AtClaude; readonly entry: string; readonly onConnect: (shown: ToClaude) => void }) => {
   switch (at.kind) {
     case "notHere": return <p className="hint">A test copy doesn't change Claude's settings.</p>
-    case "temporary": return <p className="hint warn">Financy is running from somewhere temporary (its disk image, or where a download is first opened), and an assistant couldn't find it there later. Move Financy to your Applications folder, open it from there, and connect then.</p>
+    case "temporary": return <p className="hint warn">Financy is running from somewhere temporary (its disk image, an AppImage, or where a download is first opened), and an assistant couldn't find it there later. Install Financy first, on a Mac by moving it to your Applications folder. Then open it from there and connect.</p>
     case "noApp": return <p className="hint">Claude's desktop app doesn't look to be on this computer. Once it's installed and has been opened once, come back here.</p>
     case "connected": return (
       <>
@@ -87,7 +87,8 @@ export const ConnectSheet = ({ connecting, desk, onClose }: { readonly connectin
             : to && <Claude at={to.claude} entry={to.entry} onConnect={(shown) => void connect(shown)} />}
           {problem !== undefined && <p className="hint warn" role="alert">{problem}</p>}
         </section>
-        {to && (
+        {/* Every one of these names the place the app runs from, so there's nothing to copy while that's a temporary one. */}
+        {to && to.claude.kind !== "temporary" && (
           <>
             <section>
               <h3>Claude Code</h3>

@@ -616,8 +616,21 @@ main:focus { outline: none; }
   .rows li { flex-wrap: wrap; }
   .rows .what { flex-basis: calc(100% - 32px); }
   .rows .money { margin-left: auto; }
+  :root:has(.window) { --toolbar: 48px; scroll-padding-top: var(--toolbar); }
   .window { display: block; height: auto; }
-  .sidebar { border-right: 0; border-bottom: 1px solid var(--line); }
+  .window > main > .toolbar { position: sticky; top: 0; z-index: 4; height: var(--toolbar); padding: 0 8px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .to-sidebar { margin-right: auto; }
+  .toolbar .button.icon { width: 40px; height: 40px; }
+  .sidebar-over { height: 100%; }
+  .sidebar-over .react-aria-Dialog { height: 100%; }
+  .sidebar-over .sidebar { width: min(320px, 100vw - 56px); height: 100%; box-shadow: 0 0 24px rgb(0 0 0 / 0.2); }
+  .react-aria-ModalOverlay:has(> .sidebar-over) { place-items: stretch start; }
+  .sidebar-over :is(.screens :is(.place, .settled) > :first-child, .account) { height: 40px; }
+  .sidebar-over .react-aria-Dialog { position: relative; }
+  .sidebar-over .close { position: absolute; top: 4px; right: 8px; z-index: 1; width: 40px; height: 40px; }
+  .sidebar-over .place { padding-right: 40px; }
+  .sidebar-over .place-menu { right: 0; padding: 12px; }
+  .window > main { overflow: visible; }
   .page { padding: 8px 16px 40px; }
   .register .amount { width: 96px; }
   .when { width: 80px; }
@@ -636,7 +649,7 @@ main:focus { outline: none; }
   .flow, .flow tbody { display: block; }
   .flow tr:not(.past, .expected) { display: flex; align-items: center; }
   .flow tr:not(.past, .expected) > :first-child { flex: 1; }
-  .flow .month { position: sticky; top: 0; z-index: 1; background: var(--bg); }
+  .flow .month { position: sticky; top: var(--toolbar); z-index: 1; background: var(--bg); }
   .flow .month .amount, .flow .month .do, .flow .part > :empty { display: none; }
   .flow .today { border-block: 1px solid var(--acc); }
   .flow .today th, .flow .today td { border: 0; line-height: 32px; }
@@ -987,7 +1000,7 @@ button.item-row[data-hovered] { background: var(--soft); }
 .extra-editor { max-width: none; display: grid; gap: 12px; margin-bottom: 14px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--side); }
 .extra-editor .fields { margin: 0; }
 .extra-editor > .link { justify-self: end; }
-.wide-table { overflow-x: auto; }
+.wide-table { position: relative; overflow-x: auto; }
 .schedule { width: 100%; margin-top: 12px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .schedule :is(th, td) { height: 34px; padding: 0 0 0 12px; font-size: 12px; font-weight: 400; text-align: right; white-space: nowrap; }
 .schedule thead th { height: auto; padding-bottom: 6px; font-size: 11px; font-weight: 500; color: var(--mute); }
@@ -1515,7 +1528,24 @@ button.item-row[data-hovered] { background: var(--soft); }
 @media (max-width: 900px) {
   .settings { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .settings > nav ul { display: flex; flex-wrap: wrap; gap: 4px; }
+  .opens-row { position: relative; padding-right: 28px; }
+  .opens-row > svg { position: absolute; right: 8px; top: calc(50% - 5px); }
   .banner.asks { flex-wrap: wrap; }
   .banner.asks .message { flex-basis: 80%; }
   .tools { columns: 1; }
+}
+
+/* The plan on a phone */
+@media (max-width: 760px) {
+  .section-title { flex-wrap: wrap; }
+  .section-title > div:first-child { flex: 1 1 220px; }
+  .transfers li { grid-template: "swatch name do" auto "swatch when do" auto "swatch amount do" auto / 10px minmax(0, 1fr) auto; gap: 0 10px; padding: 8px 0; }
+  .transfers li > :first-child { grid-area: swatch; }
+  .transfers .name { grid-area: name; }
+  .transfers .detail { grid-area: when; }
+  .transfers .amount { grid-area: amount; text-align: left; }
+  .transfers .button { grid-area: do; }
+  .based-on dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 6px 0; }
+  .years .from { min-width: 180px; }
+  .bar-row.ages .age:nth-child(even) { display: none; }
 }

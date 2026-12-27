@@ -20,7 +20,7 @@ export default defineConfig({
 			customCss: ['./src/styles/financy.css'],
 			lastUpdated: true,
 			sidebar: [
-				{ label: 'Start here', items: ['getting-started', 'where-it-works'] },
+				{ label: 'Start here', items: ['getting-started', 'where-it-works', 'web-and-desktop'] },
 				{
 					label: 'Using Financy',
 					items: [

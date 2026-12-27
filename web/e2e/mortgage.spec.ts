@@ -111,6 +111,7 @@ test("a phone has room for all of it", async ({ page }) => {
   await page.goto("/?today=2026-12-09")
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Open a Financy file…" }).click()])
   await chooser.setFiles("src/sample/household.json")
+  await page.getByRole("button", { name: "Screens and accounts" }).click()
   await page.getByRole("button", { name: "Mortgage", exact: true }).first().click()
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Mortgage")
   expect(await page.evaluate(() => { const m = document.querySelector("main")!; return m.scrollWidth - m.clientWidth })).toBe(0)

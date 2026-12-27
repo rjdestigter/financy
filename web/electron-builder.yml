@@ -1,0 +1,59 @@
+# Packs what `npm run build:desktop` made into an app to install: `npm run pack:desktop`, on each system for that system.
+# Not the same name as the Mac app from Sources/, so installing one doesn't replace the other. Their data was never in one place.
+appId: io.github.rjdestigter.financy.desktop
+productName: Financy Desktop
+
+directories:
+  output: dist/packed
+
+# Everything the app runs on is bundled in dist, so nothing from node_modules goes along.
+files:
+  - package.json
+  - dist/web/**
+  - dist/electron/main.js
+  - dist/electron/preload.cjs
+  - dist/electron/financy-mcp.js
+  - "!node_modules"
+npmRebuild: false
+publish: null
+
+electronFuses:
+  # Has to stay on: an AI app starts the connector with the app's own program as plain Node (electron/connector.ts).
+  runAsNode: true
+  enableNodeOptionsEnvironmentVariable: false
+  onlyLoadAppFromAsar: true
+  enableEmbeddedAsarIntegrityValidation: true
+  grantFileProtocolExtraPrivileges: false
+
+mac:
+  category: public.app-category.finance
+  icon: ../Resources/AppIcon.icns
+  # One file for Apple silicon and Intel.
+  target: [{ target: dmg, arch: universal }]
+  artifactName: Financy-Desktop-${version}-mac.${ext}
+  # Signed for this computer only, not with an Apple Developer ID: a downloaded copy is opened with
+  # System Settings › Privacy & Security › Open Anyway. The hardened runtime is for apps that Apple checks.
+  identity: "-"
+  hardenedRuntime: false
+  notarize: false
+
+win:
+  icon: ../Resources/AppIcon-1024.png
+  target: [{ target: nsis, arch: x64 }]
+  artifactName: Financy-Desktop-${version}-windows.${ext}
+
+linux:
+  executableName: financy-desktop
+  syncDesktopName: true
+  category: Office
+  icon: ../Resources/AppIcon-1024.png
+  synopsis: A household's money, day by day
+  # The package gives Ubuntu leave for the page's sandbox, and has a fixed place, which an AI app needs to start the connector.
+  target: [{ target: deb, arch: x64 }, { target: AppImage, arch: x64 }]
+  maintainer: Financy <rjdestigter@users.noreply.github.com>
+  artifactName: Financy-Desktop-${version}-linux.${ext}
+
+deb:
+  packageName: financy-desktop
+  # xz takes two minutes for a little less.
+  compression: gz

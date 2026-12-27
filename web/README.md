@@ -3,14 +3,14 @@
 The rebuild of Financy in TypeScript: one app that runs in a browser and, unchanged, in Electron. The Mac and Android
 apps beside it don't depend on it, and it doesn't touch their files.
 
-**Built so far (phases 1 and 2):** money, days, holidays and schedules; a double-entry ledger; reading a version 5 file from the
-Mac app; saving with a backup, and refusing to write over what it couldn't read or didn't know had changed; one window
-with every account, its transactions and what's scheduled, where a balance can be set and undone. Each account shows
-what's coming, its balance after each day, and how low it gets. An expected payment can be marked as paid, skipped, or moved to
-another day, and an item set to record itself does so when it's due.
+**What it does:** everything in the [specification](https://claude.ai/artifact/TANEKvY7HHHvQWFbovHgjR) but what's listed under
+"Not there yet": accounts and statements, the forecast, scheduled items, the budget, bills, pay, the mortgage, receipts,
+investments and the retirement plan. The desktop app also has the parts that need a computer: assistants, Wealthsimple,
+statements picked up from Downloads, copies of papers, what's safe to spend in the menu bar, and the household's file in a
+folder you choose. On a phone's browser the sidebar opens over the page.
 
-The forecast doesn't count these yet, and says so: transfers made as needed, the budget's plan for day-to-day spending, and the
-retirement plan. A pay from a job is taken to be the same as the last one. Each comes with its own phase.
+**Not there yet:** reading files from before version 5, a step that builds a budget during first-run setup, more than one
+household, and sharing a file with the Android app.
 
 ```bash
 npm install                                 # Node 22.18 or later
@@ -23,6 +23,23 @@ npm run e2e                                 # builds both, then drives a browser
 Open it on another day with `?today=2026-12-07`. For Electron, `FINANCY_TODAY=2026-12-07` does the same, and
 `FINANCY_FOLDER=/tmp/somewhere` keeps a test copy's household away from yours. A deployed page and an installed app have
 neither. `FINANCY_MENU_BAR=1` shows what's safe to spend in the menu bar for a test copy too.
+
+## Installing it
+
+`npm run pack:desktop` makes `dist/packed/Financy-Desktop-<version>-…`: a disk image on a Mac (Apple silicon and Intel in
+one), an installer on Windows, and a package (deb) and an AppImage on Linux. `npm run e2e:packed` then tries the packed app. Publishing a release
+does both on all three and attaches them ([desktop.yml](../.github/workflows/desktop.yml)), with the release's version.
+
+It's called **Financy Desktop**, so that it doesn't take the place of the Mac app, and keeps its household somewhere else. It
+isn't signed with a bought certificate:
+
+- **Mac:** after the first open is refused, choose **Open Anyway** in System Settings › Privacy & Security.
+- **Windows:** choose **More info**, then **Run anyway**.
+- **Linux:** on Ubuntu and Debian, install the package. Ubuntu 24.04 and later stop the AppImage's own sandbox, and an AI app
+  can't start the connector from an AppImage, as it has no fixed place while it runs.
+
+The browser version is the plain files in `dist/web` after `npm run build`. Any web server can give them out, from any
+folder. Everyone's household stays in their own browser.
 
 ## Your file
 

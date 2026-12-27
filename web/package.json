@@ -1,6 +1,9 @@
 {
   "name": "financy-web",
   "private": true,
+  "description": "A household's money, day by day",
+  "author": "Financy",
+  "homepage": "https://rjdestigter.github.io/financy/",
   "version": "0.1.0",
   "type": "module",
   "dependencies": {
@@ -20,6 +23,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
     "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
     "fast-check": "^5.0.1",
     "typescript": "^7.1.2",
@@ -34,11 +38,14 @@
     "build": "vite build",
     "build:desktop": "vite build && node electron/build.ts",
     "desktop": "npm run build:desktop && electron .",
+    "pack:desktop": "npm run build:desktop && electron-builder --publish never",
+    "e2e:packed": "playwright test -c playwright.packed.config.ts",
     "preview": "vite preview --port 4173",
     "e2e": "npm run build:desktop && playwright test"
   },
   "engines": {
     "node": ">=22.18"
   },
-  "productName": "Financy"
+  "productName": "Financy",
+  "desktopName": "financy-desktop.desktop"
 }
