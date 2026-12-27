@@ -101,8 +101,8 @@ const readByKept = (text: string, kept: ReadonlyArray<KeptLayout>, ownersOf: Own
   const named = fits.find(({ account, layout, rows }) => {
     if (layout.account === undefined) return false
     const reached = [...ownersOf(rows).values()]
-    // For accounts that are all new it says where things are, but not which way one column of amounts goes: a card's can be the other way.
-    return reached.length === 0 ? layout.amount === undefined : reached.includes(account)
+    // For accounts that are all new it says where things are, but not which way one column of amounts or a balance goes: a card's can be the other way.
+    return reached.length === 0 ? layout.amount === undefined && layout.balance === undefined : reached.includes(account)
   })
   if (named) return named.rows
   const [one, ...more] = fits.filter((f) => f.layout.account === undefined)
