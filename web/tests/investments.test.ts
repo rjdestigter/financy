@@ -101,6 +101,10 @@ describe("an account that's empty now, or gone", () => {
     expect([ends(today), ends(d("2026-12-04")), ends(undefined)]).toEqual([at("2026-12-05", 0, -1000), at("2026-12-05", 0, -1000), at("2026-12-05", 0, -1000)])
     expect(performances(alone, today, today).together?.growth).toBe($(1000))
   })
+  it("counts what it made also when none of its weeks came in", () => {
+    const { together } = performances(linkOf([...kept, account("tfsa", "SELF_DIRECTED_TFSA", 0, -1000), account("unused", "CASH", 0, 0)], { history: past.slice(0, 2) }), today, today)
+    expect([together?.growth, together?.thisYear?.gain]).toEqual([$(4000), $(3000)])
+  })
   it("isn't taken for empty while its value isn't known", () => {
     const link = linkOf([account("tfsa", "SELF_DIRECTED_TFSA", undefined)], { history: [history("tfsa", at("2026-12-04", 11_000, 10_000))] })
     expect(histories(link, today)[0]!.points).toHaveLength(1)
