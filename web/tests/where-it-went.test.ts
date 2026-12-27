@@ -54,7 +54,7 @@ describe("where it went", () => {
   })
   it("one whose parent is gone shows at the top", () => {
     const x = { ...h, ledger: { ...h.ledger, categories: h.ledger.categories.filter((c) => c.id !== food.id) } }
-    expect(told(whereItWent(x, december, undefined).out)).toEqual([["Groceries", 160], ["Eating out", 45], ["Home", 40], ["Not filed yet", 7]])
+    expect(told(whereItWent(x, december, undefined).out)).toEqual([["Groceries", 160], ["Eating out", 45], ["Home", 40], ["Not filed yet", 22]])
   })
   it("BU-91, UA-82: paying a card isn't spending, and the accounts add up to the whole", () => {
     expect(accountsIn(h, [december], h.ledger.accounts).map((a) => a.name)).toEqual(["Chequing", "Visa"])
@@ -70,6 +70,15 @@ describe("where it went", () => {
   it("a scheduled move to savings isn't spending, whatever it's filed under", () => {
     const saving = transfer("To savings", 100, monthly(6), chequing, savings), x = make([paid(chequing, -100, "2026-12-06", home, { item: saving.id, nominal: d("2026-12-06") }, "To savings")], [saving])
     expect(whereItWent(x, december, undefined).wentOut.now).toBe($(267))
+  })
+})
+
+describe("what a category that's gone was used for", () => {
+  it("isn't filed, by category as by payee", () => {
+    const x: Household = { ...h, ledger: { ...h.ledger, categories: h.ledger.categories.filter((c) => c.id !== food.id) } }, w = whereItWent(x, december, undefined)
+    expect([w.wentOut.now, sum(outByPayee(x, w))]).toEqual([$(267), $(267)])
+    const loose = w.out.find((r) => r.of.kind === "notFiled")!
+    expect([loose.amount, entriesOf(x, loose, "out", december).map((e) => e.payee)]).toEqual([$(22), ["Kiosk", "Snack Stand"]])
   })
 })
 
@@ -160,6 +169,10 @@ describe("words", () => {
     expect(totalsOf(w)).toEqual([
       { label: "Came in", value: "$3,050", note: "$2,900 in November" }, { label: "Went out", value: "$7", note: "$0 in November" }, { label: "Left over", value: "$3,043", note: "$2,900 left over in November" }
     ])
+  })
+  it("an account's chart starts with its own first full month", () => {
+    const x = make([paid(chequing, -5, "2026-02-01", home, undefined, "Shop")]), row = whereItWent(x, december, undefined, visa.id).out.find((r) => r.name === "Food")!
+    expect([trendOf(x, row, december, today, visa.id)!.months.length, trendOf(x, row, december, today)!.months.length]).toEqual([2, 11])
   })
   it("BU-92: a month that isn't over is left out of the average, and one with nothing has its place", () => {
     const month = (iso: string, dollars: number) => paid(visa, -dollars, iso, home, undefined, "Shop"), x = make([month("2026-09-01", 30), month("2025-11-05", 9), month("2025-12-05", 60), month("2026-12-11", 500)])

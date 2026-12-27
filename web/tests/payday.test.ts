@@ -70,6 +70,16 @@ describe("the payday check-in", () => {
     expect([spare([200_000, low]), spare([200_000, low, ...later])]).toEqual([50_000, 49_000])
   })
 
+  it("BU-83: today's own interest is given up too", () => {
+    expect([100_000, 100_006, 100_007].map((b) => extraAfterPay({ balances: [b as Cents], keep: $(500), landed: $(600), rate: 0.05 }))).toEqual([49_000, 49_000, 50_000])
+  })
+
+  it("what's planned for a registered account is going to savings, not out", () => {
+    const h = demo(), { choices, ...c } = found(h, payday), to = h.ledger.accounts.find((a) => a.registration !== undefined && (a.kind === "savings" || a.kind === "investment"))!
+    const x = found(planned(h, { ...c, choices, extra: $(50) }, to), payday)
+    expect([choices.includes(to), x.toSavings - c.toSavings, x.goingOut]).toEqual([false, $(50), c.goingOut])
+  })
+
   it("BU-84: a balance set before the pay is imported changes nothing, and the pay counts once when it's recorded", () => {
     const h = demo(), c = found(h, payday), { id } = c.account
     for (const [day, extra] of [[payday, 36_000], [after(1), 93_000]] as const) {
