@@ -46,6 +46,8 @@ export const whatToRead = (link: WealthsimpleLink | undefined, today: Day): ToRe
 
 /** Where a sync's figures come from. Each fails with an error whose message the person can read. */
 export interface AtWealthsimple {
+  /** Who's signed in, by Wealthsimple's own id. */
+  readonly whose: () => string
   readonly accounts: () => Promise<ReadonlyArray<HeldAccount>>
   readonly feed: (accounts: ReadonlyArray<HeldAccount>, from: Day, through: Day) => Promise<ReadonlyArray<FeedItem>>
   readonly history: (account: HeldAccount, from: Day | undefined) => Promise<ReadonlyArray<HistoryPoint>>
@@ -64,7 +66,7 @@ const forEach = async <T, R>(all: ReadonlyArray<T>, ask: (one: T) => Promise<R>)
  * year's deposits. History and holdings are left out when either can't be read, unless the sign-in has ended.
  */
 export const readEverything = async (at: AtWealthsimple, { from, histories, through }: ToRead, hasEnded: (e: unknown) => boolean): Promise<SyncRead> => {
-  const accounts = await at.accounts(), feed = await at.feed(accounts, from, through), followed = accounts.filter(isFollowed)
+  const whose = at.whose(), accounts = await at.accounts(), feed = await at.feed(accounts, from, through), followed = accounts.filter(isFollowed)
   // With none there'd be nothing left of what's known, and someone who signed in has at least one.
   if (accounts.length === 0) throw new Error("Wealthsimple listed no accounts. Try again in a little while.")
   const orWithout = async <T>(work: Promise<T>): Promise<T | undefined> => {
@@ -77,5 +79,5 @@ export const readEverything = async (at: AtWealthsimple, { from, histories, thro
   }
   const history = await orWithout(forEach(followed, async (a): Promise<AccountHistory> => ({ accountID: a.id, points: await at.history(a, histories.find((h) => h.account === a.id)?.from) })))
   const holdings = await orWithout(forEach(followed, at.holdings))
-  return { accounts, feed, from, ...(history ? { history } : {}), ...(holdings ? { holdings: holdings.flat() } : {}) }
+  return { whose, accounts, feed, from, ...(history ? { history } : {}), ...(holdings ? { holdings: holdings.flat() } : {}) }
 }
