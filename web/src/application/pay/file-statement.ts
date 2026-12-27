@@ -7,7 +7,7 @@ import {
 } from "../../contexts/payroll/index.ts"
 import { occurrences, type ScheduledItem } from "../../contexts/scheduling/index.ts"
 import { Days, type EntryId, Money, nameKey, type PartId } from "../../shared-kernel/index.ts"
-import { type Dealt, type Fresh, NotDealt } from "../dealing.ts"
+import { type Dealt, type Fresh, NotDealt, together } from "../dealing.ts"
 import { asLines } from "../bills/expected-bills.ts"
 import { depositOf, payCharges, payRoles, paysThrough } from "./job-pays.ts"
 import { adding, jobFor, paysIn, unusedDeposits } from "./jobs.ts"
@@ -108,33 +108,44 @@ export const calculatorWords = (h: Household, job: Job, s: PayStatement): string
   ].join(" ")
 }
 
-const depositWords = (after: AfterBill | undefined, s: PayStatement, item: ScheduledItem | undefined): string => {
-  const net = Money.formatMoney(s.net)
-  if (after === undefined) return `Its deposit isn't here yet (${item?.name ?? "the pay"}, ${net}). It's split when it's imported.`
-  if (after.kind === "kept") return "What you wrote for its deposit is left as it is."
-  return after.kind === "other" ? `The ${Days.mediumDate(after.row.day)} deposit was ${Money.formatMoney(after.row.amount)}, not ${net}, so it's left as it is.` : "Its deposit is split into pay and deductions."
+/** What became of a deposit. An assistant that may not read the household hears it without what was deposited. */
+const depositWords = (after: AfterBill | undefined, s: PayStatement, item: ScheduledItem | undefined): { readonly full: string; readonly withoutAmounts: string } => {
+  const net = Money.formatMoney(s.net), same = (text: string) => ({ full: text, withoutAmounts: text }), left = "so it's left as it is."
+  if (after === undefined) return same(`Its deposit isn't here yet (${item?.name ?? "the pay"}, ${net}). It's split when it's imported.`)
+  if (after.kind === "kept") return same("What you wrote for its deposit is left as it is.")
+  if (after.kind !== "other") return same("Its deposit is split into pay and deductions.")
+  const deposit = `The ${Days.mediumDate(after.row.day)} deposit was`
+  return { full: `${deposit} ${Money.formatMoney(after.row.amount)}, not ${net}, ${left}`, withoutAmounts: `${deposit} not ${net}, ${left}` }
 }
 
-/** Files a statement with its job. One for the same day takes its earlier copy's place. */
-export const fileStatement = (h: Household, read: StatementRead, fresh: Fresh): Result.Result<Dealt, NotDealt> => Result.gen(function*() {
+export interface FiledStatement {
+  readonly command: HouseholdCommand
+  readonly statement: PayStatement
+  /** The household and the job with it filed. */
+  readonly household: Household
+  readonly job: Job
+  readonly isReplaced: boolean
+  readonly deposit: ReturnType<typeof depositWords>
+}
+/** What filing a statement with its job does. One for the same day takes its earlier copy's place. */
+export const filingStatement = (h: Household, read: StatementRead, fresh: Fresh): Result.Result<FiledStatement, NotDealt> => Result.gen(function*() {
   const refused = Result.mapError(({ message }: { readonly message: string }) => new NotDealt({ message }))
-  const all = (commands: ReadonlyArray<HouseholdCommand>): HouseholdCommand => ({ domain: "together", commands })
   if (read.employer.trim() === "") return yield* Result.fail(new NotDealt({ message: "The statement doesn't say who the employer is." }))
   const { at, before } = yield* placeFor(h, read, fresh)
-  const statement: PayStatement = { ...read.statement, id: fresh.id() as PartId, items: read.statement.items.map((i) => ({ ...i, id: fresh.id() as PartId })) }
-  const isReplaced = jobsOf(h)[at]?.statements.some((s) => s.payDate === statement.payDate) === true
-  const filing: ReadonlyArray<HouseholdCommand> = [...before, { domain: "payroll", command: { kind: "fileStatement", at, statement } }]
-  const now = yield* refused(change(h, all(filing))), job = jobsOf(now)[at]!, s = job.statements.find((x) => x.payDate === statement.payDate)!
-  const after = depositAlready(now, job, s, fresh)
-  const split: HouseholdCommand | undefined = after && "split" in after && after.split
-    ? { domain: "ledger", command: { kind: "billRow", ...after.split, adjustments: [1, 2, 3].map(() => fresh.id() as EntryId) } } : undefined
-  const commands = split ? [...filing, split] : filing
-  yield* refused(change(h, all(commands)))
-  return {
-    command: all(commands),
-    says: [
-      `Filed the pay statement for ${Days.mediumDate(s.payDate)}: ${Money.formatMoney(grossOf(s))} gross, ${Money.formatMoney(s.net)} deposited${isReplaced ? ", replacing the copy with that date" : ""}.`,
-      depositWords(after, s, depositOf(now, job)), calculatorWords(now, job, s)
-    ].join(" ")
-  }
+  const filed: PayStatement = { ...read.statement, id: fresh.id() as PartId, items: read.statement.items.map((i) => ({ ...i, id: fresh.id() as PartId })) }
+  const isReplaced = jobsOf(h)[at]?.statements.some((s) => s.payDate === filed.payDate) === true
+  const filing: ReadonlyArray<HouseholdCommand> = [...before, { domain: "payroll", command: { kind: "fileStatement", at, statement: filed } }]
+  const now = yield* refused(change(h, together(filing))), jobNow = jobsOf(now)[at]!
+  const after = depositAlready(now, jobNow, jobNow.statements.find((x) => x.payDate === filed.payDate)!, fresh)
+  const command = after && "split" in after && after.split
+    ? together([...filing, { domain: "ledger", command: { kind: "billRow", ...after.split, adjustments: [1, 2, 3].map(() => fresh.id() as EntryId) } }]) : together(filing)
+  const household = yield* refused(change(h, command)), job = jobsOf(household)[at]!, statement = job.statements.find((x) => x.payDate === filed.payDate)!
+  return { command, statement, household, job, isReplaced, deposit: depositWords(after, statement, depositOf(household, job)) }
 })
+
+/** "Filed the pay statement for Nov 30, 2026: $4,000.00 gross, $3,155.00 deposited." */
+export const filedWords = ({ isReplaced, statement: s }: FiledStatement): string =>
+  `Filed the pay statement for ${Days.mediumDate(s.payDate)}: ${Money.formatMoney(grossOf(s))} gross, ${Money.formatMoney(s.net)} deposited${isReplaced ? ", replacing the copy with that date" : ""}.`
+
+export const fileStatement = (h: Household, read: StatementRead, fresh: Fresh): Result.Result<Dealt, NotDealt> =>
+  Result.map(filingStatement(h, read, fresh), (filed) => ({ command: filed.command, says: [filedWords(filed), filed.deposit.full, calculatorWords(filed.household, filed.job, filed.statement)].join(" ") }))
