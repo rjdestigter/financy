@@ -1,7 +1,8 @@
 import { Result } from "effect"
 import {
-  type Bill, type BillLine, type BillTemplateLine, estimate, isMetered, type LineDetails, type Meter, type TemplateChange, totalOfBill
+  type Bill, type BillLine, billsByPayment, type BillTemplateLine, estimate, isMetered, isPaidForATerm, type LineDetails, type Meter, type TemplateChange, totalOfBill
 } from "../../contexts/billing/index.ts"
+import { businessCalendar } from "../../contexts/calendar/index.ts"
 import type { Household, HouseholdCommand } from "../../contexts/household/index.ts"
 import { type ScheduledItem, typicalAmount } from "../../contexts/scheduling/index.ts"
 import { type Day, Days, type LineId, Money, type PartId, type ScheduledItemId } from "../../shared-kernel/index.ts"
@@ -55,14 +56,19 @@ export const removeBreakdown = (h: Household, { item }: BillerHere): Dealing =>
 
 // ── A bill ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** How long after the period a bill usually has its date, and how long after that it's paid. */
+/** How long after the period a bill usually has its date, and how long after that it's paid when its schedule doesn't say. */
 const datedAfter = 14, paidAfter = 20
 
-/** A bill that says what the next one is likely to, to be written over with what it does say. */
-export const billToFill = ({ biller: { template } }: BillerHere, today: Day, fresh: Fresh): Bill => {
-  const paid = Days.addDays(today, paidAfter), to = Days.addDays(today, -datedAfter), month = Days.civil(paid).month
+/**
+ * A bill that says what the next one is likely to, to be written over with what it does say. What's paid for a term, such as a year,
+ * starts without the days it covers: a guess that's off by much would change the price of a whole term.
+ */
+export const billToFill = (h: Household, { biller: { template }, item: { schedule } }: BillerHere, today: Day, fresh: Fresh): Bill => {
+  const to = Days.addDays(today, -datedAfter), covers = isPaidForATerm(schedule) ? {} : { from: Days.addDays(to, 1 - Math.trunc(template.days)), to }
+  const empty: Bill = { id: fresh.id() as PartId, date: today, ...covers, note: "", readings: [], lines: [] }
+  const paid = [...billsByPayment([empty], schedule, businessCalendar(h.daysOff)).keys()][0] ?? Days.addDays(today, paidAfter), month = Days.civil(paid).month
   return {
-    id: fresh.id() as PartId, date: today, from: Days.addDays(to, 1 - Math.trunc(template.days)), to, note: "",
+    ...empty,
     readings: template.meters.map((m) => ({ meterID: m.id, amount: m.usage[month - 1] ?? 0 })),
     lines: estimate(template, paid).map(({ amount, billLine, category, name, quantity, unit }): BillLine => ({
       id: fresh.id() as LineId, name, amount, ...(billLine === undefined ? {} : { billLineID: billLine }), ...(category === undefined ? {} : { categoryID: category }),
