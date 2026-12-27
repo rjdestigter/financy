@@ -1,4 +1,4 @@
-import { type BudgetMonth, closing, lastDayOf, monthOf, nextMonth, type Pace, type PlanRow, type Pot } from "../../contexts/budgeting/index.ts"
+import { type BudgetMonth, closing, firstOpenMonth, lastDayOf, monthOf, type Pace, type PlanRow, type Pot } from "../../contexts/budgeting/index.ts"
 import type { Household } from "../../contexts/household/index.ts"
 import type { Account } from "../../contexts/ledger/index.ts"
 import { type AccountId, type Cents, type Day, Days, Money } from "../../shared-kernel/index.ts"
@@ -49,7 +49,7 @@ const paceWords = (b: BudgetMonth, { perWeek, status }: Pace): Said => {
 }
 
 export const monthHeadline = (h: Household, b: BudgetMonth, pace: Pace, today: Day): MonthHeadline => {
-  const isDone = today > lastDayOf(b.month), closed = closing(h.budget, b.month), left = closed?.leftover ?? b.left, next = Days.monthName(nextMonth(b.month)), since = b.sinceClosing
+  const isDone = today > lastDayOf(b.month), closed = closing(h.budget, b.month), left = closed?.leftover ?? b.left, next = Days.monthName(firstOpenMonth(h.budget, b.month)), since = b.sinceClosing
   return {
     title: `Yours to spend in ${Days.monthName(b.month)}`, amount: Money.cents(Math.abs(left)), aside: left < 0 ? "over" : isDone ? "left over" : "left", isOver: left < 0,
     line: closed ? finished(b.month, closed.leftover) : paceWords(b, pace),
