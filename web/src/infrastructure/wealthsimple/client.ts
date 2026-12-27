@@ -63,6 +63,8 @@ export interface Outside {
   readonly newId: () => string
   readonly localDay: LocalDay
   readonly wait: (milliseconds: number) => Promise<void>
+  /** Milliseconds gone by since some moment. */
+  readonly clock: () => number
   /** Keeps the session, or with none forgets it. When it can't be kept, it lasts until the app closes. */
   readonly keep: (session: Session | undefined) => Promise<void>
   /** What was called and how it went. Never what was sent or came back. */
@@ -103,8 +105,13 @@ export interface Client extends AtWealthsimple {
   readonly signOut: () => Promise<void>
 }
 
-export const wealthsimpleClient = (kept: Session | undefined, { cookie, fetch, forget, keep, localDay, log, newId, wait }: Outside): Client => {
-  let session = kept
+export const wealthsimpleClient = (kept: Session | undefined, { clock, cookie, fetch, forget, keep, localDay, log, newId, wait }: Outside): Client => {
+  let session = kept, saving: Promise<void> = Promise.resolve()
+  /** Keeps the session there is by then. One after another, so what's kept last is the last there was. */
+  const save = (): Promise<void> => {
+    saving = saving.catch(() => undefined).then(() => keep(session))
+    return saving
+  }
   /** The sign-in under way. Another one, or stopping it, takes its place, and nothing comes of it after that. */
   let current: { readonly stop: AbortController; readonly asker?: Asker; readonly challenge?: string } | undefined
 
@@ -159,23 +166,36 @@ export const wealthsimpleClient = (kept: Session | undefined, { cookie, fetch, f
     if (identity === undefined) throw unexpected("no identity")
     if (stop.aborted) throw failed("The sign-in was stopped.")
     const made: Session = { ...asker, signIn: newId(), accessToken, refreshToken, identity, ...(email === undefined ? {} : { email }) }
-    await keep(made)
+    const before = session
     session = made
-    current = undefined
+    await save()
+    if (stop.aborted) {
+      // Stopped while it was being kept. What was there comes back, unless something came after it.
+      if (session === made) {
+        session = before
+        await save()
+      }
+      throw failed("The sign-in was stopped.")
+    }
+    if (current?.stop.signal === stop) current = undefined
     return signedInAs(made)
   }
   const signedInAs = ({ email, signIn }: Session): SignedIn => ({ signIn, ...(email === undefined ? {} : { email }) })
 
   const waitForApproval = async (challenge: string, headers: Readonly<Record<string, string>>, stop: AbortSignal): Promise<void> => {
-    for (let waited = 0; waited < approvalWithin; waited += approvalEvery) {
-      const { body } = await ask(addresses.approval, { method: "GET", headers: { ...headers, "x-wealthsimple-login-challenge-id": challenge }, stop })
+    const end = clock() + approvalWithin, left = (): number => Math.max(0, Math.ceil(end - clock()))
+    const notApproved = (): Problem => failed("The sign-in wasn't approved in the Wealthsimple app within two minutes.")
+    while (left() > 0) {
+      const late = AbortSignal.timeout(left())
+      const { body } = await ask(addresses.approval, { method: "GET", headers: { ...headers, "x-wealthsimple-login-challenge-id": challenge }, stop: AbortSignal.any([stop, late]) })
+        .catch((e: unknown) => { throw late.aborted && !stop.aborted ? notApproved() : e })
       const status = (textAt(body, "status") ?? textAt(body, "data", "status") ?? "").toLowerCase()
       if (status === "approved") return
       if (status !== "" && status !== "pending") throw didntSignIn(`the sign-in was ${status}.`)
-      await wait(approvalEvery)
+      await wait(Math.min(approvalEvery, left()))
       if (stop.aborted) throw failed("The sign-in was stopped.")
     }
-    throw failed("The sign-in wasn't approved in the Wealthsimple app within two minutes.")
+    throw notApproved()
   }
 
   const signIn: Client["signIn"] = async ({ code = "", email, password }) => {
@@ -233,7 +253,7 @@ export const wealthsimpleClient = (kept: Session | undefined, { cookie, fetch, f
     const accessToken = textAt(body, "access_token"), refreshToken = textAt(body, "refresh_token")
     const end = async (why: string) => {
       session = undefined
-      await keep(undefined)
+      await save()
       return notSignedIn(why)
     }
     if (status === 400 || status === 401) throw await end("The Wealthsimple session has ended. Sign in again.")
@@ -241,7 +261,7 @@ export const wealthsimpleClient = (kept: Session | undefined, { cookie, fetch, f
     if (accessToken === undefined || refreshToken === undefined) throw failed("Wealthsimple isn't answering as it should. Try again in a little while.")
     const next: Session = { ...was, accessToken, refreshToken }
     session = next
-    await keep(next)
+    await save()
     return next
   }
 
@@ -281,7 +301,7 @@ export const wealthsimpleClient = (kept: Session | undefined, { cookie, fetch, f
     },
     signOut: async () => {
       session = undefined
-      await keep(undefined)
+      await save()
       await forget()
     },
     accounts: async () => readable(readAccount)(await query(accountsQuery, { identityId: identity(), pageSize: 25 })),
