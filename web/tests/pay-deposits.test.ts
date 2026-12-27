@@ -136,6 +136,18 @@ describe("a deposit that comes in", () => {
       for (const h of [paid, stated]) expect(dec(filed(h, itsBonus()), "2026-12-15")).toEqual(settling(pay, "2026-12-15"))
       expect(partsOn(filed(stated, itsBonus()), "2026-12-15")).toEqual([[["Regular", due, "salary"]]])
     })
+    it("is the payday's when it comes first and its statement isn't here", () => {
+      const now = download(both(), ["2026-12-15", "MAPLE WIDGETS PAYROLL", due])
+      expect(dec(now, "2026-12-15")).toEqual(settling(pay, "2026-12-15"))
+      expect(dec(download(now, ["2026-12-11", "MAPLE WIDGETS PAYROLL", due]), "2026-12-11")).toEqual({ item: pay.id })
+    })
+    it("from another employer is that one's", () => {
+      const other = income("Lakeside Tutoring", 500, monthly(28), chequing), h = filed(home([], [pay, other]), statement("2026-11-30", ...usual), bonus("2026-12-10"))
+      const two = file(h, bonus("2026-12-11"), "Lakeside Tutoring").h
+      const now = download(two, ["2026-12-10", "MAPLE WIDGETS PAYROLL", 6000], ["2026-12-11", "TRANSFER IN", 6000])
+      expect([dec(now, "2026-12-10"), dec(now, "2026-12-11")]).toEqual([{ item: pay.id }, { item: other.id }])
+      expect(partsOn(now, "2026-12-11")).toEqual([[["Bonus", 10_000, "salary"], ["Income tax", -4000, "incomeTax"]]])
+    })
     it("isn't the job's when the bank's words say otherwise", () => {
       const now = download(both(), ["2026-12-11", "CORNER STORE REFUND", due])
       expect([dec(now, "2026-12-11"), partsOn(now, "2026-12-11")]).toEqual([undefined, [[[undefined, due, undefined]]]])
@@ -146,6 +158,20 @@ describe("a deposit that comes in", () => {
     const r = register(now.ledger).find((x) => x.posting.settles?.nominal === next.nominal)!
     expect(r.parts.map((p) => p.line?.name)).toEqual(["Regular", "Income tax", "CPP", "EI", "Health & dental"].filter((n) => next.charges!.some((c) => c.name === n)))
     expect(Money.sum(r.parts.map((p) => p.amount))).toBe(next.amount)
+  })
+})
+
+describe("weekly pays whose statements come days after", () => {
+  const weekly = income("Maple Widgets", 1000, { ...monthly(1), recurrence: { kind: "weekly", weeks: 1, anchor: d("2026-10-02") }, start: d("2026-10-02") }, chequing, { matchText: ["maple"] })
+  const first = statement("2026-10-06", ["Hours", "earning", 1200], ["Union dues", "deduction", 200]), second = statement("2026-10-13", ["Hours", "earning", 1100], ["Union dues", "deduction", 100])
+  const hours = (h: Household, day: string) => (partsOn(h, day)[0] as ReadonlyArray<ReadonlyArray<unknown>>).map((p) => p[1])
+  it("each have the lines of their own week's", () => {
+    const h = filed(home([], [weekly]), first, second), now = download(h, ["2026-10-02", "MAPLE WIDGETS", 1000], ["2026-10-09", "MAPLE WIDGETS", 1000])
+    expect([hours(now, "2026-10-02"), hours(now, "2026-10-09")]).toEqual([[1200, -200], [1100, -100]])
+  })
+  it("also when the deposits were here first", () => {
+    const h = filed(home([row(chequing, 1000, "2026-10-02", settling(weekly, "2026-10-02")), row(chequing, 1000, "2026-10-09", settling(weekly, "2026-10-09"))], [weekly]), first, second)
+    expect([hours(h, "2026-10-02"), hours(h, "2026-10-09")]).toEqual([[1200, -200], [1100, -100]])
   })
 })
 
