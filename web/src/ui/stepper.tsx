@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } f
 import { Button } from "react-aria-components"
 import { Minus, Plus } from "./icons.tsx"
 
-/* A whole number that's changed by one at a time, such as an age. */
+/* A whole number that's changed by one at a time, such as an age, or by more, such as a week of days. */
 
 /** Long enough to press a few times. What follows from it is worked out once. */
 const settlesAfter = 350
@@ -28,11 +28,11 @@ const useSettled = <T,>(value: T, save: (value: T) => void) => {
   return { now: shown.now, set, settle }
 }
 
-export const Stepper = ({ hidesLabel = false, hint, label, least, most, onChange, say = String, value }: {
+export const Stepper = ({ hidesLabel = false, hint, label, least, most, onChange, say = String, step = 1, value }: {
   readonly label: string; readonly value: number; readonly least: number; readonly most: number
-  readonly onChange: (value: number) => void; readonly say?: (value: number) => string; readonly hint?: ReactNode; readonly hidesLabel?: boolean
+  readonly onChange: (value: number) => void; readonly say?: (value: number) => string; readonly hint?: ReactNode; readonly step?: number; readonly hidesLabel?: boolean
 }) => {
-  const { now, set, settle } = useSettled(value, onChange), id = useId(), to = (n: number) => set(Math.min(Math.max(n, least), most))
+  const { now, set, settle } = useSettled(value, onChange), id = useId(), by = step === 1 ? "one" : String(step), to = (n: number) => set(Math.min(Math.max(n, least), most))
   return (
     <div className="stepper">
       <span id={id} className={hidesLabel ? "unseen" : "label"}>{label}</span>
@@ -40,15 +40,15 @@ export const Stepper = ({ hidesLabel = false, hint, label, least, most, onChange
         className="steps" role="spinbutton" tabIndex={0} aria-labelledby={id} aria-valuenow={now} aria-valuemin={least} aria-valuemax={most} aria-valuetext={say(now)}
         onBlur={settle}
         onKeyDown={(e) => {
-          const next = { ArrowUp: now + 1, ArrowRight: now + 1, ArrowDown: now - 1, ArrowLeft: now - 1, PageUp: now + 5, PageDown: now - 5, Home: least, End: most }[e.key]
+          const next = { ArrowUp: now + step, ArrowRight: now + step, ArrowDown: now - step, ArrowLeft: now - step, PageUp: now + 5 * step, PageDown: now - 5 * step, Home: least, End: most }[e.key]
           if (next === undefined) return
           e.preventDefault()
           to(next)
         }}
       >
-        <Button excludeFromTabOrder className="step" aria-label={`${label}: one less`} isDisabled={now <= least} onPress={() => to(now - 1)}><Minus /></Button>
+        <Button excludeFromTabOrder className="step" aria-label={`${label}: ${by} less`} isDisabled={now <= least} onPress={() => to(now - step)}><Minus /></Button>
         <span className="number" aria-hidden="true">{say(now)}</span>
-        <Button excludeFromTabOrder className="step" aria-label={`${label}: one more`} isDisabled={now >= most} onPress={() => to(now + 1)}><Plus /></Button>
+        <Button excludeFromTabOrder className="step" aria-label={`${label}: ${by} more`} isDisabled={now >= most} onPress={() => to(now + step)}><Plus /></Button>
       </span>
       {hint !== undefined && <span className="hint">{hint}</span>}
     </div>

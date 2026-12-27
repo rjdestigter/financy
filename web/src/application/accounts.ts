@@ -152,13 +152,14 @@ export const dayWords = ordinal
 export interface Contribution {
   readonly item: ScheduledItem
   readonly says: string
-  readonly amount: Cents
+  /** Undefined for a transfer whose size is worked out on its day. */
+  readonly amount: Cents | undefined
 }
 export const contributionsTo = (h: Household, id: AccountId): ReadonlyArray<Contribution> => h.scheduling.items.flatMap((item): ReadonlyArray<Contribution> => {
   const { flow } = item
   if (flow.kind === "transfer" ? flow.to !== id : flow.kind !== "income" || flow.account !== id) return []
   const from = flow.kind === "transfer" ? ` from ${findAccount(h.ledger, flow.from)?.name ?? "another account"}` : ""
-  return [{ item, says: `${recurrenceLabel(item.schedule.recurrence)}${from}${item.isActive ? "" : " · paused"}`, amount: typicalAmount(item.amount) }]
+  return [{ item, says: `${recurrenceLabel(item.schedule.recurrence)}${from}${item.sizing === "asNeeded" ? ", as needed" : item.sizing === "wholeBalance" ? ", everything in it" : ""}${item.isActive ? "" : " · paused"}`, amount: item.sizing === undefined ? typicalAmount(item.amount) : undefined }]
 })
 
 export const addContribution = (h: Household, id: AccountId, today: Day, fresh: Fresh): Result.Result<Dealt & { readonly item: ScheduledItemId }, NotDealt> => {

@@ -13,10 +13,9 @@ import { Chevron, Info } from "./icons.tsx"
 import { AmountInPlace, AmountOrNone } from "./in-place.tsx"
 import { IncomeChart, ValueChart } from "./investment-charts.tsx"
 import { MoneyText } from "./money.tsx"
+import { useOpenSettings } from "./open-settings.ts"
 import { Segments } from "./plan-parts.tsx"
 import { type Session, useServices } from "./services.ts"
-import type { AtWealthsimpleNow } from "./use-wealthsimple.ts"
-import { WealthsimpleSection } from "./wealthsimple.tsx"
 
 /* Investments: what they're worth, what was put in, what they earned and cost, and what room is left. It looks back, and never advises. */
 
@@ -223,8 +222,8 @@ const HoldingsSection = ({ holdings: { cash, each, managed, mix, total }, househ
   )
 }
 
-export const InvestmentsScreen = ({ at, household, session, today }: Of & { readonly at: AtWealthsimpleNow }) => {
-  const { dayOf } = useServices(), report = useMemo(() => investmentReport(household, today, dayOf), [household, today, dayOf])
+export const InvestmentsScreen = ({ household, session, today }: Of) => {
+  const { dayOf } = useServices(), report = useMemo(() => investmentReport(household, today, dayOf), [household, today, dayOf]), openSettings = useOpenSettings()
   return (
     <div className="investments">
       <h1>Investments</h1>
@@ -232,6 +231,7 @@ export const InvestmentsScreen = ({ at, household, session, today }: Of & { read
         <div className="empty">
           <h2>Connect Wealthsimple first</h2>
           <p className="detail">Then this page shows how each account has done, what it paid you and cost you, your contribution room, and what you hold.</p>
+          <div className="buttons-row start"><Button className="button" onPress={() => openSettings("connectWealthsimple")}>Open Settings</Button></div>
         </div>
       ) : (
         <>
@@ -243,7 +243,6 @@ export const InvestmentsScreen = ({ at, household, session, today }: Of & { read
           <HoldingsSection household={household} holdings={report.holdings} inOnePlace={report.inOnePlace} />
         </>
       )}
-      <WealthsimpleSection at={at} household={household} session={session} />
     </div>
   )
 }

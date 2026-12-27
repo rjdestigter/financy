@@ -10,6 +10,7 @@ import type { ScheduledItem } from "../contexts/scheduling/index.ts"
 import { type Day, Days, Money, type ScheduledItemId } from "../shared-kernel/index.ts"
 import { DayField, fromDateValue, toDateValue } from "./amount-and-day.tsx"
 import { AmountInPlace } from "./in-place.tsx"
+import { useOpenSettings } from "./open-settings.ts"
 import { Notice, type OfPlan, type OfView, tryOut, tryPlan } from "./plan-parts.tsx"
 import { useServices } from "./services.ts"
 import { useSheet } from "./use-sheet.ts"
@@ -110,11 +111,11 @@ const Gaps = ({ household, plan, session, today, view }: OfView) => {
 }
 
 export const PlanNotices = (of: OfView) => {
-  const { household, plan, session, today } = of, [reviewing, setReviewing] = useSheet<Kind>(session), age = Math.max(65, ageOn(plan.birth, today) + 1)
+  const { household, plan, session, today } = of, [reviewing, setReviewing] = useSheet<Kind>(session), openSettings = useOpenSettings(), age = Math.max(65, ageOn(plan.birth, today) + 1)
   const jobs = openEndedJobs(household), noEnds = ([["income", incomeWithNoEnd(household, today)], ["expense", spendingWithNoEnd(household, today)]] as const).filter(([, items]) => items.length > 0)
   return (
     <div className="plan-notices">
-      {household.daysOff.province === "QC" && <Notice><p>{quebecPlan}</p></Notice>}
+      {household.daysOff.province === "QC" && <Notice><p>{quebecPlan} <Button className="link" onPress={() => openSettings("provinceRules")}>Change it in Settings</Button></p></Notice>}
       {jobs.length > 0 && (
         <Notice action={<Button className="button" onPress={() => tryOut(session, endedAt(household, jobs, age, today))}>{jobs.length === 1 ? `End It at ${age}` : `End Them at ${age}`}</Button>}>
           <p>{noLastDayWords(jobs.map((j) => j.name), age)}</p>

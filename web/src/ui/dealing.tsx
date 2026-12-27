@@ -10,6 +10,7 @@ import { AmountField, DayField, fromDateValue, readAmount, Sheet, toDateValue } 
 import { showCents } from "./field-number.ts"
 import { More } from "./icons.tsx"
 import { useOpenScheduled } from "./open-scheduled.ts"
+import { useOpenSettings } from "./open-settings.ts"
 import { Problem } from "./problem.tsx"
 import { type Session, useServices } from "./services.ts"
 import { useSheet } from "./use-sheet.ts"
@@ -106,8 +107,9 @@ export interface Link {
 export const RowMenu = ({ coming: { choices, isSkipped, item }, household, links: elsewhere = [], session, today }: Dealing & { readonly links?: ReadonlyArray<Link> } & { readonly coming: { readonly choices: Choices; readonly isSkipped?: boolean; readonly item: ForecastItem } }) => {
   const { fresh } = useServices()
   const [sheet, setSheet] = useSheet<"mark" | "move">(session)
-  const openScheduled = useOpenScheduled(), { source } = item
-  const links: ReadonlyArray<Link> = source.kind === "scheduled" ? [{ name: "Open in Scheduled", onOpen: () => openScheduled(source.item) }, ...elsewhere] : elsewhere
+  const openScheduled = useOpenScheduled(), openSettings = useOpenSettings(), { source } = item
+  const links: ReadonlyArray<Link> = source.kind === "scheduled" ? [{ name: "Open in Scheduled", onOpen: () => openScheduled(source.item) }, ...elsewhere]
+    : source.kind === "growth" ? [{ name: "Open its rate in Settings", onOpen: () => openSettings("accountRate", source.account) }, ...elsewhere] : elsewhere
   const { canSkip, mark, move } = choices
   const isPlain = !isSkipped && !mark && !canSkip && !move
   if (isPlain && links.length === 0) return null

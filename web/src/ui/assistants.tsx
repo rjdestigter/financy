@@ -59,7 +59,7 @@ export const WhatTheyMay = (of: { readonly household: Household; readonly sessio
 
 const shownFirst = 10
 
-const WhatTheyDid = ({ household, session }: { readonly household: Household; readonly session: Session }) => {
+export const WhatTheyDid = ({ household, session }: { readonly household: Household; readonly session: Session }) => {
   const { dayOf, sayTime } = useServices(), today = useToday(), [showsAll, setShowsAll] = useState(false)
   const count = household.assistance.activity?.length ?? 0, days = whatTheyDid(household, showsAll ? count : shownFirst, today, dayOf)
   if (count === 0) return <p className="none">No assistant has used Financy yet.</p>
@@ -87,30 +87,14 @@ const WhatTheyDid = ({ household, session }: { readonly household: Household; re
   )
 }
 
-export const AssistantSettings = ({ household, session }: { readonly household: Household; readonly session: Session }) => {
+export const ConnectAssistant = ({ session }: { readonly session: Session }) => {
   const { assistants } = useServices(), [connects, setConnects] = useSheet<true>(session)
+  if (!assistants) return <p className="none">An assistant can only reach the Financy desktop app, not a browser.</p>
   return (
     <>
-      <section aria-labelledby="connect-assistant">
-        <h2 id="connect-assistant">Connect an assistant</h2>
-        {assistants
-          ? (
-            <>
-              <PresenceLine desk={assistants.desk} />
-              <div className="buttons-row start"><Button className="button" onPress={() => setConnects(true)}>Connect an Assistant…</Button></div>
-              {connects && <ConnectSheet {...assistants} onClose={() => setConnects(undefined)} />}
-            </>
-          )
-          : <p className="none">An assistant can only reach the Financy desktop app, not a browser.</p>}
-      </section>
-      <section aria-labelledby="assistant-may">
-        <h2 id="assistant-may">What your assistant may do</h2>
-        <WhatTheyMay household={household} session={session} />
-      </section>
-      <section aria-labelledby="assistants-did">
-        <h2 id="assistants-did">What assistants have done</h2>
-        <WhatTheyDid household={household} session={session} />
-      </section>
+      <PresenceLine desk={assistants.desk} />
+      <div className="buttons-row start"><Button className="button" onPress={() => setConnects(true)}>Connect an Assistant…</Button></div>
+      {connects && <ConnectSheet {...assistants} onClose={() => setConnects(undefined)} />}
     </>
   )
 }

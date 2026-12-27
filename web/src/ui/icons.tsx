@@ -33,6 +33,8 @@ export const Cart = icon(<><path d="M1.5 2.5h2l1.7 7.5h7.3l1.5-5.5H4" /><circle 
 export const Lock = icon(<><rect x="3" y="7" width="10" height="7" rx="1.5" /><path d="M5 7V5a3 3 0 0 1 6 0v2" /></>)
 export const Plus = icon(<path d="M8 3v10M3 8h10" />)
 export const Info = icon(<><circle cx="8" cy="8" r="6.5" /><path d="M8 7.3v3.8M8 4.8v.1" /></>)
+export const ArrowUp = icon(<path d="M8 13V3M4 7l4-4 4 4" />, 12)
+export const ArrowDown = icon(<path d="M8 3v10M4 9l4 4 4-4" />, 12)
 export const Minus = icon(<path d="M3 8h10" />)
 export const Growth = icon(<path d="M3 13.5V9.5M8 13.5V6M13 13.5V2.5" strokeWidth="2.2" />)
 export const Sunset = icon(<><path d="M1.5 11.5h13M4 14h8M4.5 11.5a3.5 3.5 0 0 1 7 0M8 2.5v2.5M2.8 5.8l1.4 1.4M13.2 5.8l-1.4 1.4" /></>)

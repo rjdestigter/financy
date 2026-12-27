@@ -6,6 +6,7 @@ import { type Arrangement, hiddenScreens, isUsual, type Screen, shownScreens, to
 import { downloadsStatements, freshness } from "../application/freshness.ts"
 import { overview } from "../application/overview.ts"
 import { suggestedWith } from "../application/review.ts"
+import { groupFrom, linksToSettings, type LinkToSettings, placeNamed, type SettingsGroup } from "../application/settings-groups.ts"
 import type { Span } from "../application/period.ts"
 import { isSaving } from "../application/session.ts"
 import type { Household } from "../contexts/household/index.ts"
@@ -28,6 +29,7 @@ import { download, KeptCopies } from "./kept-copies.tsx"
 import { useOpenFile } from "./open-file.ts"
 import { type Session, type SessionSnapshot, useServices, useToday } from "./services.ts"
 import { OpenScheduled } from "./open-scheduled.ts"
+import { OpenSettings, useOpenSettings } from "./open-settings.ts"
 import { OverviewScreen } from "./overview.tsx"
 import { withoutSuggestion } from "./rules.tsx"
 import { BillsScreen } from "./bills.tsx"
@@ -39,7 +41,7 @@ import { screenName, Sidebar } from "./sidebar.tsx"
 import { DownloadPage, pageChoices } from "./statements.tsx"
 import { Banner } from "./banner.tsx"
 import { AssistantQuestions } from "./assistant-questions.tsx"
-import { type SettingsGroup, SettingsScreen } from "./settings.tsx"
+import { type Landing, SettingsScreen } from "./settings.tsx"
 import { SuggestName } from "./suggest-name.ts"
 import { useTransactions } from "./transaction-sheet.tsx"
 import { useSheet } from "./use-sheet.ts"
@@ -53,12 +55,30 @@ import { UpdateBalance } from "./update-balance.tsx"
 
 const usualGroups: ReadonlyArray<AccountGroupId> = accountGroups.map((g) => g.id)
 
-const NoChequing = () => (
-  <>
-    <h1>Overview</h1>
-    <p className="none">Overview follows your main chequing account, and this household has none.</p>
-  </>
-)
+/** Without an account there's nothing to show yet. */
+const NoAccount = ({ says, screen, title }: { readonly screen: string; readonly title: string; readonly says: string }) => {
+  const openSettings = useOpenSettings()
+  return (
+    <>
+      <h1>{screen}</h1>
+      <div className="empty">
+        <h2>{title}</h2>
+        <p className="detail">{says}</p>
+        <div className="buttons-row start"><Button className="button" onPress={() => openSettings("firstAccount")}>Open Settings</Button></div>
+      </div>
+    </>
+  )
+}
+
+/** Settings opens where it was last on this computer, or where a link says. */
+const useSettingsAt = () => {
+  const { preferences } = useServices(), [at, setAt] = useState<{ readonly group: SettingsGroup; readonly landing: Landing | undefined }>(() => ({ group: groupFrom(preferences.read("settingsGroup")), landing: undefined }))
+  const go = (group: SettingsGroup, landing?: Landing) => {
+    preferences.write("settingsGroup", group)
+    setAt({ group, landing })
+  }
+  return { ...at, go, land: (link: LinkToSettings, account?: AccountId) => go(placeNamed(linksToSettings[link]).group, { place: linksToSettings[link], account }) }
+}
 
 const HouseholdMenu = ({ household, isUsualOrder, menuBar, onArrange, onReset, screenOrder, session, state }: {
   readonly screenOrder: Arrangement<Screen>; readonly onArrange: (next: Arrangement<Screen>) => void
@@ -108,7 +128,7 @@ export const Window = ({ household, session, state }: {
   readonly household: Household; readonly session: Session; readonly state: SessionSnapshot
 }) => {
   const services = useServices(), today = useToday(), { dayOf } = services
-  const [screen, setScreen] = useState<Screen | "settings">("overview"), [settingsGroup, setSettingsGroup] = useState<SettingsGroup>("assistants")
+  const [screen, setScreen] = useState<Screen | "settings">("overview"), settings = useSettingsAt()
   const [picked, setPicked] = useState<AccountId | "all">()
   const [looking, setLooking] = useState<{ readonly day: Day; readonly span: Span }>({ day: today, span: "day" })
   /** Sent to the budget to build one. */
@@ -150,14 +170,20 @@ export const Window = ({ household, session, state }: {
     setScreen("scheduled")
   }
   const open = (to: Screen | "settings") => {
+    // What a link opened there is for once.
+    if (to === "settings") settings.go(settings.group)
     setScreen(to)
     setBuilds(false)
     setPicked(undefined)
   }
+  const openSettings = (link: LinkToSettings, account?: AccountId) => {
+    open("settings")
+    settings.land(link, account)
+  }
   // Each screen opens at its top, whatever the last one was scrolled to.
   useLayoutEffect(() => {
     page.current?.scrollTo(0, 0)
-  }, [screen])
+  }, [screen, settings.group])
   const isDealing = finding !== undefined || sheet !== null
   useEffect(() => {
     if (isDealing || !(before.current instanceof HTMLElement)) return
@@ -183,9 +209,9 @@ export const Window = ({ household, session, state }: {
       if (id) setUpdating(id)
       else session.send({ type: "tell", notice: { kind: "problem", text: "There's no account to update the balance of yet." } })
     }
+    else if (command === "assistants") openSettings("assistantsMenu")
     else {
-      if (command === "assistants") setSettingsGroup("assistants")
-      open(command === "assistants" ? "settings" : command.slice("open:".length) as Screen | "settings")
+      open(command.slice("open:".length) as Screen | "settings")
       whenFocusIsLost(() => page.current)
     }
   }
@@ -223,12 +249,13 @@ export const Window = ({ household, session, state }: {
         </div>
         {services.assistants && <AssistantQuestions desk={services.assistants.desk} household={household} />}
         <Banner session={session} state={state} />
+        <OpenSettings value={openSettings}>
         <OpenScheduled value={openScheduled}>
         <div className="page">
           {screen === "overview"
             ? over
               ? <OverviewScreen view={over} payday={payday} household={household} session={session} today={today} onOpenAccount={openAccount} onOpenDay={openDay} onReview={() => open("import")} freshness={statements} onImport={importing.onChoose} onPage={setPaging} onOpen={open} onBuild={() => { open("budget"); setBuilds(true) }} />
-              : <NoChequing />
+              : <NoAccount screen="Overview" title="Add a chequing account" says="Overview follows your main chequing account." />
             : screen === "calendar"
             ? (
               <CalendarScreen
@@ -250,20 +277,22 @@ export const Window = ({ household, session, state }: {
             ? (
               <MortgageScreen
                 household={household} session={session} today={today}
-                onConnect={() => {
-                  setSettingsGroup("assistants")
-                  open("settings")
-                }}
+                onConnect={() => openSettings("mortgageAssistant")}
               />
             )
             : screen === "investments"
-            ? <InvestmentsScreen at={wealthsimple} household={household} session={session} today={today} />
+            ? <InvestmentsScreen household={household} session={session} today={today} />
             : screen === "plan"
             ? <PlanScreen household={household} session={session} today={today} onOpen={open} />
             : screen === "items"
             ? <ItemsScreen household={household} session={session} today={today} onEdit={onEdit} />
             : screen === "settings"
-            ? <SettingsScreen household={household} session={session} group={settingsGroup} onGroup={setSettingsGroup} />
+            ? (
+              <SettingsScreen
+                household={household} session={session} today={today} at={wealthsimple} group={settings.group} landing={settings.landing} onGroup={(group) => settings.go(group)}
+                order={groupOrder.order} onPage={setPaging}
+              />
+            )
             : screen === "import"
             ? (
               <ImportScreen
@@ -279,13 +308,11 @@ export const Window = ({ household, session, state }: {
               />
             )
             : (
-              <>
-                <h1>Cash flow</h1>
-                <p className="none">This household has no accounts yet.</p>
-              </>
+              <NoAccount screen="Cash flow" title="No accounts yet" says="Add an account in Settings, then import a statement." />
             )}
         </div>
         </OpenScheduled>
+        </OpenSettings>
       </main>
       {paging && <DownloadPage account={paging} household={household} session={session} onClose={() => setPaging(undefined)} />}
       {isUpdated && <UpdateBalance account={isUpdated.account} balance={isUpdated.balance} session={session} onClose={() => setUpdating(undefined)} />}

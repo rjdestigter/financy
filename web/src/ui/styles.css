@@ -1408,6 +1408,58 @@ button.item-row[data-hovered] { background: var(--soft); }
 .settings-group > .group-title { font-size: 17px; line-height: 28px; }
 .settings-group section { margin-top: 28px; }
 .settings-group section > h2 { margin-bottom: 8px; }
+.settings-group section > h2 + .subtitle { max-width: 680px; margin: -4px 0 12px; }
+.settings-group :is(h2, .opens-row) { scroll-margin-top: 16px; }
+.settings-group .fields { align-items: start; gap: 16px 20px; margin: 0; }
+.settings-group .fields .hint { display: block; line-height: 1.45; }
+.settings-group .fields :is(.react-aria-TextField, .picker, .with-dot) { min-width: 0; }
+.settings-group .fields.province { max-width: 280px; }
+.settings-group .fields > .scenario-rates { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: 6px 10px; }
+.scenario-rates .hint { grid-column: 1 / -1; margin: 0; }
+.scenario-rates .react-aria-TextField { display: grid; gap: 6px; }
+.opening-rows > li { border-top: 1px solid var(--line); }
+.opening-rows > li:first-child, .opening-rows.categories > li:not(.level-1) { border-top: 0; }
+.opens-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; width: calc(100% + 16px); min-height: 40px; margin: 0 -8px; padding: 5px 8px; border-radius: 6px; text-align: left; }
+.opens-row[data-hovered] { background: var(--hover); }
+.opens-row > svg { flex: none; color: var(--faint); transition: transform 0.15s; }
+.opens-row[aria-expanded="true"] > svg { transform: rotate(90deg); }
+.opens-row .name { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.opens-row .today { display: flex; align-items: baseline; justify-content: flex-end; gap: 10px; margin-left: auto; font-variant-numeric: tabular-nums; }
+.categories .opens-row { min-height: 34px; }
+.categories .level-1 > .opens-row { min-height: 40px; }
+.categories .level-1 > .opens-row .name { font-weight: 600; }
+.categories :is(.level-2, .level-3) > .opens-row .name { font-weight: 400; }
+.categories .level-2 { padding-left: 18px; }
+.categories .level-3 { padding-left: 38px; }
+.categories .archived > .opens-row .name { color: var(--mute); }
+.categories .monthly { min-width: 70px; font-size: 12px; color: var(--mute); text-align: right; }
+.opened-in-place { display: grid; gap: 16px; margin: 6px 0 14px; padding: 18px; border: 1px solid var(--line); border-radius: 10px; background: var(--side); }
+.opening-rows + .link { margin-top: 12px; }
+.buttons-row.spread { align-items: center; justify-content: space-between; gap: 10px 16px; margin-top: 12px; }
+.opened-in-place .buttons-row.spread { margin-top: 0; }
+.buttons-row .deletes { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 12px; margin-left: auto; }
+.buttons-row .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.why-stays { margin: -8px 0 0; text-align: right; }
+.settings-group .with-dot { position: relative; display: block; }
+.with-dot label, .with-dot .react-aria-Label { font-size: 12px; color: var(--mute); }
+.link[data-disabled] { color: var(--faint); }
+.with-dot > .dot { position: absolute; top: 3px; left: 48px; }
+.contributions h3 { margin-bottom: 4px; font-size: 12px; font-weight: 400; color: var(--mute); }
+.contributions li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; min-height: 24px; }
+.contributions li .money { margin-left: auto; font-size: 12px; }
+.alerts li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 42px; padding: 4px 0; }
+.alerts li + li { border-top: 1px solid var(--line); }
+.alerts .checkbox { margin-right: auto; }
+.alerts .react-aria-TextField { width: 120px; }
+.steppers { display: grid; gap: 10px; max-width: 480px; }
+.steppers .stepper { grid-template-columns: 1fr auto; align-items: center; width: 100%; }
+.settings-group .segments { width: fit-content; margin-bottom: 8px; }
+.holidays { width: 100%; border-collapse: collapse; }
+.holidays :is(th, td) { height: 40px; padding: 4px 12px 4px 0; font-weight: 400; text-align: left; }
+.holidays thead th { height: 28px; font-size: 11px; font-weight: 500; color: var(--mute); }
+.holidays tbody tr { border-top: 1px solid var(--line); }
+.holidays .hint { display: block; }
+.title-links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 
 /* Assistants */
 .allow { max-width: 620px; }
