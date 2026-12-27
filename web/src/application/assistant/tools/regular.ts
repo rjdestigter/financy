@@ -1,16 +1,16 @@
 import { Result } from "effect"
-import type { Household } from "../../../contexts/household/index.ts"
+import type { Household, HouseholdCommand } from "../../../contexts/household/index.ts"
 import { change } from "../../../contexts/household/index.ts"
 import { switchNames } from "../../../contexts/assistance/index.ts"
 import { register } from "../../../contexts/ledger/index.ts"
 import { isSure, type RegularItem } from "../../../contexts/regularity/index.ts"
 import { recurrenceLabel } from "../../../contexts/scheduling/index.ts"
 import { type Day, Days, nameKey } from "../../../shared-kernel/index.ts"
-import { refuse, together } from "../../dealing.ts"
+import { NotDealt, refuse, together } from "../../dealing.ts"
 import { regularItems, scheduleRegular } from "../../regular-items.ts"
 import { flag, type Given, phrases } from "../arguments.ts"
 import { hashOf } from "../relay.ts"
-import { type Asked, did, dollars, mayRead, nothing, shows, tool, whereSwitches } from "../tool.ts"
+import { type Answering, type Asked, did, dollars, mayRead, nothing, shows, tool, whereSwitches } from "../tool.ts"
 import { accountName, counted, iso } from "../words.ts"
 
 /* What repeats in the statements, for an assistant that helps someone set up: finding it, and scheduling what they keep. */
@@ -72,7 +72,8 @@ const inWords = (h: Household, item: RegularItem): string => {
     item.varies ? ", its amount an estimate because it varies" : ""}${isSure(item) ? "" : ", seen only twice"}`
 }
 
-const schedule = ({ everySureOne = false, items: wanted = [] }: Given<typeof takes>, { fresh, household: h }: Asked) => {
+interface Scheduled { readonly h: Household; readonly commands: ReadonlyArray<HouseholdCommand> }
+const schedule = ({ everySureOne = false, items: wanted = [] }: Given<typeof takes>, { fresh, household: h }: Asked): Answering => {
   if (wanted.length === 0 && !everySureOne) return refuse("Say which to schedule: the ids (or names) from find_regular_items in `items`, or `everySureOne: true` when the person wants all the ones seen three times or more.")
   const all = regularItems(h)
   if (all.length === 0) return refuse("Nothing repeats in the transactions that isn't scheduled already.")
@@ -82,11 +83,17 @@ const schedule = ({ everySureOne = false, items: wanted = [] }: Given<typeof tak
     return refuse(missing.length === 0 ? "None of what was found has been seen three times yet, so none is sure. Name the ones the person wants in `items`."
       : `Not among what find_regular_items finds now: ${missing.join(", ")}. It may be scheduled already; call find_regular_items again.`)
   }
-  // Each is found again in what the one before left, since scheduling one can tie up rows of another.
-  const done = items.reduce<{ readonly h: Household; readonly commands: ReadonlyArray<ReturnType<typeof scheduleRegular>["command"]> }>((so, item) => {
-    const { command } = scheduleRegular(so.h, item, fresh)
-    return Result.match(change(so.h, command), { onFailure: () => so, onSuccess: (h) => ({ h, commands: [...so.commands, command] }) })
-  }, { h, commands: [] })
+  // Each is found again in what the one before left, since scheduling one can tie up rows of another. All of them, or none.
+  const each = items.reduce<Result.Result<Scheduled, NotDealt>>((so, item) => Result.flatMap(so, ({ commands, h }) => {
+    const { command } = scheduleRegular(h, item, fresh)
+    return Result.mapBoth(change(h, command), {
+      onFailure: ({ message }) => new NotDealt({ message: `${item.name} can't be scheduled, so nothing was: ${message}` }), onSuccess: (h) => ({ h, commands: [...commands, command] })
+    })
+  }), Result.succeed({ h, commands: [] }))
+  return Result.flatMap(each, (done) => told(h, done, { items, missing }))
+}
+
+const told = (h: Household, done: Scheduled, { items, missing }: Pick<ReturnType<typeof picked>, "items" | "missing">): Answering => {
   const n = items.length, before = new Set(h.scheduling.items.map((i) => i.id)), made = new Set(done.h.scheduling.items.map((i) => i.id).filter((id) => !before.has(id)))
   const tied = register(done.h.ledger).filter((r) => r.posting.settles && made.has(r.posting.settles.item)).length, left = regularItems(done.h).length
   const text = [
