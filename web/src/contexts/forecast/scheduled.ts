@@ -211,7 +211,8 @@ const ofItems = (
       const own = sizeOf(item, o.nominal)
       const size = own?.amount ?? scheduledAmount(item, o.nominal, inflation)
       // A row that stands for it says what really left.
-      if (size === 0 && !c.settled.isMatched(item.id, o)) return []
+      const beside = alongside(c, o, item.id, own?.alongside)
+      if (size === 0 && !c.settled.isMatched(item.id, o)) return [beside]
       const expected: Expected = {
         source: { kind: "scheduled", item: item.id },
         key: item.id,
@@ -223,7 +224,7 @@ const ofItems = (
         isEstimate: item.isEstimate && own === undefined,
         ...flowOf(item, size)
       }
-      return [outcome(c, o, expected), arrival(c, o, expected), alongside(c, o, item.id, own?.alongside)]
+      return [outcome(c, o, expected), arrival(c, o, expected), beside]
     }))
 
 export interface MortgageInForecast {

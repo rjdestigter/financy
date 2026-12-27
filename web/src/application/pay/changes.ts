@@ -80,11 +80,13 @@ export const noteBeside = (before: Pay | undefined, { pay: now, working }: JobPa
   if (!before) return undefined
   const name = working ? pensionName(working.employment) : "CPP", year = (p: Pay): number => Days.civil(p.payDate).year
   if (year(now) !== year(before)) return `New year: ${name} and EI start again`
+  // Less pay takes less of them too: only one with nothing left of the year's most is done.
+  const isAtMost = (kind: "cpp" | "cpp2" | "ei"): boolean => working === undefined || Math.round((working.withholding.left[kind] * 100) - totalOf(now, kind)) <= 0
   // They move by cents with the benefits on each pay, so only a real drop counts.
-  const drop = (kind: Takes): "gone" | "less" | undefined => {
+  const drop = (kind: "cpp" | "cpp2" | "ei"): "gone" | "less" | undefined => {
     const was = totalOf(before, kind), is = totalOf(now, kind)
-    return was > 0 && is < Math.floor(was / 2) ? is === 0 ? "gone" : "less" : undefined
+    return was > 0 && is < Math.floor(was / 2) && isAtMost(kind) ? is === 0 ? "gone" : "less" : undefined
   }
   const said = (what: string, how: "gone" | "less" | undefined): string | undefined => how && (how === "gone" ? `${what} maxed out` : `${what} reaches its maximum`)
-  return said("EI", drop("ei")) ?? said(name, drop("cpp")) ?? (totalOf(before, "cpp2") > 0 && totalOf(now, "cpp2") === 0 ? `${name}2 maxed out` : grossOf(now) === grossOf(before) ? undefined : "Pay changes")
+  return said("EI", drop("ei")) ?? said(name, drop("cpp")) ?? (totalOf(before, "cpp2") > 0 && totalOf(now, "cpp2") === 0 && isAtMost("cpp2") ? `${name}2 maxed out` : grossOf(now) === grossOf(before) ? undefined : "Pay changes")
 }

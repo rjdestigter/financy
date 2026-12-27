@@ -120,6 +120,27 @@ describe("a deposit that comes in", () => {
     const freed = filed(taken, statement("2026-11-30", ...usual), bonus("2026-12-11", gross, tax))
     expect(register(freed.ledger).find((r) => r.day === d("2026-12-11"))!.posting.settles).toEqual({ item: pay.id })
   })
+  describe("beside a bonus of as much", () => {
+    const due = expected(known()).find((i) => i.nominal === d("2026-12-15"))!.amount / 100, itsBonus = () => bonus("2026-12-11", due, 0), regular = () => statement("2026-12-15", ["Regular", "earning", due])
+    const both = () => filed(known(), itsBonus()), dec = (h: Household, day: string) => register(h.ledger).find((r) => r.day === d(day))!.posting.settles
+    it("is the payday's when the bonus has its own, or the pay's statement is nearer", () => {
+      const now = download(both(), ["2026-12-11", "MAPLE WIDGETS PAYROLL", due], ["2026-12-15", "MAPLE WIDGETS PAYROLL", due])
+      expect([dec(now, "2026-12-11"), dec(now, "2026-12-15")]).toEqual([{ item: pay.id }, settling(pay, "2026-12-15")])
+      const later = download(download(both(), ["2026-12-11", "MAPLE WIDGETS PAYROLL", due]), ["2026-12-15", "MAPLE WIDGETS PAYROLL", due])
+      expect(dec(later, "2026-12-15")).toEqual(settling(pay, "2026-12-15"))
+      const stated = download(filed(both(), regular()), ["2026-12-15", "MAPLE WIDGETS PAYROLL", due])
+      expect(dec(stated, "2026-12-15")).toEqual(settling(pay, "2026-12-15"))
+    })
+    it("stays the payday's when the bonus is filed after it", () => {
+      const paid = download(known(), ["2026-12-15", "MAPLE WIDGETS PAYROLL", due]), stated = filed(paid, regular())
+      for (const h of [paid, stated]) expect(dec(filed(h, itsBonus()), "2026-12-15")).toEqual(settling(pay, "2026-12-15"))
+      expect(partsOn(filed(stated, itsBonus()), "2026-12-15")).toEqual([[["Regular", due, "salary"]]])
+    })
+    it("isn't the job's when the bank's words say otherwise", () => {
+      const now = download(both(), ["2026-12-11", "CORNER STORE REFUND", due])
+      expect([dec(now, "2026-12-11"), partsOn(now, "2026-12-11")]).toEqual([undefined, [[[undefined, due, undefined]]]])
+    })
+  })
   it("is what the forecast had when it's marked as received, in the pay's own lines", () => {
     const h = known(), next = expected(h)[0]!, now = does(h, markAsDone(h, next, d("2026-12-15"), fresh)).h
     const r = register(now.ledger).find((x) => x.posting.settles?.nominal === next.nominal)!
