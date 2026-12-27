@@ -16,7 +16,7 @@ They can't be made again. In the code and the checks, "the Mac app" is that one.
 ## Where they differ on purpose
 
 The Mac app's engine has these wrong, by the specification or by its own schedule. Of 1,500 made-up households about 1 in 6 had
-one, and `forecast-made-up.json` leaves those out. `tests/forecast.test.ts` checks each by example.
+one, and `forecast-made-up.json` holds 60 of the others. `tests/forecast.test.ts` checks each by example.
 
 | | Here | Mac |
 |---|---|---|

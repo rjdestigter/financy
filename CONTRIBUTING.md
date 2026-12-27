@@ -35,7 +35,8 @@ npm run pack:desktop   # makes the app to install, for the system you're on
   `FINANCY_TODAY=2026-12-07` sets the day.
 - Such a test copy never changes Claude's real settings, and reaches Wealthsimple only through a stand-in
   (`FINANCY_WEALTHSIMPLE`, the address of one).
-- `web/src/sample/household.json` is the made-up household, and `web/tests/fixtures` has more.
+- `web/src/sample/household.json` is the sample household. `web/tests/fixtures/every-shape.json` is one with
+  something of every kind, in the old Mac app's format.
 
 An installed app looks at none of these.
 

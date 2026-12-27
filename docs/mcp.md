@@ -8,7 +8,7 @@ another program.
 
 It only relays. It's a script the app's own program runs as plain Node, so there's nothing else to install
 (`web/electron/connector.ts`). Each tool call goes to the running app, which runs it against its own data. They meet at a
-local socket, `finances.sock` beside the household's file, in a folder only you can open. On Windows it's a named pipe, and
+local socket, `finances.sock` in Financy's own `household` folder, which only you can open. On Windows it's a named pipe, and
 the connector has to send a key that's kept in `assistants.key` in that folder. If the app isn't running, the connector opens
 it in the background first. So:
 
@@ -200,7 +200,7 @@ The entry differs by system and by where the app is, so copy it from the sheet. 
 An assistant that only runs in a browser, or only connects to MCP servers over the internet, can't use it: the connector has to
 be started on the same computer.
 
-A test copy of the app (`FINANCY_FOLDER`, see [CONTRIBUTING.md](../CONTRIBUTING.md)) has a socket of its own in that folder: set
+A test copy of the app (`FINANCY_FOLDER`, see [CONTRIBUTING.md](../CONTRIBUTING.md)) has a socket of its own in `household` inside that folder: set
 the same `FINANCY_FOLDER` in the connector's environment to reach it. Its Connect button works only on the file named in
 `FINANCES_CLAUDE_CONFIG`, never on Claude's real settings.
 

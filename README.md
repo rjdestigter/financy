@@ -116,10 +116,11 @@ a mortgage statement or a photo of a receipt, and add it for you. Each thing it 
 
 - Your finances are in one file on your computer, `household.json` in the app's own folder, with the version from before
   your last change beside it as `household.backup.json`. The PDFs and photos of the bills and pay statements you've added are
-  beside it too, in a `Documents` folder. In a browser, all of it is in that browser's storage for the site.
+  beside it too, in a `Documents` folder. In a browser, the household is in that browser's storage for
+  the site, and documents aren't kept.
 - Settings › Privacy and data shows where the file is, keeps it in another folder if you like, such as one that Google
   Drive keeps in step, and saves a copy. That copy is the household alone, without the documents. To back up everything,
-  copy the whole folder.
+  copy the app's whole folder, and the file too when you keep it in another one.
 - Financy doesn't connect to a bank. You download statements and import them.
 - The one exception is Wealthsimple, if you choose to sign in under Settings: Financy then reads your account
   values, holdings and activity, read-only. It uses the same private interface Wealthsimple's website does, which isn't an
