@@ -180,7 +180,14 @@ describe("a session", () => {
     for (const body of [{ data: { identity: { accounts: { ...page, edges: [] } } }, errors: [{ message: "Something broke" }] }, { data: { identity: { accounts: page } } }]) {
       const part = reaching(world, kept, { fetch: async () => new Response(JSON.stringify(body)) })
       expect(await why(part.client.accounts())).toContain("didn't expect")
+      expect(part.lines.join("\n")).not.toContain("broke")
     }
+    const unsure = reaching(world, kept, { fetch: async () => new Response(JSON.stringify({ data: { identity: { accounts: { edges: [], pageInfo: null } } } })) })
+    expect(await why(unsure.client.accounts())).toContain("didn't expect")
+    // A page can be empty with more after it.
+    const pages = [{ edges: [], pageInfo: { hasNextPage: true, endCursor: "2" } }, { edges: [{ node: { id: "a" } }], pageInfo: { hasNextPage: false } }]
+    const gaps = reaching(world, kept, { fetch: async () => new Response(JSON.stringify({ data: { identity: { accounts: pages.shift() } } })) })
+    expect((await gaps.client.accounts()).map((a) => a.id)).toEqual(["a"])
   })
   it("takes Wealthsimple's cookies along when it's signed out", async () => {
     let forgot = 0
@@ -231,6 +238,7 @@ describe("reading what happened", () => {
   const one = (more: object, day = utcDay) => readFeedItem([], day)(node(more))
   it("leaves out what never happened", () => {
     expect([{ status: "cancelled" }, { status: "CANCELED" }, { status: "rejected" }, { status: "expired" }, { type: "LEGACY_TRANSFER" }].map((m) => useOf(one(m)!))).toEqual(["leftOut", "leftOut", "leftOut", "leftOut", "leftOut"])
+    expect(one({ amount: null })).toBeUndefined()
     expect(one({})).toMatchObject({ id: "x", amount: $(100), day: d("2026-12-02"), words: "Deposit by bank transfer" })
   })
   it("files a late evening under the day it was here", () => {
@@ -384,6 +392,8 @@ describe("a sync", () => {
     expect(linksOf(after)).toEqual([["tfsa", "TFSA"]])
     const none = Result.getOrThrow(change(after, Result.getOrThrow(linkAccount(after, "tfsa", undefined)).command))
     expect(linksOf((await sync(none, three, [], "2026-12-06")).h)).toEqual([])
+    // Nor when two there are called the same.
+    expect(linksOf((await sync(h, [...three, { id: "tfsa2", type: "MANAGED_TFSA", name: "TFSA", value: 1 }], [], "2026-12-05")).h)).toEqual([])
   })
   it("puts right what's read differently now, unless someone filed it", async () => {
     const spend = [happened("a", "cash", "SPEND", -30, "2026-12-02"), happened("b", "cash", "SPEND", -40, "2026-12-03"), happened("c", "cash", "SPEND", -50, "2026-12-04")]
