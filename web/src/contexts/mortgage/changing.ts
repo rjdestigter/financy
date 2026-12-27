@@ -4,7 +4,7 @@ import type { BusinessCalendar } from "../calendar/index.ts"
 import { occurrences, problemWithAmount, problemWithDates, timesAYear } from "../scheduling/index.ts"
 import { type HeldBalance, heldDay, knownDay, withBalance } from "./balance.ts"
 import { payoffSchedule } from "./payoff-schedule.ts"
-import { dailyRate, type ExtraPlan, type Mortgage, paymentOn, type RegularPayment } from "./terms.ts"
+import { dailyRate, type ExtraPlan, interestOwedAtBalance, type Mortgage, paymentOn, type RegularPayment } from "./terms.ts"
 
 /* What can be changed of a mortgage: a balance, its terms, the regular payment from a day on, and the extra payments. */
 
@@ -116,6 +116,12 @@ const checkedPayment = (p: RegularPayment): Decided<RegularPayment> =>
 const edited = (m: Mortgage, details: TermDetails): Mortgage =>
   Object.fromEntries(Object.entries({ ...m, ...details }).filter(([, value]) => value !== undefined)) as Mortgage
 
+/** Other extra payments. The interest that had built up by the balance's day is a fact about that day, so what it was taken for stays. */
+const withExtras = (m: Mortgage, extras: Mortgage["extras"], calendar: BusinessCalendar): Mortgage => {
+  const now = { ...m, extras }, owed = interestOwedAtBalance(m, calendar)
+  return interestOwedAtBalance(now, calendar) === owed ? now : { ...now, balanceInterest: { owed, balance: m.balance, day: m.balanceDate } }
+}
+
 const noExtra = () => refuse("unknownExtra", "That extra payment isn't there any more.")
 
 const setUp = (m: Mortgage): Decided<Mortgage> =>
@@ -146,12 +152,12 @@ export const handle = (m: Mortgage | undefined, command: MortgageCommand, calend
       !m.payments.some((p) => p.id === payment) ? refuse("unknownPayment", "That payment isn't there any more.")
         : m.payments.length === 1 ? refuse("unknownPayment", "A mortgage needs its regular payment.")
         : Result.succeed({ ...m, payments: m.payments.filter((p) => p.id !== payment) }),
-    addExtra: ({ extra }) => Result.map(checkedExtra(extra), (x) => ({ ...m, extras: [...m.extras, x] })),
+    addExtra: ({ extra }) => Result.map(checkedExtra(extra), (x) => withExtras(m, [...m.extras, x], calendar)),
     editExtra: ({ details, extra }): Decided<Mortgage> => {
       const at = m.extras.findIndex((x) => x.id === extra), was = m.extras[at]
-      return was ? Result.map(checkedExtra({ ...was, ...details }), (x) => ({ ...m, extras: m.extras.with(at, x) })) : noExtra()
+      return was ? Result.map(checkedExtra({ ...was, ...details }), (x) => withExtras(m, m.extras.with(at, x), calendar)) : noExtra()
     },
     removeExtra: ({ extra }): Decided<Mortgage> =>
-      m.extras.some((x) => x.id === extra) ? Result.succeed({ ...m, extras: m.extras.filter((x) => x.id !== extra) }) : noExtra()
+      m.extras.some((x) => x.id === extra) ? Result.succeed(withExtras(m, m.extras.filter((x) => x.id !== extra), calendar)) : noExtra()
   }))
 }
