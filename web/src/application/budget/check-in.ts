@@ -76,16 +76,16 @@ const choicesFrom = (h: Household, from: AccountId): ReadonlyArray<Account> => {
 export const checkIn = (h: Household, today: Day, handled?: Day): CheckIn | undefined => {
   const account = paidInto(h), latest = account && latestPays(h, account.id, today)
   if (!latest || (handled !== undefined && handled >= latest.payday)) return undefined
-  // The forecast always goes on past the days looked ahead to, so no bill in them is missed.
-  const f = outlook(h, today), days = h.preferences.lookAheadDays, choices = choicesFrom(h, account.id), balances = f.daily.get(account.id)?.slice(0, days + 1) ?? []
+  // As far as is looked ahead, and at least up to the next pay, so no bill before it is missed. The forecast always goes on past both.
+  const f = outlook(h, today), next = nextPay(h, today), window = Days.addDays(today, h.preferences.lookAheadDays), days = Math.max(window, next?.day ?? window) - today, choices = choicesFrom(h, account.id), balances = f.daily.get(account.id)?.slice(0, days + 1) ?? []
   if (balances.length === 0 || choices.length === 0) return undefined
   const keep = Money.cents(Math.max(account.lowBalanceAlert ?? 0, 0)), { conservative = 0, expected = 0, optimistic = 0 } = account.rates ?? {}
   const extra = extraAfterPay({ balances, keep, landed: Money.sum(latest.pays.map((p) => p.amount)), rate: Math.max(conservative, expected, optimistic) })
   if (extra === undefined) return undefined
 
   // What's already planned for a TFSA or an RRSP is savings too, though the extra isn't offered to one.
-  const next = nextPay(h, today), saving = new Set(h.ledger.accounts.filter(isSaving).map((a) => a.id))
-  const out = f.items.filter((i) => i.account === account.id && !i.hasLeft && i.amount < 0 && i.day < (next?.day ?? Days.addDays(today, days))).map((i) => ({ name: i.name, amount: Money.negate(i.amount), isBudget: i.source.kind === "budget", isSaved: i.to !== undefined && saving.has(i.to) }))
+  const saving = new Set(h.ledger.accounts.filter(isSaving).map((a) => a.id))
+  const out = f.items.filter((i) => i.account === account.id && !i.hasLeft && i.amount < 0 && i.day < (next?.day ?? window)).map((i) => ({ name: i.name, amount: Money.negate(i.amount), isBudget: i.source.kind === "budget", isSaved: i.to !== undefined && saving.has(i.to) }))
   return {
     ...latest, today, account, nextPay: next, extra, keep, choices, forSpending: untilPayday(h, today)?.toSpend,
     goingOut: out.filter((i) => !i.isBudget && !i.isSaved).map(({ amount, name }) => ({ name, amount })).toSorted((a, b) => b.amount - a.amount),
