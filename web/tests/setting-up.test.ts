@@ -7,7 +7,7 @@ import { firstForecast } from "../src/application/setup/first-forecast.ts"
 import { nextSteps } from "../src/application/setup/next-steps.ts"
 import { finish, foundItems, lookedAt, turned } from "../src/application/setup/reviewing.ts"
 import { change, type Household } from "../src/contexts/household/index.ts"
-import { accountPostings, isBalanced } from "../src/contexts/ledger/index.ts"
+import { accountPostings, isBalanced, register } from "../src/contexts/ledger/index.ts"
 import { read, writeHousehold } from "../src/infrastructure/household-file/codec.ts"
 import { type AccountId, Money } from "../src/shared-kernel/index.ts"
 import { bareCard, bareChequing, day, draftWith, fresh, halfAYear, made, purchasesPositive, today, uuid } from "./support/setting-up.ts"
@@ -46,6 +46,21 @@ describe("statements become accounts", () => {
     expect(b.accounts[0]!.files).toEqual(["chequing.qfx", "chequing copy.qfx"])
     expect(made(withoutFile(withoutFile(again, "0"), "9")).accounts.map((a) => a.kind)).toEqual(["creditCard"])
     expect(withoutAccount(again, b, b.accounts[0]!).drops.map((d) => d.name)).toEqual(["visa.ofx"])
+  })
+  it("two cards that end alike are two accounts, in any order, with a third and with each one's next statement", () => {
+    const numbered = (n: string, id: string) => cardOfx.replaceAll("4500000000005560", n).replaceAll("<FITID>", `<FITID>${id}`)
+    expect(cardOfx).toContain("4500000000005560")
+    const [first, second, third] = [cardOfx, numbered("5200000000005560", "S"), numbered("5300000000005560", "T")]
+    const draft = draftWith(["one.ofx", first], ["two.ofx", second]), b = made(draft)
+    expect([balances(b), counts(b)]).toEqual([[-128_644, -128_644], [3, 3]])
+    expect(new Set(b.accounts.map((a) => a.key)).size).toBe(2)
+    const more = dropped(draft, [{ id: "8", name: "three.ofx", text: third }, { id: "9", name: "two again.ofx", text: second.replace(/\n*$/, "\n") }]), all = made(more)
+    expect(all.accounts.map((a) => a.files)).toEqual([["one.ofx"], ["two.ofx", "two again.ofx"], ["three.ofx"]])
+    // What was said of one stays with it when the other goes.
+    const [, card] = b.accounts, named = saying(draft, card!.key, { name: "Travel card" })
+    expect(made(named).accounts.map((a) => a.name)).toEqual(["Credit card ••5560", "Travel card"])
+    expect(made(withoutFile(named, "0")).accounts.map((a) => a.name)).toEqual(["Travel card"])
+    expect(made(withoutFile(named, "1")).accounts.map((a) => a.name)).toEqual(["Credit card ••5560"])
   })
   it("one that its statements name keeps its changes whichever file is left", () => {
     const draft = draftWith(["a.qfx", halfAYear], ["b.qfx", halfAYear]), [a] = made(draft).accounts
@@ -130,6 +145,12 @@ describe("files that name no account", () => {
     const row = made(draftWith(["0", bareChequing], ["1", `11/24/2026,IRON GYM,42.00,,1608.63\n${pharmacy}`, { isApart: true }], ["2", `${pharmacy}12/05/2026,COFFEE SHOP,4.50,,1584.13\n`]))
     expect([counts(row), row.files[2]!.duplicates]).toEqual([[5, 3], 1])
   })
+  it("which way its amounts go, once said, holds in the account it's more of too", () => {
+    const bank = "Date,Date Processed,Description,Amount\n04 Nov 2026,04 Nov 2026,CORNER GROCER,-54.20\n01 Nov 2026,01 Nov 2026,RENT MAPLE COURT,\"-1,650.00\"\n30 Oct 2026,30 Oct 2026,PAYROLL NORTHWIND,\"2,480.12\"\n"
+    const b = made(draftWith(["bank.csv", bank], ["card.csv", purchasesPositive, { positiveIs: "moneyOut", isApart: false }]))
+    expect(counts(b)).toEqual([6])
+    expect(register(b.household.ledger).filter((r) => r.day > day("2026-11-10")).map((r) => r.amount).toSorted((x, y) => x - y)).toEqual([-123_456, -4200, 50_000])
+  })
   it("an account of its own is read by its own layout or not at all", () => {
     const bank = "Date,Date Processed,Description,Amount\n04 Dec 2026,04 Dec 2026,CORNER GROCER,-54.20\n01 Dec 2026,01 Dec 2026,RENT MAPLE COURT,\"-1,650.00\"\n27 Nov 2026,27 Nov 2026,PAYROLL NORTHWIND,\"2,480.12\"\n"
     const draft = draftWith(["bank.csv", bank], ["card.csv", purchasesPositive]), b = made(draft)
@@ -173,6 +194,8 @@ describe("what's in an account", () => {
     expect(typed.accounts[0]).toMatchObject({ balance: 91_240, hasBalance: false, id: bare!.id })
     expect(typed.household.ledger.accounts[0]!.known.day).toBe(today)
     expect(balances(made(saying(draft, bare!.key, { balance: Money.cents(91_240), kind: "creditCard" })))).toEqual([-91_240])
+    // Paid too much, it's the card that owes.
+    expect(balances(made(saying(draft, bare!.key, { balance: Money.cents(-10_000), kind: "creditCard" })))).toEqual([10_000])
   })
   it("is what the bank says in any of its files, never what's typed", () => {
     const newer = "\"FullAccount\",Date,\"Description\",\"ChequeNumber\",\"DebitAmount\",\"CreditAmount\"\n\"100-CHQ-7\",12/03/2026,\"FUEL STOP\",\"\",61.75,\n\"100-CHQ-7\",12/02/2026,\"CORNER GROCER\",\"\",54.20,\n"
@@ -216,6 +239,11 @@ describe("how cards are paid", () => {
     const go = made(saying(draft, key, { payment: { kind: "asYouGo" }, paidFrom: uuid() as AccountId }))
     expect(inLedger(go, 1)).toEqual([{ kind: "payAsYouGo", lagDays: 2 }, go.accounts[0]!.id])
     expect(inLedger(made(withoutFile(draft, "0")), 0)).toEqual([undefined, undefined])
+  })
+  it("payments into a card aren't regular income, also with no bank account to show for them", () => {
+    const rows = ["09", "10", "11"].map((m) => `2026-${m}-20,PAYMENT - THANK YOU,,300.00\n2026-${m}-03,CLOUD STORAGE,3.99,\n`).join("")
+    const draft = draftWith(["card.csv", `Date,Description,Withdrawals,Deposits\n${rows}`]), [a] = made(draft).accounts
+    expect(foundItems(made(saying(draft, a!.key, { kind: "creditCard" })).household, []).map((f) => f.item.name)).toEqual(["Cloud Storage"])
   })
   it("a refund's day isn't the day it's paid", () => {
     const rows = (pays: string) => ["09", "10", "11"].map((m) => `2026-${m}-20,${pays},,300.00\n2026-${m}-25,HARDWARE STORE REFUND,,20.00\n2026-${m}-26,BOOK NOOK,45.00,\n`).join("")
