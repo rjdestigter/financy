@@ -65,6 +65,8 @@ describe("the text of a settings file", () => {
   it("gives way to another server of the same name", () => {
     const { name, text } = changed(`{"mcpServers":{"financy":{"command":"/usr/local/bin/something-else"}}}`, here)
     expect([name, text]).toEqual(["financy-2", `{"mcpServers":{"financy-2":${compact},"financy":{"command":"/usr/local/bin/something-else"}}}`])
+    const many = Object.fromEntries(["financy", ...Array.from({ length: 11 }, (_, i) => `financy-${i + 2}`), "financy-app"].map((n) => [n, { command: "/usr/local/bin/something-else" }]))
+    expect(changed(JSON.stringify({ mcpServers: many }), here).name).toBe("financy-13")
   })
   it("is left alone when it isn't sound, or its list isn't one", () => {
     for (const bad of [`{\n  "mcpServers": {},\n}`, `{ // mine\n "a": 1 }`, "[1, 2]", `{"a": `]) expect(why(bad), bad).toMatch(/isn't written the way a settings file is/)

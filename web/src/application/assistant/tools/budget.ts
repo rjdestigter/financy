@@ -25,8 +25,9 @@ const totals = (n: BudgetNode): { readonly planned: Cents; readonly spent: Cents
 }
 const nodeOf = (n: BudgetNode): ReadonlyArray<object> => {
   const { planned, scheduled, spent } = totals(n)
-  if (planned === 0 && spent === 0 && scheduled === 0) return []
   const inside = n.inside.flatMap(nodeOf)
+  // Money spent under one and paid back under another comes to nothing, and is still there to see.
+  if (planned === 0 && spent === 0 && scheduled === 0 && inside.length === 0) return []
   return [{
     category: n.category.name, budgeted: dollars(planned), spent: dollars(spent), stillToCome: dollars(scheduled), left: dollars(Money.cents(planned - spent - scheduled)),
     section: sections[n.section], budgetedFrom: n.setBy && setBys[n.setBy], inside: inside.length > 0 ? inside : undefined

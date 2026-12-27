@@ -80,7 +80,8 @@ export const standingOf = (text: string | undefined, started: Started): Standing
 
 const freeName = (all: Fields): string => {
   const taken = isFields(all[list]) ? all[list] : {}
-  return [usualName, ...Array.from({ length: 8 }, (_, i) => `${usualName}-${i + 2}`)].find((n) => !Object.hasOwn(taken, n)) ?? `${usualName}-app`
+  // One more than there are is always enough.
+  return [usualName, ...Object.keys(taken).map((_, i) => `${usualName}-${i + 2}`)].find((n) => !Object.hasOwn(taken, n))!
 }
 
 export interface Change extends ToClaude {
@@ -156,15 +157,16 @@ export const connectClaude = async (file: string, started: Started, day: string,
       await writeFile(path, what, { flag: "wx", mode: 0o600 })
       await chmod(path, mode)
     }
+    // Someone who keeps it elsewhere and has a link here keeps the link.
+    const to = await realpath(file).catch(() => file), copy = copyBeside(file, day), isFirst = before !== undefined && !(await isThere(copy))
     const fresh = join(dirname(file), `.${basename(file)}.financy-${randomUUID()}`)
     try {
       await write(fresh, text)
+      if (isFirst) await write(copy, before)
       await beforeReplacing?.()
-      if (await contents(file) !== before) continue
-      const copy = copyBeside(file, day)
-      if (before !== undefined && !(await isThere(copy))) await write(copy, before)
-      // Someone who keeps it elsewhere and has a link here keeps the link.
-      return await rename(fresh, await realpath(file).catch(() => file))
+      // Nothing comes between this look and the swap, so there's next to no time for someone else to save it.
+      if (await contents(file) === before) return await rename(fresh, to)
+      if (isFirst) await rm(copy, { force: true })
     } finally {
       await rm(fresh, { force: true })
     }
