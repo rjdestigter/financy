@@ -131,6 +131,21 @@ const finder = ({ accounts, calendar, rows }: Searched, sides: ReadonlyMap<RowId
   return { isLookedThrough, items }
 }
 
+/**
+ * The rows without another side that pay a card all the same: the payee is one that pays it, and the card's own rows start later or end
+ * sooner than this. How a card is paid, the card itself says, so these aren't an expense of their own.
+ */
+const paysCardUnseen = (rows: Rows, sides: ReadonlyMap<RowId, RegisterRow>, isCard: (id: AccountId) => boolean) => {
+  const spans = new Map([...Map.groupBy(rows.filter((r) => isCard(r.account)), (r) => r.account)].map(([card, its]) => [card, { from: its.map((r) => r.day).reduce(Days.earliest), to: its.map((r) => r.day).reduce(Days.latest) }]))
+  return (some: Rows): ReadonlySet<RowId> => {
+    const paid = new Set(some.flatMap((r) => {
+      const side = r.amount < 0 ? sides.get(r.row) : undefined
+      return side && isCard(side.account) && (side.entry === r.entry || isCardPayment(side)) ? [spans.get(side.account)!] : []
+    }))
+    return new Set(some.filter((r) => r.amount < 0 && !sides.has(r.row) && [...paid].some(({ from, to }) => r.day < from || r.day + clearsWithin > to)).map((r) => r.row))
+  }
+}
+
 /** What repeats and isn't scheduled. Income first, then by what it comes to in a year, the most first. */
 export const findRegular = (searched: Searched): ReadonlyArray<RegularItem> => {
   const { accounts, mortgage, rows, spokenFor } = searched, sides = otherSides(rows), { isLookedThrough, items } = finder(searched, sides)
@@ -146,8 +161,11 @@ export const findRegular = (searched: Searched): ReadonlyArray<RegularItem> => {
     return isLookedThrough(r.account) || (r.amount < 0 && side !== undefined && isLookedThrough(side.account))
   }), (r) => `${r.account}|${r.amount > 0 ? "in" : "out"}|${steadyWords(r.payee).join(" ")}`)
 
+  const unseen = paysCardUnseen(rows, sides, isCard)
   const found = [...groups].flatMap(([key, unsorted]): ReadonlyArray<RegularItem> => {
-    const some = unsorted.toSorted(byDay), last = some.at(-1)!, words = steadyWords(last.payee), { account } = last, isIncome = last.amount > 0, group: Group = { account, isIncome, key }
+    const paysCard = unseen(unsorted), some = unsorted.filter((r) => !paysCard.has(r.row)).toSorted(byDay), last = some.at(-1)
+    if (!last) return []
+    const words = steadyWords(last.payee), { account } = last, isIncome = last.amount > 0, group: Group = { account, isIncome, key }
     if (some.length < 2 || words.length === 0) return []
     if (!isIncome && mortgage?.account === account && isIn(last.payee, mortgage.matchText)) return []
     // The forecast works out the interest of an account with a rate.
