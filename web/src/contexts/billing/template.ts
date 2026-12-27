@@ -61,7 +61,11 @@ export const changedTemplate = (t: BillTemplate, change: TemplateChange, hasCate
       if (wrong !== undefined) return refuse(wrong)
       return Result.succeed({ ...t, lines: lines.map((l) => (l.id === id ? edited(l, details) : l)), followsBills: t.followsBills && !prices.some((p) => details[p] !== undefined) })
     },
-    removeLine: ({ line }): Decided => (lines.some((l) => l.id === line) ? Result.succeed({ ...t, lines: lines.filter((l) => l.id !== line) }) : noLine()),
+    // Taking the breakdown away is something else: that one can come back as it was.
+    removeLine: ({ line }): Decided =>
+      !lines.some((l) => l.id === line) ? noLine()
+        : lines.length === 1 ? refuse("It's the only line. Use “Remove breakdown” to take the whole breakdown away.")
+        : Result.succeed({ ...t, lines: lines.filter((l) => l.id !== line) }),
     addMeter: ({ meter }): Decided => Result.succeed({ ...t, meters: [...meters, meter] }),
     editMeter: ({ details: { name, unit }, meter }): Decided =>
       !meters.some((m) => m.id === meter) ? noMeter()

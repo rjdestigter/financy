@@ -5,7 +5,7 @@ import type { ScheduledItem } from "../../contexts/scheduling/index.ts"
 import { type CategoryId, type Cents, type Day, Days, Money } from "../../shared-kernel/index.ts"
 import { colourKey } from "../colour.ts"
 import { outlook } from "../household-forecast.ts"
-import { itemOf } from "../scheduled.ts"
+import { isOfMortgage, itemOf } from "../scheduled.ts"
 import { chargedOn } from "./expected-bills.ts"
 
 /* What the Bills screen says of each utility: what its bills were made of, how prices moved, and how the next one is worked out. */
@@ -22,10 +22,10 @@ export const billersHere = (h: Household): ReadonlyArray<BillerHere> => {
     return item.flow.kind === "expense" && biller && hasTemplate(biller) ? [{ item, biller }] : []
   })
 }
-/** What could have a breakdown and hasn't. */
+/** What could have a breakdown and hasn't. What stands for a mortgage's payment is worked out from the mortgage. */
 export const withoutBreakdown = (h: Household): ReadonlyArray<ScheduledItem> => {
   const have = new Set(billersHere(h).map((b) => b.item.id))
-  return h.scheduling.items.filter((i) => i.isActive && i.flow.kind === "expense" && !have.has(i.id)).toSorted((a, b) => a.name.localeCompare(b.name))
+  return h.scheduling.items.filter((i) => i.isActive && i.flow.kind === "expense" && !have.has(i.id) && !isOfMortgage(h, i)).toSorted((a, b) => a.name.localeCompare(b.name))
 }
 
 // ── The figures ─────────────────────────────────────────────────────────────────────────────────────────────────────

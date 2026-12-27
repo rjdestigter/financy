@@ -86,6 +86,7 @@ export const readNumber = (
   const fraction = digits(at < 0 ? "" : chars.slice(at + 1).join(""))
   if (whole === undefined || fraction === undefined || whole + fraction === "") return undefined
   const value = Number(`${whole || "0"}.${fraction || "0"}`)
+  if (!Number.isFinite(value)) return undefined
   return negative ? -value : value
 }
 
