@@ -12,6 +12,8 @@ export type JsonSchema = Readonly<Record<string, unknown>>
 export interface Argument<A> {
   readonly schema: JsonSchema
   readonly isNeeded: boolean
+  /** It isn't listed: an assistant that sends it anyway is told what to do instead. */
+  readonly isUnlisted?: boolean
   /** `at` is where it is in what was sent: "lines[0].amount". */
   readonly read: (sent: unknown, at: string) => Result.Result<A, string>
 }
@@ -36,6 +38,10 @@ export const needed = <A>(of: Argument<A | undefined>, without?: string): Argume
   schema: of.schema, isNeeded: true,
   read: (sent, at) => Result.flatMap(of.read(sent, at), (a) => (a === undefined ? Result.fail(without ?? `It needs \`${at}\`.`) : Result.succeed(a)))
 })
+
+/** Something this tool doesn't take that an assistant may well send, with where it goes. */
+export const elsewhere = (told: string): Argument<undefined> =>
+  ({ schema: {}, isNeeded: false, isUnlisted: true, read: (sent) => (isLeftOut(sent) ? Result.succeed(undefined) : Result.fail(told)) })
 
 /** Text as it was sent, so an empty one clears what's there. */
 export const clearable = (description?: string): Argument<string | undefined> =>
@@ -95,15 +101,15 @@ export const listOf = <A>(of: Argument<A>, description?: string): Argument<Reado
     : !Array.isArray(sent) ? Result.fail(`\`${at}\` should be a list.`)
     : Result.all(sent.map((one, i) => of.read(one, `${at}[${i}]`)))
 })
-/** A few words or phrases, without the empty ones. */
+/** A few words or phrases, without the empty ones. One on its own will do. */
 export const phrases = (description: string): Argument<ReadonlyArray<string> | undefined> => {
   const any = listOf(needed(clearable()), description)
-  return { ...any, read: (sent, at) => Result.map(any.read(sent, at), (all) => all?.filter((t) => t !== "")) }
+  return { ...any, read: (sent, at) => Result.map(any.read(typeof sent === "string" ? [sent] : sent, at), (all) => all?.filter((t) => t !== "")) }
 }
 
 const schemaOfAll = (takes: Takes): JsonSchema => {
   const needs = Object.keys(takes).filter((k) => takes[k]!.isNeeded)
-  return { type: "object", ...(needs.length === 0 ? {} : { required: needs }), properties: Object.fromEntries(Object.entries(takes).map(([k, a]) => [k, a.schema])) }
+  return { type: "object", ...(needs.length === 0 ? {} : { required: needs }), properties: Object.fromEntries(Object.entries(takes).flatMap(([k, a]) => (a.isUnlisted ? [] : [[k, a.schema]]))) }
 }
 const readAll = <T extends Takes>(takes: T, sent: Readonly<Record<string, unknown>>, within = ""): Result.Result<Given<T>, string> =>
   Result.map(Result.all(Object.entries(takes).map(([k, a]) => Result.map(a.read(Object.hasOwn(sent, k) ? sent[k] : undefined, within + k), (value) => [k, value] as const))),

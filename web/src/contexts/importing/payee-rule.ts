@@ -30,10 +30,10 @@ export const shortestText = 3
 /** Says where what it fits goes. One with nothing chosen yet, or that only gives a name, files nothing. */
 export const filesPayees = (r: PayeeRule): boolean => r.isTransfer || r.categoryID !== undefined
 
-/** The same words on every account, matched the same way: a second one would add nothing. */
-export const hasSameText = (r: PayeeRule, { contains, whole = false }: Pick<PayeeRule, "contains" | "whole">): boolean => {
+/** The same words for the same account, or for every one, matched the same way: a second one would add nothing. */
+export const hasSameText = (r: PayeeRule, { accountID, contains, whole = false }: Pick<PayeeRule, "accountID" | "contains" | "whole">): boolean => {
   const key = (t: string) => (whole ? plain(t) : evenlySpaced(t)), words = new Set(contains.map(key)), its = new Set(r.contains.map(key))
-  return (r.whole ?? false) === whole && r.accountID === undefined && words.size === its.size && [...words].every((w) => its.has(w))
+  return (r.whole ?? false) === whole && r.accountID === accountID && words.size === its.size && [...words].every((w) => its.has(w))
 }
 
 /** A rule for payees like the one with these words: those with the first two in them. Undefined when that's too little to go by. */

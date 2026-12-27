@@ -17,6 +17,10 @@ export const pathOf = (h: Household, category: CategoryId): string => categoryPa
 export const moveWords = (h: Household, amount: Cents, account: AccountId, to?: AccountId): string =>
   `${formatMoney(amount, { sign: true })} ${amount > 0 ? "into" : "from"} ${accountName(h, account)}${to === undefined ? "" : ` to ${accountName(h, to)}`}`
 
+/** The same, with the amount only for an assistant that may see it, or that said it. */
+export const shownMove = (h: Household, amount: Cents, account: AccountId, to: AccountId | undefined, isShown: boolean): string => isShown ? moveWords(h, amount, account, to)
+  : `${amount > 0 ? "into" : "from"} ${accountName(h, account)}${to === undefined ? "" : ` to ${accountName(h, to)}`}`
+
 /** “Costco” on Dec 10, 2026, −$52.85 from Rewards Visa */
 export const rowWords = (h: Household, { account, amount, day, payee }: RegisterRow): string => `“${payee || "No name"}” on ${mediumDate(day)}, ${moveWords(h, amount, account)}`
 

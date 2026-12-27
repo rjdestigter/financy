@@ -140,16 +140,22 @@ export const keepFiledByRules = (h: Household, fresh: Fresh): Dealing =>
 
 const count = (n: number): string => `${n} transaction${n === 1 ? "" : "s"}`
 
+/** A rule that comes before the others, with everything waiting that it fits filed by it, and how many those are. */
+export const rulingFrom = (h: Household, rule: PayeeRule): { readonly command: HouseholdCommand; readonly filed: number } => {
+  const found = filedBy([rule], [rule, ...h.importing.payeeRules], register(h.ledger))
+  return { command: together([rules({ kind: "addRule", rule, at: "first" }), ...filing(found)]), filed: found.get(rule)?.length ?? 0 }
+}
+
 /** A rule for payees like this one, by what the bank calls it, and everything waiting that it fits. It comes before the others that file. */
 export const fileAllLike = (h: Household, row: RegisterRow, to: Pick<PayeeRule, "categoryID" | "isTransfer">, { id }: Fresh): Dealing => {
   const { payeeRules } = h.importing, words = isImported(row.posting) ? bankWords(payeeRules, row) : row.payee
   if (words === undefined) return refuse(`Nothing here says what the bank calls “${row.payee}”, so a rule can't go by it. File it on its own.`)
   const rule = ruleLike(words, id() as PartId, to)
   if (!rule) return refuse(`“${row.payee}” is too short to go by. File it on its own.`)
-  const found = filedBy([rule], [rule, ...payeeRules], register(h.ledger))
+  const { command, filed } = rulingFrom(h, rule)
   return doing(
-    h, together([rules({ kind: "addRule", rule, at: "first" }), ...filing(found)]),
-    `Filed ${count(found.get(rule)?.length ?? 0)} containing “${rule.contains[0]}”. Future imports follow the same rule; you can change it under Rules.`
+    h, command,
+    `Filed ${count(filed)} containing “${rule.contains[0]}”. Future imports follow the same rule; you can change it under Rules.`
   )
 }
 

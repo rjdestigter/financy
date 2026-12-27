@@ -29,6 +29,8 @@ const payersOf = (h: Household): ReadonlyArray<Payer> => {
   return h.ledger.accounts.map(({ id, kind, name }) => ({ id, name, kind, endings: cardEndings(links.get(id) ?? {}) }))
 }
 const known = remembered((h: Household): Known => ({ rows: register(h.ledger), payers: payersOf(h), receipts: h.purchases.receipts ?? [] }))
+/** Whether a receipt says nothing against the payment it's on: a card it was paid with is that account's. */
+export const isPaidFrom = (h: Household, receipt: Receipt, row: RegisterRow): boolean => belongsOn(receipt, row, payersOf(h), !isImported(row.posting))
 
 /** A household with changes made to it one after another, as the one change they come to. */
 interface Working {
