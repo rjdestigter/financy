@@ -140,6 +140,31 @@ describe("planning", () => {
     expect([november, december, january].map((m) => plannedIn(built.budget, c.id, m))).toEqual([0, 15_000, 15_000])
     expect([plannedIn(built.budget, groceries.id, november), plannedIn(built.budget, groceries.id, december), rowFor(built, food).spent]).toEqual([60_000, 0, 15_000])
   })
+  it("uses the cushion that's there, however it's written, and takes the plans of what's archived", () => {
+    const { fun, groceries, h: base } = smallHome(), old = top("CUSHION"), h: Household = {
+      ...base, budget: { plans: [...base.budget.plans.map((p) => (p.category === fun.id ? { category: fun.id, monthly: $(0), only: { "2027-02": $(100) } } : p)), plan(old, 40)] },
+      ledger: { ...base.ledger, categories: [...base.ledger.categories.map((c) => (c.id === fun.id ? { ...c, archived: true } : c)), old] }
+    }
+    const { cushion, suggestions } = budgetToBuild(h, today, today), built = after(h, useBudget(h, suggestions.map((s) => ({ ...s, category: s.category.id })), $(150), today, today, fresh()))
+    expect([cushion, suggestions.some((s) => s.category.id === old.id || s.category.id === fun.id), built.ledger.categories.length]).toEqual([4000, false, h.ledger.categories.length])
+    expect([plannedIn(built.budget, old.id, december), plannedIn(built.budget, fun.id, d("2027-02-01")), plannedIn(built.budget, groceries.id, november)]).toEqual([15_000, 0, 60_000])
+  })
+  it("a plan below what covering moved into it says what stays", () => {
+    const { chequing, fun, groceries, h } = smallHome(), over = withEntries(h, paid(chequing, -500, "2026-12-08", fun)), row = rowFor(over, fun), b = budgetFor(over, today)(december)
+    const choice = coverChoices(b, row, today).find((c) => c.from === groceries.id)!, covered = after(over, cover(over, b, row, choice, fresh()))
+    expect(plannedIn(covered.budget, fun.id, december)).toBe(50_000)
+    expect([says(planned(covered, fun, 20)), says(planned(covered, fun, 20, today, true)), says(planned(covered, fun, 400))]).toEqual([
+      "Planned $20 for Fun a month from December. December itself keeps $300: covering and closing moved $300 into it, and that stays.",
+      "Fun is planned at $300 for December: covering and closing moved $300 into it, and that stays.", "Planned $400 for Fun a month from December."])
+    expect([december, january].map((m) => plannedIn(after(covered, planned(covered, fun, 20)).budget, fun.id, m))).toEqual([30_000, 2000])
+  })
+  it("a regular payment makes a category fixed until its last one, also before its first", () => {
+    const chequing = account("Chequing", 2000, "2026-12-09"), [lessons, club] = [top("Lessons"), top("Club")]
+    const ending = bill("Lessons", 50, { ...monthly(5), start: d("2026-09-01"), end: { kind: "on", day: d("2026-12-31") } }, chequing, { category: lessons.id })
+    const h = homeWith({ accounts: [chequing], categories: [lessons, club], items: [ending, bill("Club", 30, { ...monthly(5), start: d("2027-02-01") }, chequing, { category: club.id })], entries: [] })
+    const sections = (m: Day) => budgetFor(h, today)(m).nodes.map((n) => n.section)
+    expect([november, december, january].map(sections)).toEqual([["fixed", "fixed"], ["fixed", "fixed"], ["dayToDay", "fixed"]])
+  })
   it("BU-23: building one leaves what's inside a group where it was in the months behind", () => {
     const chequing = account("Chequing", 2000, "2026-12-09"), fun = top("Fun"), classes = inside(fun, "Classes"), item = bill("Class", 45, { ...monthly(2), start: d("2026-09-01") }, chequing, { category: classes.id })
     const h = homeWith({
@@ -242,5 +267,8 @@ describe("counted on top", () => {
     expect([countedOnTop(now, today).has(takeout.id), outlook(now, today).dayToDay!.replaced.has(takeout.id), done.says]).toEqual([false, true, "Your budget plans Takeout now: it's filed under Groceries. Cash flow spends your day-to-day plans instead of it."])
     const kept = Result.getOrThrow(change(h, { domain: "scheduling", command: { kind: "editItem", item: takeout.id, today, edit: { keptWithBudget: true } } }))
     expect(countedOnTop(kept, today).has(takeout.id)).toBe(false)
+    // An estimate that would be planned by the budget stays on top as well, once that's been asked for.
+    const { h: home, items } = smallHome({ estimate: true }), on = Result.getOrThrow(change(home, { domain: "scheduling", command: { kind: "editItem", item: items.everyday!.id, today, edit: { keptWithBudget: true } } }))
+    expect([home, on].map((x) => outlook(x, today).dayToDay!.replaced.size)).toEqual([1, 0])
   })
 })
