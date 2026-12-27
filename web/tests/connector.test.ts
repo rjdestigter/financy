@@ -149,7 +149,7 @@ describe.skipIf(process.platform === "win32")("over the socket", () => {
   it("answers only who can read the key, where that's what guards the way in", async () => {
     const locked = join(folder, "household", "locked.sock"), key = join(folder, "household", "assistants.key"), asking = (file: string) => askApp(locked, process.platform, "one", { keyFile: file })
     expect(await asking(key)).toBeUndefined()
-    const listen = () => listenAt(locked, process.platform, async (line) => line.toUpperCase(), key)
+    const listen = () => listenAt(locked, process.platform, async (line) => line.toUpperCase(), { keyFile: key })
     listening = [...listening, await listen()]
     expect([await asking(key), (await stat(key)).mode & 0o777]).toEqual(["ONE", 0o600])
     const other = join(folder, "other.key"), closed = "The Financy app closed the connection without answering."
@@ -160,6 +160,12 @@ describe.skipIf(process.platform === "win32")("over the socket", () => {
     listening = [...listening, await listen()]
     expect(await asking(key)).toBe("ONE")
     expect([keyFile("C:\\Users\\alex\\household", "win32"), keyFile("/home/alex/household", "linux")]).toEqual(["C:\\Users\\alex\\household\\assistants.key", undefined])
+  })
+  it("doesn't keep who never asks anything, and takes its time to answer who does", async () => {
+    const slow = join(folder, "household", "slow.sock")
+    listening = [...listening, await listenAt(slow, process.platform, (line) => new Promise((resolve) => setTimeout(() => resolve(line.toUpperCase()), 150)), { toAskIn: 50 })]
+    await new Promise<void>((resolve) => connect(slow).on("close", () => resolve()).write("half a line"))
+    expect(await askApp(slow, process.platform, "one")).toBe("ONE")
   })
   it("goes on after a client that leaves without asking, or asks for too much", async () => {
     await new Promise<void>((resolve) => {

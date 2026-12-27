@@ -78,7 +78,7 @@ export const letAssistantsIn = ({ household, isOwnPage, isQuitting, window }: As
     }
     page = sender
     for (const go of [...forPage]) go()
-    listening ??= listenAt(socketPath(household, process.platform), process.platform, answer, keyFile(household, process.platform)).catch((e: unknown) => {
+    listening ??= listenAt(socketPath(household, process.platform), process.platform, answer, { keyFile: keyFile(household, process.platform) }).catch((e: unknown) => {
       // The next page tries again.
       listening = undefined
       sender.send("assistant:trouble", `AI assistants can't reach the app: ${e instanceof Error ? e.message : String(e)}`)
