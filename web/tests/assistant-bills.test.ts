@@ -178,6 +178,12 @@ describe("adding a bill", () => {
     expect(on.text).toContain("$200.00")
   })
 
+  it("finds a biller by the name it's told, without the account number the app has in it", () => {
+    const base = demo(), h = { ...base, scheduling: { ...base.scheduling, items: base.scheduling.items.map((i) => (i.name === "Telus" ? { ...i, name: "Telus 4021-7788 90" } : i)) } }
+    const { h: after, text } = does(h, "add_bill", { ...telus(), biller: "Telus …" }, "2026-12-07"), count = ({ billing }: { readonly billing: typeof h.billing }) => billing.flatMap((b) => b.received).length
+    expect(count(after)).toBe(count(h) + 1)
+    expect(text).not.toContain("7788")
+  })
   it("replaces the one with its date, and says which lines the template doesn't have", () => {
     const { h, text } = does(demo(), "add_bill", telus(), "2026-12-07"), sent = telus()
     expect(text).not.toContain("replacing")

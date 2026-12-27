@@ -6,7 +6,7 @@ import type { ScheduledItem } from "../../contexts/scheduling/index.ts"
 import { type CategoryId, type Cents, type Day, nameKey } from "../../shared-kernel/index.ts"
 import { NotDealt, recordedByItself, refuse } from "../dealing.ts"
 import { day, money, text } from "./arguments.ts"
-import { formatMoney, mediumDate } from "./words.ts"
+import { formatMoney, keysOf, mediumDate } from "./words.ts"
 
 /* What an assistant means by a name it sends. A name that could be two things is refused, never guessed at. */
 
@@ -51,7 +51,7 @@ export const itemNamed = ({ purchases: { catalogue = [] } }: Household, name: st
 
 /** The scheduled item a name means: the one called that, or the only one with it in its name. */
 export const scheduledNamed = ({ scheduling: { items } }: Household, name: string): Found<ScheduledItem> | undefined => {
-  const key = nameKey(name), same = items.filter((i) => nameKey(i.name) === key), found = same.length > 0 ? same : items.filter((i) => key !== "" && nameKey(i.name).includes(key)), [one] = found
+  const key = nameKey(name), same = items.filter((i) => keysOf(i.name).includes(key)), found = same.length > 0 ? same : items.filter((i) => key !== "" && keysOf(i.name).some((k) => k.includes(key))), [one] = found
   return !one ? undefined : found.length === 1 ? Result.succeed(one) : refuse(`More than one item matches: ${found.slice(0, 8).map((i) => i.name).join(", ")}. Use the full name.`)
 }
 
