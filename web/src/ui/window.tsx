@@ -247,7 +247,15 @@ export const Window = ({ household, session, state }: {
             : screen === "bills"
             ? <BillsScreen household={household} session={session} today={today} />
             : screen === "mortgage"
-            ? <MortgageScreen household={household} session={session} today={today} />
+            ? (
+              <MortgageScreen
+                household={household} session={session} today={today}
+                onConnect={() => {
+                  setSettingsGroup("assistants")
+                  open("settings")
+                }}
+              />
+            )
             : screen === "investments"
             ? <InvestmentsScreen at={wealthsimple} household={household} session={session} today={today} />
             : screen === "plan"

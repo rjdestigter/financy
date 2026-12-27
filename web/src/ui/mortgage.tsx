@@ -77,12 +77,16 @@ const Loan = ({ payoff, ...of }: Of & { readonly payoff: Payoff }) => {
 }
 
 /** What's half typed is for the household that's open: another one starts afresh. */
-export const MortgageScreen = (of: Of) => {
+export const MortgageScreen = ({ onConnect, ...of }: Of & { readonly onConnect: () => void }) => {
   const opened = useSelector(of.session, (s) => s.context.opened), payoff = payoffOf(of.household)
   return payoff ? <Loan key={opened} {...of} payoff={payoff} /> : (
     <>
       <h1>Mortgage</h1>
-      <div className="card no-job"><House /><h2>No mortgage set up</h2><p>This household has no mortgage. One in a file from the Mac app comes along with it.</p></div>
+      <div className="card no-job">
+        <House /><h2>No mortgage set up</h2>
+        <p>An AI assistant connected to Financy can set it up from your mortgage statement. Connect one in Settings › AI assistants › Connect an assistant.</p>
+        <Button className="button" onPress={onConnect}>Open Settings</Button>
+      </div>
     </>
   )
 }

@@ -246,7 +246,7 @@ const Jobs = ({ household, session, today }: Of) => {
           <div className="card no-job">
             <Payday />
             <h2>No job set up yet</h2>
-            <p>Add your job to see each pay ahead: income tax, CPP and EI the way payroll works them out, with raises.</p>
+            <p>Add your job to see each pay ahead: income tax, CPP and EI the way payroll works them out, with raises. Or ask your AI assistant to add your pay statements (PDFs from your payroll portal) and it's set up from them.</p>
             <Button className="button prominent" onPress={() => setAdding(true)}>Add a Job</Button>
           </div>
         )}

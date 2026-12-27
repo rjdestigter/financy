@@ -112,3 +112,15 @@ test("a phone has room for all of it", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Mortgage")
   expect(await page.evaluate(() => { const m = document.querySelector("main")!; return m.scrollWidth - m.clientWidth })).toBe(0)
 })
+
+test("without one it says who can set it up, and leads there", async ({ page }) => {
+  await page.goto("/?today=2026-12-09")
+  await page.getByRole("button", { name: "No downloads? Start without" }).click()
+  await page.getByRole("button", { name: "Skip for now" }).click()
+  await page.getByRole("button", { name: "Show my forecast" }).click()
+  await page.getByRole("button", { name: "Open Financy" }).click()
+  await page.locator(".screens").getByRole("button", { name: "Mortgage", exact: true }).click()
+  await expect(page.getByRole("heading", { name: "No mortgage set up" })).toBeVisible()
+  await page.getByRole("button", { name: "Open Settings" }).click()
+  await expect(page.getByRole("heading", { name: "Connect an assistant" })).toBeVisible()
+})
