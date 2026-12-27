@@ -112,6 +112,30 @@ const copied = ([last, before]: ReadonlyArray<PayStatement>): ReadonlyArray<PayL
     || (i.kind === "benefit" && !isEmployerRRSP(i) && (!before || before.items.some((b) => b.kind === "benefit" && b.amount > 0 && nameKey(b.name) === nameKey(i.name))))))
     .map(({ amount, kind, name }) => ({ amount, kind, name }))
 
+/** Less of what's taken by choice, for a pay that doesn't stretch to it: of the RRSP first, then of other deductions. */
+const without = (items: ReadonlyArray<PayLine>, short: Cents): ReadonlyArray<PayLine> => {
+  const [left, rrsp] = Arr.mapAccum(items, short, (still, line) => {
+    const less = line.kind === "rrsp" ? Money.cents(Math.min(still, line.amount)) : Money.zero
+    return [Money.subtract(still, less), { ...line, amount: Money.subtract(line.amount, less) }]
+  })
+  return Arr.mapAccum(rrsp, left, (still, line) => {
+    const less = line.kind === "deduction" ? Money.cents(Math.min(still, line.amount)) : Money.zero
+    return [Money.subtract(still, less), { ...line, amount: Money.subtract(line.amount, less) }]
+  })[1].filter((line) => line.amount > 0)
+}
+
+/**
+ * A pay's lines with what's withheld on them. No pay takes money out of the account, so where there's too little for all of
+ * it, less goes into the RRSP. That can bring some income tax back, so it's worked out again until it fits.
+ */
+const withheldFrom = (
+  known: ReadonlyArray<PayLine>, withheld: (lines: ReadonlyArray<PayLine>) => Withholding, linesOf: (w: Withholding) => ReadonlyArray<PayLine>
+): { readonly items: ReadonlyArray<PayLine>; readonly withholding: Withholding } => {
+  const withholding = withheld(known), items = [...known, ...linesOf(withholding)].toSorted((a, b) => lineOrder.indexOf(a.kind) - lineOrder.indexOf(b.kind)), net = netOf({ items })
+  const less = net < 0 ? without(known, Money.negate(net)) : known
+  return totalOf({ items: less }, "rrsp", "deduction") === totalOf({ items: known }, "rrsp", "deduction") ? { items, withholding } : withheldFrom(less, withheld, linesOf)
+}
+
 const payAhead = (job: Job, past: Past, { home, schedule }: PaidBy, payDate: Day, soFar: YearSoFar): { readonly pay: Pay; readonly working: PayWorking } => {
   const pattern = patternFor(past, payDate), like = pattern[0]?.items ?? []
   const named = (usual: string, is: (line: PayLine) => boolean): string => like.find(is)?.name ?? usual
@@ -125,14 +149,12 @@ const payAhead = (job: Job, past: Past, { home, schedule }: PaidBy, payDate: Day
     ...lineIf(named("Employer RRSP", isEmployerRRSP), "benefit", toCents(gross * job.employerRRSPRate))
   ]
   const employment = employmentIn(job, home), tables = withholdingTables(payDate, employment)
-  const withholding = withhold(taxedPart({ items: known }), soFar, job.periodsPerYear, tables)
-  const items = [
-    ...known,
+  const { items, withholding } = withheldFrom(known, (lines) => withhold(taxedPart({ items: lines }), soFar, job.periodsPerYear, tables), (withholding) => [
     ...lineIf(named("Income tax", ofKind("incomeTax")), "incomeTax", withholding.incomeTax),
     ...lineIf(named("CPP", ofKind("cpp")), "cpp", withholding.cpp),
     ...lineIf(named("CPP2", ofKind("cpp2")), "cpp2", withholding.cpp2),
     ...lineIf(named("EI", ofKind("ei")), "ei", withholding.ei)
-  ].toSorted((a, b) => lineOrder.indexOf(a.kind) - lineOrder.indexOf(b.kind))
+  ])
   return { pay: { payDate, items, net: netOf({ items }) }, working: { salary, pattern, soFar, withholding, employment, tables } }
 }
 
