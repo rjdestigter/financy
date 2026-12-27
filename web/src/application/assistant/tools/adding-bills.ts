@@ -12,7 +12,7 @@ import { asSent, day, dayOfMonth, flag, type Given, group, listOf, money, needed
 import { accountTyped, categoryNamed, isIncomeCategory, maybe } from "../finding.ts"
 import { oftenWords, repeatingOften } from "../how-often.ts"
 import { type Asked, did, dollars, mayRead, tool } from "../tool.ts"
-import { counted, formatMoney, mediumDate, pathOf } from "../words.ts"
+import { counted, formatMoney, mediumDate, pathOf, withoutNumbers } from "../words.ts"
 
 /* A bill an assistant read, and a biller it sets up from one. */
 
@@ -80,7 +80,9 @@ const ratesChanged = (before: BillTemplate, now: BillTemplate): ReadonlyArray<st
 const adding = { biller: needed(text("The biller's name from get_finance_context, e.g. \"Enmax\"")), ...onBill, source: text("e.g. the PDF's file name") }
 
 const add = ({ biller, ...sent }: Given<typeof adding>, asked: Asked) => Result.gen(function*() {
-  const { fresh, household: h, today } = asked, file = yield* failed(checkedBill(billOf(biller, sent)))
+  const { fresh, household: h, today } = asked, called = h.scheduling.items.filter((i) => nameKey(withoutNumbers(i.name)) === nameKey(biller)), [one] = called
+  // It may be told by a name without its account number, which the app has with it.
+  const file = yield* failed(checkedBill(billOf(one && called.length === 1 ? one.name : biller, sent)))
   const plain = yield* failed(filing(h, file, today, fresh)), { of } = plain.filed
   // By the name it has in the app, which the assistant's may only be part of.
   const keeps = yield* maybe(sent.document, (path): Result.Result<Keeping, NotDealt> => keptAs(path, of.name, file.date))
