@@ -94,7 +94,8 @@ const depositAlready = (h: Household, job: Job, s: PayStatement, { id }: Fresh):
   const its = near.filter((r) => nominal !== undefined && paydayOf(r) === nominal)
   const known = its.find(isWhole) ?? (nominal === undefined ? near.find((r) => isWhole(r) && paydayOf(r) !== undefined) : near.some(isMistaken) ? undefined : its[0])
   const by = known?.posting.settles?.nominal, isEstimate = known !== undefined && !isImported(known.posting) && by !== undefined && known.posting.isEstimated === true
-  return afterBill(charged, { known, isEstimate, found: near.find((r) => isWhole(r) && !r.posting.settles && !bonusOf(job, r) && (!known || isImported(r.posting))) ?? near.find(isMistaken) }, {
+  // One that's for no payday, with no bonus of as much, was for the copy that this statement took the place of.
+  return afterBill(charged, { known, isEstimate, found: near.find((r) => isWhole(r) && paydayOf(r) === undefined && !bonusOf(job, r) && (!known || isImported(r.posting))) ?? near.find(isMistaken) }, {
     settles: { item: item.id, ...(nominal === undefined ? {} : { nominal }) }, category
   })
 }
