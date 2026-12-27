@@ -117,3 +117,165 @@ test("without downloads it starts with an empty account, and nothing is cut off 
   await expect(heading(page)).toHaveText("Overview")
   await expect(page.getByRole("region", { name: "Next steps" })).toContainText("Add your bank downloads")
 })
+
+test("with no balance to start from it asks for it, and makes no forecast of nothing", async ({ page }) => {
+  await start(page, file("other.csv", purchasesPositive))
+  await press(page, "No, money out")
+  await press(page, "Continue")
+  await press(page, "Show my forecast")
+  await expect(heading(page)).toHaveText("One thing is missing.")
+  await expect(page.getByRole("img", { name: /over the next six weeks/ })).toHaveCount(0)
+  await press(page, "Type in the balance")
+  await page.getByPlaceholder("Type it in").fill("250")
+  await press(page, "Continue")
+  await press(page, "Show my forecast")
+  await expect(heading(page)).toHaveText("You're set. Here are your next six weeks.")
+})
+
+test("a card whose files don't say what's owed leaves something missing, until it's typed in", async ({ page }) => {
+  await start(page, file("chequing.qfx", halfAYear), file("visa.csv", purchasesPositive))
+  await press(page, "No, money out")
+  await page.getByRole("list", { name: "Accounts" }).getByRole("listitem").last().getByRole("button", { name: "Kind of account" }).click()
+  await page.getByRole("option", { name: /^Credit card/ }).click()
+  await press(page, "Continue")
+  await press(page, "Show my forecast")
+  await page.getByRole("radiogroup", { name: /How do you pay/ }).getByText("In full each month").click()
+  await expect(heading(page)).toHaveText("Your next six weeks, but one thing is missing.")
+  await expect(page.getByText(/don't say what you owe on it, so paying that isn't in this yet/)).toBeVisible()
+  await expect(page.getByRole("img", { name: /over the next six weeks/ })).toBeVisible()
+  await page.getByRole("radiogroup", { name: /How do you pay/ }).getByText("Another way, or not sure yet").click()
+  await expect(heading(page)).toHaveText("You're set. Here are your next six weeks.")
+  await page.getByRole("radiogroup", { name: /How do you pay/ }).getByText("In full each month").click()
+  await press(page, "Type in the balance")
+  await page.getByPlaceholder("Type it in").fill("250")
+  await press(page, "Continue")
+  await press(page, "Show my forecast")
+  await expect(heading(page)).toHaveText("You're set. Here are your next six weeks.")
+})
+
+test("a sample that's still loading doesn't take the place of what's being set up", async ({ page }) => {
+  let letGo = () => {}
+  const held = new Promise<void>((done) => (letGo = done))
+  await page.route(/household-/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto("/?today=2026-12-07")
+  const asked = page.waitForRequest(/household-/)
+  await press(page, "Try a sample household")
+  const got = (await asked).response()
+  await press(page, "No downloads? Start without")
+  letGo()
+  await got
+  await press(page, "Skip for now")
+  await expect(heading(page)).toHaveText("These look regular. Keep the ones that are.")
+})
+
+test("what was set up is still there when it can't be saved", async ({ page }) => {
+  await start(page, file("chequing.qfx", halfAYear))
+  await press(page, "Continue")
+  await press(page, "Show my forecast")
+  await page.evaluate(() => {
+    const own = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = () => {
+      throw new DOMException("Full", "QuotaExceededError")
+    }
+    Object.assign(window, { letSave: () => (IDBObjectStore.prototype.put = own) })
+  })
+  await press(page, "Open Financy")
+  await expect(page.getByRole("alert")).toBeVisible()
+  await expect(heading(page)).toHaveText("You're set. Here are your next six weeks.")
+  await page.evaluate(() => (window as unknown as { letSave: () => void }).letSave())
+  await press(page, "Open Financy")
+  await expect(heading(page)).toHaveText("Overview")
+})
+
+/** Holds back reading a file with this name until it's let go. */
+const holdFile = (page: Page, name: string) => page.evaluate((name) => {
+  const own = Blob.prototype.arrayBuffer
+  let letGo = () => {}
+  const held = new Promise<void>((done) => (letGo = done))
+  Blob.prototype.arrayBuffer = async function() {
+    if (this instanceof File && this.name === name) await held
+    return own.call(this)
+  }
+  Object.assign(window, { letGo })
+}, name)
+const letFileGo = (page: Page) => page.evaluate(() => (window as unknown as { letGo: () => void }).letGo())
+
+test("nor when they come back to where they asked for it", async ({ page }) => {
+  let letGo = () => {}
+  const held = new Promise<void>((done) => (letGo = done))
+  await page.route(/household-/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto("/?today=2026-12-07")
+  const asked = page.waitForRequest(/household-/)
+  await press(page, "Try a sample household")
+  const got = (await asked).response()
+  await press(page, "No downloads? Start without")
+  await press(page, "Back")
+  letGo()
+  await got
+  await expect(page.getByRole("button", { name: "Try a sample household" })).toBeEnabled()
+  await expect(heading(page)).toHaveText("See your next six weeks.")
+  await press(page, "Try a sample household")
+  await expect(page.getByRole("navigation", { name: "Setting up" })).toBeHidden()
+})
+test("a sample that's still loading doesn't win from files that are being read", async ({ page }) => {
+  let letGo = () => {}
+  const held = new Promise<void>((done) => (letGo = done))
+  await page.route(/household-/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto("/?today=2026-12-07")
+  await holdFile(page, "chequing.qfx")
+  const asked = page.waitForRequest(/household-/)
+  await press(page, "Try a sample household")
+  const got = (await asked).response()
+  await add(page, /Drop your bank downloads here/, file("chequing.qfx", halfAYear))
+  letGo()
+  await got
+  await expect(page.getByRole("button", { name: "Try a sample household" })).toBeEnabled()
+  await letFileGo(page)
+  await expect(page.getByRole("list", { name: "Accounts" })).toBeVisible()
+})
+
+test("what's turned off while another download is read stays off", async ({ page }) => {
+  await start(page, file("chequing.qfx", halfAYear))
+  await press(page, "Continue")
+  await holdFile(page, "late.csv")
+  await page.evaluate((text) => {
+    const dataTransfer = new DataTransfer()
+    dataTransfer.items.add(new File([text], "late.csv"))
+    for (const type of ["dragenter", "dragover", "drop"]) window.dispatchEvent(new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }))
+  }, bareCard)
+  const all = page.locator("label.regular"), name = (await all.first().innerText()).split("\n")[0]!, first = all.filter({ hasText: name })
+  await expect(first.getByRole("checkbox")).toBeChecked()
+  await first.click()
+  await expect(first.getByRole("checkbox")).not.toBeChecked()
+  await letFileGo(page)
+  await expect(page.getByRole("list", { name: "Accounts" })).toBeVisible()
+  await page.getByRole("button", { name: /^Step 2/ }).click()
+  await expect(first.getByRole("checkbox")).not.toBeChecked()
+})
+
+test("nothing can be changed while it's being saved", async ({ page }) => {
+  await start(page, file("chequing.qfx", halfAYear))
+  await press(page, "Continue")
+  await press(page, "Show my forecast")
+  await page.evaluate(() => {
+    // A save isn't done while something is still asked of its store.
+    const keepBusy = (store: IDBObjectStore) => store.count().addEventListener("success", () => keepBusy(store))
+    IDBObjectStore.prototype.put = function(this: IDBObjectStore) {
+      keepBusy(this)
+      return { addEventListener: () => {} } as unknown as IDBRequest<IDBValidKey>
+    }
+  })
+  await press(page, "Open Financy")
+  await expect(page.getByRole("button", { name: "Back" })).toBeDisabled()
+  await expect(page.getByRole("button", { name: /^Step 1/ })).toBeDisabled()
+  await expect(page.locator(".setup-page")).toHaveAttribute("inert", "")
+})

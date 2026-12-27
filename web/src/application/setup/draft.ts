@@ -1,7 +1,7 @@
 import { Result } from "effect"
 import type { Province } from "../../contexts/calendar/index.ts"
 import { change, type Household, type HouseholdCommand, newHousehold } from "../../contexts/household/index.ts"
-import { type Alike, type FileRefusal, type FileRow, ownersAmong, placeToSetUp, unknownAccounts, type UnknownAccount } from "../../contexts/importing/index.ts"
+import { type Alike, couldBeSameNumber, type FileRefusal, type FileRow, ownersAmong, placeToSetUp, unknownAccounts, type UnknownAccount } from "../../contexts/importing/index.ts"
 import { type Account, type AccountKind, debtKinds, findAccount, type KnownBalance, register } from "../../contexts/ledger/index.ts"
 import { type AccountId, type Cents, type Day, Days, type EntryId, Money } from "../../shared-kernel/index.ts"
 import type { Fresh } from "../dealing.ts"
@@ -118,7 +118,10 @@ export interface BuildWith {
   readonly idOf: (key: string) => AccountId
 }
 
-type Started = Pick<MadeAccount, "id" | "isKindKnown" | "key">
+interface Started extends Pick<MadeAccount, "id" | "isKindKnown" | "key"> {
+  /** What the file that made it calls it. Undefined for one added by hand. */
+  readonly text: string | undefined
+}
 interface So {
   readonly h: Household
   readonly made: ReadonlyArray<Started>
@@ -128,8 +131,22 @@ interface So {
 /** Every one of these is worked out here, so one that's refused is a mistake in the app. */
 const doing = (h: Household, ...commands: ReadonlyArray<HouseholdCommand>): Household => Result.getOrThrow(change(h, { domain: "together", commands }))
 
-const keyOf = ({ accountText, importKey }: UnknownAccount, drop: DroppedStatement): string => (importKey === undefined ? `${drop.id}|${accountText}` : `named|${importKey}`)
-const signed = (kind: AccountKind, amount: Cents): Cents => (debtKinds.has(kind) ? Money.negate(Money.cents(Math.abs(amount))) : amount)
+const keyOf = ({ accountText, importKey }: UnknownAccount, drop: DroppedStatement): string => (importKey === undefined ? `${drop.id}|${accountText}` : `named|${accountText.trim().toLowerCase()}`)
+/** What is owed is typed as it is on the statement. Below zero, the card owes the person. */
+const signed = (kind: AccountKind, amount: Cents): Cents => (debtKinds.has(kind) ? Money.negate(amount) : amount)
+
+/** The accounts so far that end like one of these names without being its card. A whole number says more than what it ends in, so they go by that from now on. */
+const toldApart = (so: So, rows: ReadonlyArray<FileRow>): So => {
+  const owners = ownersAmong(accountsHere(so.h))(rows), others = so.made.filter(({ id, text }) => text !== undefined && [...owners].some(([name, owner]) => owner === id && !couldBeSameNumber(text, name)))
+  return { ...so, h: doing(so.h, ...others.map(({ id, text }): HouseholdCommand => ({
+    domain: "importing", command: { kind: "link", link: { ...so.h.importing.links.find((l) => l.account === id), account: id, importKey: text!.trim() } }
+  }))) }
+}
+/** Goes by the whole of its number when one made before ends alike. */
+const byItsNumber = ({ made }: So) => (unknown: UnknownAccount): UnknownAccount => {
+  const { accountText, importKey } = unknown
+  return importKey !== undefined && made.some(({ text }) => text?.includes(importKey) && !couldBeSameNumber(text, accountText)) ? { ...unknown, importKey: accountText.trim() } : unknown
+}
 
 /** These rows' account is known not to be a debt: one made here from a guess at its kind doesn't say, nor does a file of two. */
 const isSaver = ({ h, made }: So, drop: DroppedStatement, { said }: SetupDraft, today: Day) => (rows: ReadonlyArray<FileRow>): boolean => {
@@ -140,15 +157,15 @@ const isSaver = ({ h, made }: So, drop: DroppedStatement, { said }: SetupDraft, 
   return kind !== undefined && !debtKinds.has(kind)
 }
 
-const withFile = (so: So, drop: DroppedStatement, draft: SetupDraft, { fresh, idOf, today }: BuildWith): So => {
+const withFile = (before: So, drop: DroppedStatement, draft: SetupDraft, { fresh, idOf, today }: BuildWith): So => {
   const file: ReadFile = { id: drop.id, name: drop.name, problem: undefined, asksWhichWayIn: false, added: 0, duplicates: 0, accounts: [], alike: undefined }
-  const kept = (more: Partial<ReadFile>): So => ({ ...so, files: [...so.files, { ...file, ...more }] })
+  const kept = (more: Partial<ReadFile>): So => ({ ...before, files: [...before.files, { ...file, ...more }] })
   if (drop.text === undefined || !isText(drop.text)) return kept({ problem: notText })
-  const { alike, read } = placeToSetUp({ ...drop, text: drop.text }, { accounts: accountsHere(so.h), here: rowsHere(so.h) }, isSaver(so, drop, draft, today))
+  const { alike, read } = placeToSetUp({ ...drop, text: drop.text }, { accounts: accountsHere(before.h), here: rowsHere(before.h) }, isSaver(before, drop, draft, today))
   if (Result.isFailure(read)) return kept({ alike, problem: problemFor(read.failure), asksWhichWayIn: read.failure.reason === "whichWayIn" })
 
-  const { format, layout, rows } = read.success
-  const started = unknownAccounts(rows, accountsHere(so.h), today).map((unknown) => {
+  const { format, layout, rows } = read.success, so = toldApart(before, rows)
+  const started = unknownAccounts(rows, accountsHere(so.h), today).map(byItsNumber(so)).map((unknown) => {
     const key = keyOf(unknown, drop), said = draft.said.get(key), kind = said?.kind ?? unknown.kind ?? "chequing", { balance, importKey } = unknown
     const account: Account = {
       id: idOf(key), name: said?.name?.trim() || unknown.name, kind, includeInCash: isSpendingMoney(kind),
@@ -165,7 +182,7 @@ const withFile = (so: So, drop: DroppedStatement, draft: SetupDraft, { fresh, id
   const { command, record } = withRows(h, { format, rows }, { name: drop.name, whose }, [], today, fresh())
   const reached = new Set(rows.map((r) => r.account ?? owners.get(r.accountText)))
   return {
-    h: doing(h, command), made: [...so.made, ...started.map(({ account, isKindKnown, key }) => ({ id: account.id, isKindKnown, key }))],
+    h: doing(h, command), made: [...so.made, ...started.map(({ account, isKindKnown, key, text }) => ({ id: account.id, isKindKnown, key, text }))],
     files: [...so.files, { ...file, alike, added: record.added, duplicates: record.duplicates, accounts: h.ledger.accounts.map((a) => a.id).filter((id) => reached.has(id)), problem: reached.size === 1 && reached.has(undefined) ? noAccount : undefined }]
   }
 }
@@ -183,7 +200,7 @@ export const build = (draft: SetupDraft, doneWith: BuildWith): Built => {
     domain: "ledger", command: { kind: "openAccount", entry: fresh().id() as EntryId, account: { id, name, kind, known: { amount: signed(kind, amount), day: today }, includeInCash: isSpendingMoney(kind) } }
   }))
   const h = doing(read.h, ...typed, ...byHand), rows = Map.groupBy(register(h.ledger), (r) => r.account)
-  const made = [...read.made, ...draft.byHand.map(({ id }): Started => ({ id, key: `hand|${id}`, isKindKnown: true }))].map((m): MadeAccount => {
+  const made = [...read.made, ...draft.byHand.map(({ id }): Started => ({ id, key: `hand|${id}`, isKindKnown: true, text: undefined }))].map(({ text: _, ...m }): MadeAccount => {
     const account = findAccount(h.ledger, m.id)!, days = (rows.get(m.id) ?? []).map((r) => r.day), files = read.files.filter((f) => f.accounts.includes(m.id)).map((f) => f.name)
     return {
       ...m, name: account.name, kind: account.kind, balance: account.waitingForBalance ? undefined : account.known.amount, hasBalance: !waited.has(m.id), files, transactions: days.length,
@@ -196,7 +213,7 @@ export const build = (draft: SetupDraft, doneWith: BuildWith): Built => {
 }
 
 /** A card is paid in full from the everyday account, unless the person says otherwise. */
-const paymentOf = (h: Household, { id }: Started, said: AccountSaid | undefined): Pick<MadeAccount, "paidFrom" | "payment"> => {
+const paymentOf = (h: Household, { id }: Pick<Started, "id">, said: AccountSaid | undefined): Pick<MadeAccount, "paidFrom" | "payment"> => {
   const chosen = said?.paidFrom === undefined ? undefined : findAccount(h.ledger, said.paidFrom)
   return { payment: said?.payment ?? likelyPayment(h, id), paidFrom: (chosen && isSpendingMoney(chosen.kind) ? chosen : everydayAccount(h))?.id }
 }
