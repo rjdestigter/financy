@@ -24,8 +24,8 @@ export const unknownType = "UNKNOWN"
 const isOpen = ({ status }: HeldAccount): boolean => status.toLowerCase() === "open"
 /** Open, or worth something. What an account is worth can be missing, and that isn't nothing. */
 export const isShown = (a: HeldAccount): boolean => isOpen(a) || a.value !== 0
-/** Its history and holdings are worth asking for. */
-export const isFollowed = (a: HeldAccount): boolean => (a.value ?? 0) !== 0 && !isCredit(a) && a.currency === "CAD"
+/** Its history and holdings are worth asking for: also when what it's worth didn't come along, as it can still hold something. */
+export const isFollowed = (a: HeldAccount): boolean => a.value !== 0 && !isCredit(a) && a.currency === "CAD"
 
 // ── What to read ────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -126,8 +126,8 @@ const isSamePerson = ({ accounts, seen = [], whose }: WealthsimpleLink, read: Sy
   whose === undefined ? [...seen, ...accounts].some((a) => read.accounts.some((r) => r.id === a.id)) : whose === read.whose
 
 /**
- * A file from before each account's figures were kept has only their total. What that has more than what's listed comes to was in
- * an account that's gone, so one of those takes it.
+ * A file from before each account's figures were kept has only their total. What that has more than what's listed came to by
+ * the last sync, in `figures`, was in an account that's gone, so one of those takes it.
  */
 const withOlderTotals = ({ seen = [], tax }: WealthsimpleLink, known: Seen, figures: ReadonlyMap<string, ReadonlyArray<TaxFigures>>): Seen => {
   const gone = known.find((s) => !figures.has(s.id))
@@ -156,7 +156,10 @@ export const afterSync = (link: WealthsimpleLink, read: SyncRead, { employers, n
   const years = yearsRead(read.from, today), figures = figuresByAccount(read, known, { employers, throughPayroll }, years)
   // What somebody else paid in isn't added to this person's.
   const isSame = isSamePerson(link, read), isTheirs = (h: { readonly accountID: string }): boolean => isSame || read.accounts.some((a) => a.id === h.accountID)
-  const kept: Seen = isSame ? withOlderTotals(link, known, figures) : known.map(({ id, type }) => ({ id, type }))
+  // The day of the last sync, give or take the hour.
+  const last = Days.addDays(today, -Math.round((now - (link.lastSync ?? now)) / (24 * 60 * 60)))
+  const byThen = () => figuresByAccount({ accounts: read.accounts, feed: read.feed.filter((f) => f.day <= last) }, known, { employers, throughPayroll }, years)
+  const kept: Seen = isSame ? withOlderTotals(link, known, byThen()) : known.map(({ id, type }) => ({ id, type }))
   const seen = kept.map(({ tax: before = [], ...s }): Seen[number] => {
     const now = figures.get(s.id), tax = now ? [...before.filter((t) => !years.includes(t.year)), ...now] : before
     return tax.length === 0 ? s : { ...s, tax }

@@ -15,7 +15,7 @@ import { readSigned, snippetFor } from "../src/infrastructure/wealthsimple/passk
 import { sessionFile } from "../src/infrastructure/wealthsimple/session-file.ts"
 import { money, readFeedItem, readHolding } from "../src/infrastructure/wealthsimple/translate.ts"
 import { read as readFile6, writeHousehold } from "../src/infrastructure/household-file/codec.ts"
-import { type Day, Days, type Moment, Money } from "../src/shared-kernel/index.ts"
+import { type Day, Days, type Moment, momentFromDate, Money } from "../src/shared-kernel/index.ts"
 import { $, account, d, ledger } from "./support/build.ts"
 import { jobOf } from "./support/pay.ts"
 import { type MadeAccount, type MadeItem, standIn, type World } from "./support/wealthsimple.ts"
@@ -312,7 +312,7 @@ const happened = (id: string, account: string, type: string, dollars: number, da
 /** A sync on a day, by the app's own reading and applying, against what stands in for Wealthsimple (RI-94). */
 const sync = async (h: Household, accounts: ReadonlyArray<MadeAccount>, feed: ReadonlyArray<MadeItem>, on: string, more: Partial<World> = {}) => {
   const { client } = await signedIn({ accounts, feed, ...more }), today = d(on)
-  const { command, says } = Result.getOrThrow(takeSync(h, await readEverything(client, whatToRead(h.investments.wealthsimple, today), hasEnded), today, fresh)), after = Result.getOrThrow(change(h, command))
+  const { command, says } = Result.getOrThrow(takeSync(h, await readEverything(client, whatToRead(h.investments.wealthsimple, today), hasEnded), today, { ...fresh, now: momentFromDate(new Date(`${on}T18:00:00Z`)) })), after = Result.getOrThrow(change(h, command))
   expect(unsound(after.ledger)).toBeUndefined()
   return { h: after, says }
 }
@@ -444,6 +444,12 @@ describe("a sync", () => {
     const read = await readEverything(at.client, whatToRead(link, d("2026-12-12")), hasEnded), after = Result.getOrThrow(takeSync(h, read, d("2026-12-12"), fresh))
     expect(Result.getOrThrow(change(h, after.command)).investments.wealthsimple?.history?.find((x) => x.accountID === "cash")?.points.map((p) => p.value)).toEqual([$(4900), $(5050), $(5100)])
   })
+  it("keeps the holdings known when one can't be told as its account's worth didn't come", async () => {
+    const position = { quantity: "1", totalValue: { amount: "100", currency: "USD" }, percentageOfAccount: "50", security: { id: "s", stock: { symbol: "MPL" } } }, more: Partial<World> = { holdings: { rrsp: [position] } }
+    const { h } = await sync(start(), three, [], "2026-12-05", more), after = (await sync(h, three.map(({ value, ...a }) => (a.id === "rrsp" ? a : { ...a, value: value! })), [], "2026-12-06", more)).h
+    expect(after.investments.wealthsimple?.holdings).toEqual(h.investments.wealthsimple?.holdings)
+    expect(h.investments.wealthsimple?.holdings?.map((x) => x.value)).toEqual([$(10_000)])
+  })
   it("changes nothing when no account is listed", async () => {
     expect(await why(sync(start(), [], [], "2026-12-05"))).toContain("listed no accounts")
   })
@@ -524,6 +530,8 @@ describe("the year's figures for tax", () => {
     const { h } = await sync(start(), both, feed, "2026-06-10"), link = h.investments.wealthsimple!, { whose: _, ...withoutWhose } = link, old: Household = { ...h, investments: { ...h.investments, wealthsimple: { ...withoutWhose, seen: link.seen!.map(({ id, type }) => ({ id, type })) } } }
     const later = [...feed, happened("c", "rB", "DEPOSIT/EFT", 100, "2026-07-20")], after = await inOrder(old, [[both[1]!], feed, "2026-07-10"], [[both[1]!], later, "2026-08-10"])
     expect(figures(after)?.rrsp).toBe(5100)
+    // What came in since isn't taken off what the one that's gone had.
+    expect(figures((await sync(old, [both[1]!], later, "2026-08-10")).h)?.rrsp).toBe(5100)
     // Somebody else's accounts say nothing of what was in these.
     expect(figures(await inOrder(old, [[typed("rC", "SELF_DIRECTED_RRSP")], [], "2026-07-10"]))?.rrsp).toBe(0)
   })
