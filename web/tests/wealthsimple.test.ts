@@ -197,6 +197,17 @@ describe("a session", () => {
     await at.client.signOut()
     expect([forgot, at.saved.at(-1)]).toEqual([1, undefined])
   })
+  it("doesn't come back by a sign-in that was under way when it was signed out", async () => {
+    const real = standIn(world)
+    let client: Client | undefined
+    const at = reaching(world, undefined, { fetch: async (address, init) => {
+      if (address.endsWith("/token/info")) await client!.signOut()
+      return real.fetch(address, init)
+    } })
+    client = at.client
+    expect(await why(client.signIn({ email: "sam@example.org", password: "right" }))).toBe("The sign-in was stopped.")
+    expect([client.signedIn(), at.saved]).toEqual([undefined, [undefined]])
+  })
   it("ends when it can't be renewed, but not for want of a connection", async () => {
     const at = await signedIn({ ...world, isRefreshable: false })
     at.expire()
