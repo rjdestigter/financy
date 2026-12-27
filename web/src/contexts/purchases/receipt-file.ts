@@ -41,6 +41,8 @@ export class ReceiptRefusal extends Schema.TaggedError<ReceiptRefusal>()("Receip
 const refuse = (message: string) => Result.fail(new ReceiptRefusal({ message }))
 
 const formatName = "finances-receipt", versionRead = 1
+/** What a receipt that didn't come as a file says of its format. */
+export const asReceipt = (r: Omit<Receipt, "format" | "version">): Receipt => ({ format: formatName, version: versionRead, ...r })
 
 /** Each amount goes to the cent on its own, as it's printed. */
 export const inCents = (dollars: number): Cents => Money.cents(Money.centsFromDollars(dollars) ?? 0)
@@ -60,17 +62,9 @@ const wrongIn = (x: WrittenFile.Fields): string | undefined =>
   ?? wrongInList(x["taxes"], "tax", { name: "text", amount: "number" })
   ?? (x["payment"] ? wrongWith(x["payment"], "payment", {}, { method: "text", last4: "text" }) : undefined)
 
-/** Reads and checks a receipt: its lines and taxes add up to its total, to the cent. Nothing of one that doesn't is taken. */
-export const readReceipt = (text: string): Result.Result<Receipt, ReceiptRefusal> => {
-  const x = fieldsOf(text, formatName)
-  if (!x) return refuse("It isn't a receipt file.")
-  const version = wrongWith(x, "", { version: "number" })
-  if (!version && x["version"] !== versionRead) return refuse(`It's receipt format version ${String(x["version"])}; this app reads version ${versionRead}.`)
-  const wrong = version ?? wrongIn(x)
-  if (wrong) return refuse(`It couldn't be read: ${wrong}`)
-  const date = x["date"] as string
-  if (Days.fromIso(date) === undefined) return refuse(`It couldn't be read: ${date} isn't a day.`)
-  const r = Schema.decodeUnknownSync(Receipt)(x), amounts = [r.total, ...(r.subtotal === undefined ? [] : [r.subtotal]), ...r.lines.map((l) => l.amount), ...(r.taxes ?? []).map((t) => t.amount)]
+/** A receipt whose lines and taxes add up to its total, to the cent. Nothing of one that doesn't is taken. */
+export const checkedReceipt = (r: Receipt): Result.Result<Receipt, ReceiptRefusal> => {
+  const amounts = [r.total, ...(r.subtotal === undefined ? [] : [r.subtotal]), ...r.lines.map((l) => l.amount), ...(r.taxes ?? []).map((t) => t.amount)]
   if (amounts.some((a) => Money.centsFromDollars(a) === undefined)) {
     return refuse(`It couldn't be read: an amount is past ${Money.formatMoney(inCents(Money.largestDollars), { decimals: false })}.`)
   }
@@ -80,4 +74,17 @@ export const readReceipt = (text: string): Result.Result<Receipt, ReceiptRefusal
     ...(sum === totalOf(r) ? [] : [`Its lines and taxes add up to ${Money.formatMoney(sum)}, not the total of ${Money.formatMoney(totalOf(r))}.`])
   ]
   return problems.length > 0 ? refuse(problems.join(" ")) : Result.succeed(r)
+}
+
+/** Reads and checks a receipt. */
+export const readReceipt = (text: string): Result.Result<Receipt, ReceiptRefusal> => {
+  const x = fieldsOf(text, formatName)
+  if (!x) return refuse("It isn't a receipt file.")
+  const version = wrongWith(x, "", { version: "number" })
+  if (!version && x["version"] !== versionRead) return refuse(`It's receipt format version ${String(x["version"])}; this app reads version ${versionRead}.`)
+  const wrong = version ?? wrongIn(x)
+  if (wrong) return refuse(`It couldn't be read: ${wrong}`)
+  const date = x["date"] as string
+  if (Days.fromIso(date) === undefined) return refuse(`It couldn't be read: ${date} isn't a day.`)
+  return checkedReceipt(Schema.decodeUnknownSync(Receipt)(x))
 }

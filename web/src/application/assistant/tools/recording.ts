@@ -8,8 +8,9 @@ import { isPaidFrom } from "../../receipts.ts"
 import { changeTransaction, recordTransaction } from "../../transactions.ts"
 import { clearable, day, elsewhere, flag, type Given, group, listOf, money, needed, number, oneOf, text, whole } from "../arguments.ts"
 import { accountTyped, categoryNamed, itemNamed, maybe, noteGiven, otherSide, transactionBy, transactionMeant, whichOne } from "../finding.ts"
+import { lineChanges } from "../line-changes.ts"
 import { answers, type Asked, type Answering, did, mayRead, tool } from "../tool.ts"
-import { counted, formatMoney, listed, mediumDate, moveWords, pathOf, rowWords } from "../words.ts"
+import { counted, formatMoney, mediumDate, moveWords, pathOf, rowWords } from "../words.ts"
 
 /* Transactions an assistant records, changes, or asks the person to delete. */
 
@@ -178,20 +179,6 @@ const lineFrom = (asked: Asked, sent: LineSaid, was: TypedLine, at: string): Res
     note: had && mayRead(asked) ? `“${name}” is no longer linked to the catalogue item “${had.name}”; ${alike ? `it's linked to “${alike.name}”` : "no item has that name (rename_item or add_written_as can link it)"}.` : undefined
   }
 })
-
-const howMany = ({ line: { quantity, unit } }: TypedLine): string => (quantity === undefined ? "none" : [quantity, unit].filter(Boolean).join(" "))
-const lineChanges = (was: ReadonlyArray<TypedLine>, now: ReadonlyArray<TypedLine>): ReadonlyArray<string> => {
-  const names = (all: ReadonlyArray<TypedLine>): string => listed(all.map((l) => `“${l.line.name}”`))
-  const each = was.slice(0, now.length).flatMap((a, i) => {
-    const b = now[i]!, what = [
-      a.line.name === b.line.name ? undefined : `renamed “${a.line.name}” to “${b.line.name}”`, a.amount === b.amount ? undefined : `${formatMoney(a.amount)} to ${formatMoney(b.amount)}`,
-      a.category === b.category ? undefined : "category changed", howMany(a) === howMany(b) ? undefined : `quantity ${howMany(a)} to ${howMany(b)}`,
-      a.line.item === b.line.item || a.line.name !== b.line.name ? undefined : b.line.item === undefined ? "no longer linked to a catalogue item" : "linked to another catalogue item"
-    ].filter((w) => w !== undefined)
-    return what.length === 0 ? [] : [`“${b.line.name}”: ${what.join(", ")}`]
-  })
-  return [...each, ...(now.length > was.length ? [`added: ${names(now.slice(was.length))}`] : []), ...(was.length > now.length ? [`taken off: ${names(was.slice(now.length))}`] : [])]
-}
 
 const update = (given: Given<typeof updating>, asked: Asked) => Result.gen(function*() {
   const { fresh, household: h, today } = asked, found = yield* transactionBy(h, given.id), { row, told } = found, { isImported, typed: was } = told, reads = mayRead(asked)

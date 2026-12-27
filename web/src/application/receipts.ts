@@ -5,7 +5,7 @@ import {
   type Account, areLinesChanged, categoryCalled, entryTyped, isCash, isImported, type LineLink, register, type RegisterRow, toReview, type TypedIn, type TypedLine, waits, problemWith
 } from "../contexts/ledger/index.ts"
 import {
-  addsUp, belongsOn, boughtLines, canRecordIn, copyOf, itemCalled, type Known, mainCategory, noteOf, type Payer, paymentOf, paymentWith, type Receipt, receiptsFitting, receiptsFor, type StoredReceipt, totalOf,
+  addsUp, belongsOn, boughtLines, canRecordIn, copyOf, itemCalled, type Known, mainCategory, noteOf, type CatalogueNote, type Naming, type Payer, paymentOf, paymentWith, type Receipt, receiptsFitting, receiptsFor, type StoredReceipt, totalOf,
   waitingReceipts, whyWaiting
 } from "../contexts/purchases/index.ts"
 import { type AccountId, type CatalogueItemId, type Day, Days, type EntryId, type LineId, Money, type ReceiptId, remembered, type RowId } from "../shared-kernel/index.ts"
@@ -51,18 +51,18 @@ const usesBesides = (h: Household, row: RowId | undefined): ((item: CatalogueIte
 }
 
 /** Its things, in the catalogue now, and its lines on the payment when there is one. */
-const read = (so: Working, s: StoredReceipt, row: RowId | undefined, { id }: Fresh, isLookedAt = false): Working => {
+const read = (so: Working, s: StoredReceipt, row: RowId | undefined, { id }: Fresh, { isLookedAt = false, naming = "auto" }: { readonly isLookedAt?: boolean; readonly naming?: Naming } = {}): Working & { readonly notes: ReadonlyArray<CatalogueNote> } => {
   const { h } = so, { categories } = h.ledger, active = new Set(categories.filter((c) => !c.archived).map((c) => c.id)), before = h.purchases.catalogue ?? []
-  const { catalogue, lines } = boughtLines(before, s.receipt, { categoryCalled: categoryCalled(categories), isInUse: (c) => active.has(c), uses: usesBesides(h, row), newId: id })
+  const { catalogue, lines, notes } = boughtLines(before, s.receipt, { naming, categoryCalled: categoryCalled(categories), isInUse: (c) => active.has(c), uses: usesBesides(h, row), newId: id })
   const typed = lines.map(({ amount, category, item, name, quantity, unit }): TypedLine => ({
     amount, category, line: { id: id() as LineId, name, ...(quantity === undefined ? {} : { quantity }), ...(unit === undefined ? {} : { unit }), ...(item === undefined ? {} : { item }) }
   }))
   const { transactionID: _, ...waiting } = s
-  return then(
+  return { notes, ...then(
     so, ...(catalogue === before ? [] : [purchases({ kind: "keepCatalogue", catalogue })]),
     purchases({ kind: "keepReceipt", receipt: row === undefined ? waiting : { ...waiting, transactionID: row } }),
     ...(row === undefined ? [] : [ledger({ kind: "splitRow", row, receipt: s.id, lines: typed, category: mainCategory(lines), note: noteOf(s.receipt), isLookedAt })])
-  )
+  ) }
 }
 
 /** Lines named like something in the catalogue are that. */
@@ -109,8 +109,22 @@ const isAsRead = (h: Household, s: StoredReceipt, row: RegisterRow, fresh: Fresh
   return again !== undefined && !areLinesChanged(row.parts, again.parts)
 }
 
+export interface AddedReceipt extends Dealt {
+  /** The copy of it that was here. */
+  readonly had: StoredReceipt | undefined
+  /** The payment it has now. */
+  readonly row: RowId | undefined
+  /** One it was on, that its card isn't on. */
+  readonly letGoOf: RowId | undefined
+  /** Lines that someone changed since it was read stay as they are, on the payment it has or on the one it let go of. */
+  readonly isEdited: boolean
+  /** Why it waits, when that's known. */
+  readonly why: string | undefined
+  readonly notes: ReadonlyArray<CatalogueNote>
+}
+
 /** Adds a receipt. The same one read again takes its earlier copy's place, and its payment's lines are what this copy says. */
-export const addReceipt = (h: Household, receipt: Receipt, fileName: string, fresh: Fresh): Dealt => {
+export const addReceipt = (h: Household, receipt: Receipt, fileName: string, fresh: Fresh, naming: Naming = "auto"): AddedReceipt => {
   const had = copyOf(receipt, h.purchases.receipts ?? []), time = receipt.time ?? had?.receipt.time
   const copy: Receipt = { ...receipt, ...(time === undefined ? {} : { time }) }
   const held = had && paymentWith(had, known(h)), stays = held && belongsOn(copy, held, payersOf(h), !isImported(held.posting))
@@ -122,10 +136,10 @@ export const addReceipt = (h: Household, receipt: Receipt, fileName: string, fre
   const so = isLetGo ? then(start(h), purchases({ kind: "keepReceipt", receipt: waiting }), ...(isIts ? [ledger({ kind: "unsplitRow", row: held.row, note: noteOf(had!.receipt), keepsLines: isEdited })] : [])) : start(h)
   const row = stays ? held : paymentOf(copy, known(so.h))
   const isChanged = stays === true && isEdited
-  const done = isChanged ? then(so, purchases({ kind: "keepReceipt", receipt: s })) : link(read(so, s, row?.row, fresh)), what = `${fileName}: receipt from ${copy.store}, ${Money.formatMoney(totalOf(copy))} on ${Days.mediumDate(copy.date)}`
+  const lined = isChanged ? { ...then(so, purchases({ kind: "keepReceipt", receipt: s })), notes: [] } : read(so, s, row?.row, fresh, { naming }), done = isChanged ? lined : link(lined), what = `${fileName}: receipt from ${copy.store}, ${Money.formatMoney(totalOf(copy))} on ${Days.mediumDate(copy.date)}`
   const why = row ? undefined : whyWaiting(copy, payersOf(done.h))
   return {
-    command: together(done.commands),
+    had, row: row?.row, letGoOf: isLetGo ? held.row : undefined, isEdited, why, notes: lined.notes, command: together(done.commands),
     says: had ? `${what}, read before: updated.${isLetGo ? ` It was on ${dated(held)}, which its card isn't on, ${isEdited ? "but that was changed since, so the lines stay on it" : "so its lines were taken off that"}.` : isChanged ? ` ${dated(held)} was changed since, so its lines were left as they are.` : ""}${why === undefined ? "" : ` ${why}`}`
       : row ? `${what}, matched to ${dated(row)} and split into ${count(copy.lines.length, "line")}.`
       : `${what}. ${why ?? "It's waiting for the statement with that purchase."}`
@@ -161,7 +175,7 @@ const splitWords = (splits: ReadonlyArray<Split>, without: number): string => {
 export const splitWithReceipts = (h: Household, rows: ReadonlySet<RowId>, fresh: Fresh): Doing => {
   const waiting = toReview(h.ledger).filter((r) => rows.has(r.row)), plan = receiptsFor(waiting, known(h))
   if (plan.size === 0) return refuse(waiting.length === 1 ? "No receipt fits that one." : "No receipt fits any of those.")
-  const done = link([...plan].reduce<Working>((so, [row, s]) => read(so, s, row, fresh, true), start(h))), after = new Map(register(done.h.ledger).map((r) => [r.row, r]))
+  const done = link([...plan].reduce<Working>((so, [row, s]) => read(so, s, row, fresh, { isLookedAt: true }), start(h))), after = new Map(register(done.h.ledger).map((r) => [r.row, r]))
   const names = new Map(h.ledger.categories.map((c) => [c.id, c.name]))
   const splits = [...plan].map(([row, s]): Split => {
     const r = after.get(row)!, own = new Set(r.parts.flatMap((p) => (p.category === undefined || p.line?.followsPayment ? [] : [p.category])))
@@ -225,8 +239,15 @@ export const recordReceipt = (h: Household, id: ReceiptId, account: AccountId, t
   return Result.succeed({ command: together(link(read(recorded, s, row, fresh)).commands), says: `Recorded the ${receipt.store} receipt ${total < 0 ? "into" : "from"} ${there.name}.` })
 }
 
-/** Takes a receipt away. The lines it gave stay, and another receipt can take their place. */
-export const removeReceipt = (h: Household, id: ReceiptId): Doing => {
-  const s = h.purchases.receipts?.find((r) => r.id === id)
-  return s ? Result.succeed({ command: purchases({ kind: "removeReceipt", receipt: id }), says: `Removed the ${s.receipt.store} receipt.` }) : refuse("That receipt isn't there any more.")
+/** The payment a receipt has. */
+export const paymentHere = (h: Household, s: StoredReceipt): RegisterRow | undefined => paymentWith(s, known(h))
+
+/** Takes a receipt away. The lines it gave stay, and another receipt can take their place, unless they're to go with it. */
+export const removeReceipt = (h: Household, id: ReceiptId, { withLines = false }: { readonly withLines?: boolean } = {}): Doing => {
+  const s = h.purchases.receipts?.find((r) => r.id === id), row = s && paymentHere(h, s), removed = purchases({ kind: "removeReceipt", receipt: id })
+  if (!s) return refuse("That receipt isn't there any more.")
+  const isIts = row !== undefined && (row.posting.receipt === undefined ? row.memo === noteOf(s.receipt) : row.posting.receipt === id)
+  return Result.succeed({
+    command: withLines && isIts ? together([removed, ledger({ kind: "unsplitRow", row: row.row, note: noteOf(s.receipt) })]) : removed, says: `Removed the ${s.receipt.store} receipt.`
+  })
 }
