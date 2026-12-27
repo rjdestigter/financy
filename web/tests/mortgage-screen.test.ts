@@ -9,7 +9,7 @@ import { balancesOn, type Entry, findAccount, register, unsound } from "../src/c
 import { dailyRate, heldBalance, interestOwedAtBalance, interestPerPayment, knownDay, type Mortgage, owedOn, payoffSchedule, uncoveredPayment, withBalance } from "../src/contexts/mortgage/index.ts"
 import { read, writeHousehold } from "../src/infrastructure/household-file/codec.ts"
 import { Days, type EntryId, type Moment, Money, type PartId, type RowId } from "../src/shared-kernel/index.ts"
-import { $, account, alberta, d, extra, mortgageOf, on, paymentTerms, row, settling } from "./support/build.ts"
+import { $, account, alberta, d, extra, mortgageOf, on, paymentTerms, row, settling, twiceMonthly } from "./support/build.ts"
 import { demo } from "./support/fixtures.ts"
 
 /* Changing the mortgage, and what its screen tells. The sample household owes $318,642.77 as of Dec 1, 2026 at 4.29%. */
@@ -281,6 +281,13 @@ describe("what the screen tells", () => {
     const rule = { id: of(h).paymentRuleID }, days = [["2026-11-01", "2026-11-02"], ["2026-11-05", "2026-11-06"]] as const
     const rows = lately(days.flatMap(([out, into]) => [row(payer, -1500, out, settling(rule, "2026-11-01")), row(accountOf(h), 1500, into)]), h, (e) => !isSent(e))
     expect(rows.map((r) => iso(r.day))).toEqual(["2026-11-02", "2026-11-06"])
+  })
+  it("PT-74: two for one date have the same interest whichever was recorded first", () => {
+    const twice: Household = { ...h, mortgage: { ...of(h), paymentSchedule: twiceMonthly(30, "last"), balanceDate: d("2026-12-10") } }, rule = { id: of(h).paymentRuleID }
+    const pays = ["2026-12-01", "2026-12-08"].map((day) => row(payer, -2148.6, day, settling(rule, "2026-11-30"))), into = ["2026-12-01", "2026-12-08"].map((day) => row(accountOf(h), 2148.6, day))
+    const [asMade, reversed] = [pays, pays.toReversed()].map((sent) => lately([...sent, ...into], twice, (e) => !isSent(e)).map((r) => [iso(r.day), r.interest]))
+    expect(reversed).toEqual(asMade)
+    expect(new Set(asMade!.map(([, interest]) => interest)).size).toBe(2)
   })
   it("an extra payment stays when its schedule is deleted, on the paying account's side alone", () => {
     const plan = of(h).extras[0]!, category = h.ledger.categories.find((c) => c.role === undefined)!.id, filed: Household = { ...h, ledger: { ...h.ledger, categories: h.ledger.categories.map((c) => (c.id === category ? { ...c, role: "extraMortgage" } : c)) } }
