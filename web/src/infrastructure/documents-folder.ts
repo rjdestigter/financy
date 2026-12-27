@@ -43,32 +43,39 @@ export const documentsFolder = (path: string): DocumentsFolder => {
     const place = resolve(path, name), within = relative(path, place)
     return within === "" || within.startsWith("..") || isAbsolute(within) || !documentKinds.some((k) => k === documentKind(place)) ? undefined : place
   }
-  return {
-    keep: async (sent, as) => {
-      const from = fromHome(sent), wanted = placeOf(as), kind = documentKind(from)
-      if (!wanted || documentKind(wanted) !== kind) return { problem: `The bill's document should be a PDF or a picture, not .${kind}.` }
-      const is = isAbsolute(from) ? await stat(from).catch(() => undefined) : undefined
-      if (!is?.isFile()) return { problem: `There's no file at ${from}.` }
-      if (is.size === 0 || is.size >= largest) return { problem: "The document is empty or too big (over 50 MB)." }
-      const scrap = join(dirname(wanted), `.${randomUUID()}.tmp`)
-      try {
-        if (kind === "pdf" && await startOf(from) !== "%PDF") return { problem: `${basename(from)} isn't a PDF.` }
-        const { at, isThere } = await placeFor(from, wanted), kept = { as: relative(path, at).replaceAll("\\", "/") }
-        if (isThere) return kept
-        for (const folder of [path, dirname(at)]) {
-          await mkdir(folder, { recursive: true, mode: 0o700 })
-          await chmod(folder, 0o700)
-        }
-        // Under a name nobody looks at until it's whole.
-        await copyFile(from, scrap)
-        await chmod(scrap, 0o600)
-        await rename(scrap, at)
-        return kept
-      } catch (e) {
-        return { problem: `${basename(from)} couldn't be copied (${e instanceof Error ? e.message : String(e)}).` }
-      } finally {
-        await rm(scrap, { force: true })
+  const keep: DocumentsFolder["keep"] = async (sent, as) => {
+    const from = fromHome(sent), wanted = placeOf(as), kind = documentKind(from)
+    if (!wanted || documentKind(wanted) !== kind) return { problem: `The bill's document should be a PDF or a picture, not .${kind}.` }
+    const is = isAbsolute(from) ? await stat(from).catch(() => undefined) : undefined
+    if (!is?.isFile()) return { problem: `There's no file at ${from}.` }
+    if (is.size === 0 || is.size >= largest) return { problem: "The document is empty or too big (over 50 MB)." }
+    const scrap = join(dirname(wanted), `.${randomUUID()}.tmp`)
+    try {
+      if (kind === "pdf" && await startOf(from) !== "%PDF") return { problem: `${basename(from)} isn't a PDF.` }
+      const { at, isThere } = await placeFor(from, wanted), kept = { as: relative(path, at).replaceAll("\\", "/") }
+      if (isThere) return kept
+      for (const folder of [path, dirname(at)]) {
+        await mkdir(folder, { recursive: true, mode: 0o700 })
+        await chmod(folder, 0o700)
       }
+      // Under a name nobody looks at until it's whole.
+      await copyFile(from, scrap)
+      await chmod(scrap, 0o600)
+      await rename(scrap, at)
+      return kept
+    } catch (e) {
+      return { problem: `${basename(from)} couldn't be copied (${e instanceof Error ? e.message : String(e)}).` }
+    } finally {
+      await rm(scrap, { force: true })
+    }
+  }
+  let before: Promise<unknown> = Promise.resolve()
+  return {
+    // One at a time, so that two never find the same name free.
+    keep: (sent, as) => {
+      const mine = before.then(() => keep(sent, as))
+      before = mine.catch(() => undefined)
+      return mine
     },
     find: async (name) => {
       const place = placeOf(name)

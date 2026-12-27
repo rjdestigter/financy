@@ -122,8 +122,12 @@ describe("a mortgage from its statement", () => {
       { to: "account", account: loan.id, amount: $(1650), row: "00000000-0000-4000-9000-000000990001", bank: { fingerprint: "in", description: "PAYMENT" } }, { to: "transit", amount: -$(1650) }
     ] } as unknown as Entry
     const start = home({ accounts: [loan], entries: [arrived] }), first = register(start.ledger).find((r) => r.payee.startsWith("MORTGAGE"))!
-    const written = Result.getOrThrow(change(start, { domain: "ledger", command: { kind: "fileRow", payee: first.payee, memo: "", ...splitting(first.row) } as never })), { h } = setUp(written)
-    expect(tiedIn(h).find((r) => r.row === first.row)!.parts.map((p) => p.line?.name)).toEqual(["Mine", "Other"])
+    const theirs = register(start.ledger).filter((r) => r.row === first.row || r.day === d("2026-12-01") && r.payee.startsWith("MORTGAGE"))
+    const written = theirs.reduce((h, r) => Result.getOrThrow(change(h, { domain: "ledger", command: { kind: "fileRow", payee: r.payee, memo: "", ...splitting(r.row) } as never })), start), { h } = setUp(written)
+    for (const r of theirs) {
+      const now = tiedIn(h).find((x) => x.row === r.row)!
+      expect([now.parts.map((p) => p.line?.name), now.isMove]).toEqual([["Mine", "Other"], true])
+    }
     const december = tiedIn(h).find((r) => r.day === d("2026-12-01"))!
     expect(register(h.ledger).filter((r) => r.entry === december.entry).map((r) => r.account)).toEqual([chequing.id, loan.id])
   })
@@ -170,6 +174,11 @@ describe("a newer balance on its account", () => {
     const text = refused(held(-400_000), statement)
     expect(text).toContain("Mortgage already shows a newer balance than the statement's, as of Dec 5, 2026")
     expect(text).not.toContain("400,000")
+  })
+  it("of nothing owed isn't put back to what was", () => {
+    const text = refused(held(0), statement)
+    expect(text).toContain("Mortgage already shows a newer balance than the statement's, as of Dec 5, 2026, and by that one there's no mortgage to set up.")
+    expect(text).not.toContain("$")
   })
 })
 
