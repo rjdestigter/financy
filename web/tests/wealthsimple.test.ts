@@ -28,8 +28,9 @@ const utcDay = (at: Date): Day => Days.day(at.getUTCFullYear(), at.getUTCMonth()
 
 const reaching = (world: World, kept?: Session, more: Partial<Outside> = {}) => {
   const server = standIn(world), saved: Array<Session | undefined> = [], lines: Array<string> = []
+  let clock = 0
   const client = wealthsimpleClient(kept, {
-    fetch: server.fetch, cookie: async () => "device-1", newId: () => fresh.id(), localDay: utcDay, wait: async () => undefined,
+    fetch: server.fetch, cookie: async () => "device-1", newId: () => fresh.id(), localDay: utcDay, clock: () => clock, wait: async (ms) => { clock += ms },
     forget: async () => undefined, keep: async (s) => { saved.push(s) }, log: (line) => { lines.push(line) }, ...more
   })
   return { ...server, client, saved, lines }
@@ -93,6 +94,12 @@ describe("signing in", () => {
     expect(at.asked.findLast((a) => a.body?.grant_type === "password")?.headers.get("x-wealthsimple-login-challenge-id")).toBe("challenge-1")
     expect(await why(signedIn({ accounts: [], feed: [], approvals: ["pending"] }))).toBe("The sign-in wasn't approved in the Wealthsimple app within two minutes.")
     expect(await why(signedIn({ accounts: [], feed: [], approvals: ["denied"] }))).toBe("Wealthsimple didn't sign you in: the sign-in was denied.")
+    // The time that asking takes counts too.
+    const world: World = { accounts: [], feed: [], approvals: ["pending"] }, slow = standIn(world)
+    let clock = 0
+    const late = reaching(world, undefined, { clock: () => clock, wait: async (ms) => { clock += ms }, fetch: (address, init) => { clock += address.endsWith("/login_challenge") ? 25_000 : 0; return slow.fetch(address, init) } })
+    expect(await why(late.client.signIn({ email: "sam@example.org", password: "right" }))).toContain("within two minutes")
+    expect(slow.asked.filter((a) => a.address.endsWith("/login_challenge"))).toHaveLength(4)
   })
   it.each(["invest.read trade.read tax.read trade.write", ["invest.read", "trade.write"], { "trade.write": true }, 7])("one that gives more than reading isn't kept (RI-84): %j", async (grants) => {
     const at = reaching({ accounts: [], feed: [], grants })
@@ -120,6 +127,31 @@ describe("signing in", () => {
     client = at.client
     expect(await why(client.signIn({ email: "sam@example.org", password: "right" }))).toBe("The sign-in was stopped.")
     expect(at.saved).toEqual([])
+  })
+  it("leaves things as they were when it's stopped while it was being kept", async () => {
+    const world: World = { accounts: [], feed: [] }, kept = (await signedIn(world)).saved[0]!
+    for (const was of [undefined, kept]) {
+      let client: Client | undefined, isFirst = true
+      const saved: Array<Session | undefined> = [], at = reaching(world, was, { keep: async (s) => { saved.push(s); if (isFirst) client?.stopSigningIn(); isFirst = false } })
+      client = at.client
+      expect(await why(client.signIn({ email: "sam@example.org", password: "right" }))).toBe("The sign-in was stopped.")
+      expect([saved.length, saved.at(-1), client.signedIn()?.signIn]).toEqual([2, was, was?.signIn])
+    }
+  })
+  it("one that's stopped while it was being kept doesn't undo a later one", async () => {
+    const world: World = { accounts: [], feed: [] }, saved: Array<Session | undefined> = []
+    let client: Client | undefined, later: Promise<unknown> | undefined
+    const at = reaching(world, undefined, { keep: async (s) => {
+      saved.push(s)
+      if (later) return
+      client!.stopSigningIn()
+      later = client!.signIn({ email: "alex@example.org", password: "right" })
+      await new Promise((done) => setTimeout(done, 20))
+    } })
+    client = at.client
+    expect(await why(client.signIn({ email: "sam@example.org", password: "right" }))).toBe("The sign-in was stopped.")
+    await later
+    expect([client.signedIn()?.email, saved.at(-1)?.email]).toEqual(["alex@example.org", "alex@example.org"])
   })
 })
 
@@ -232,7 +264,9 @@ describe("reading what happened", () => {
     const held = { id: "nr", name: "NR", type: "SELF_DIRECTED_NON_REGISTERED", currency: "CAD", status: "open", value: $(10_000) }
     const at = { quantity: "3.5", percentageOfAccount: "27.0", totalValue: { amount: "2000.00", currency: "USD" }, bookValue: { amount: "1500.00", currency: "USD" }, security: { id: "sec-1", securityType: "EQUITY", stock: { symbol: "MPL", name: "Maple Inc." } } }
     expect(readHolding(held)(at)).toEqual({ accountID: "nr", securityID: "sec-1", symbol: "MPL", name: "Maple Inc.", securityType: "EQUITY", quantity: 3.5, value: $(2700), bookValue: $(2025), currency: "USD" })
-    expect(readHolding(held)({ ...at, percentageOfAccount: null })).not.toHaveProperty("bookValue")
+    // US dollars are never taken for Canadian ones. One that's worth nothing is that in any currency.
+    expect(() => readHolding(held)({ ...at, percentageOfAccount: null })).toThrow("without its share")
+    expect(readHolding(held)({ ...at, percentageOfAccount: null, totalValue: { amount: "0", currency: "USD" } })).toMatchObject({ value: 0 })
   })
   it("starts from January, of last year too until April ends (RI-89)", () => {
     const from = (today: string, bringIn?: string) => Days.toIso(readFrom(bringIn === undefined ? undefined : d(bringIn), d(today)))
@@ -309,6 +343,18 @@ describe("a sync", () => {
     // Neither side comes in again.
     const again = await sync(h, three, [happened("out", "cash", "INTERNAL_TRANSFER/SOURCE", -1000, "2026-12-03", { other: "tfsa" }), happened("in", "tfsa", "INTERNAL_TRANSFER/DESTINATION", 1000, "2026-12-03", { other: "cash" })], "2026-12-06")
     expect(rows(again.h)).toHaveLength(2)
+  })
+  it("tells moves of one size on one day apart by the accounts they were between", async () => {
+    const more: ReadonlyArray<Account> = [account("Joint", 0, "2026-04-01", { kind: "savings" })], h = start(more), joint = Result.getOrThrow(change(h, Result.getOrThrow(linkAccount(h, "joint", h.ledger.accounts.find((a) => a.name === "Joint")!.id)).command))
+    const both = (n: string, from: string, to: string) => [happened(`${n}o`, from, "INTERNAL_TRANSFER/SOURCE", -500, "2026-12-03", { other: to }), happened(`${n}i`, to, "INTERNAL_TRANSFER/DESTINATION", 500, "2026-12-03", { other: from })]
+    const { h: after } = await sync(joint, [...three, { id: "joint", type: "CASH", name: "Joint", value: 100 }], [...both("a", "cash", "tfsa"), ...both("b", "joint", "rrsp"), ...both("c", "cash", "tfsa")], "2026-12-05")
+    const nameOf = (id: string) => after.ledger.accounts.find((a) => a.id === id)!.name, entries = after.ledger.entries.filter((e) => e.kind === "recorded")
+    expect(entries.map((e) => e.postings.map((p) => (p.to === "account" ? nameOf(p.account) : "elsewhere")).toSorted().join(" and ")).toSorted()).toEqual(["Joint and WS RRSP", "WS Cash and WS TFSA", "WS Cash and WS TFSA"])
+  })
+  it("empties an account here when the one it's linked to is closed, the once", async () => {
+    const closed = three.map((a) => (a.id === "tfsa" ? { ...a, status: "closed", value: 0 } : a)), first = await sync(start(), three, [], "2026-12-05"), after = await sync(first.h, closed, [], "2026-12-06")
+    expect([known(first.h, names.tfsa), known(after.h, names.tfsa)]).toEqual([10_000, 0])
+    expect((await sync(after.h, closed, [], "2026-12-07")).says).toContain("Updated 2 balances")
   })
   it("leaves out conversions and other currencies, and an account in dollars that aren't Canadian (RI-93)", async () => {
     const h = start([account("WS US", 1234, "2026-04-01", { kind: "investment" })]), us = h.ledger.accounts.find((a) => a.name === "WS US")!.id
@@ -421,6 +467,12 @@ describe("the year's figures for tax", () => {
     const closed = gone.map((a) => (a.id === "cash" ? a : { ...a, status: "closed" })), after = await inOrder(start(), [gone, feed, "2026-06-10"], [closed, feed, "2026-07-10"])
     expect(figures(after)).toEqual({ rrsp: 5000, interest: 0, dividends: 120, in: 7000, out: 7000 })
     expect(after.investments.wealthsimple?.accounts.map((a) => a.id)).toEqual(["cash"])
+    // Nothing is read any more in one that isn't listed.
+    for (const before of [gone, closed]) {
+      const unlisted = await inOrder(start(), [before, feed, "2026-06-10"], [[typed("cash", "CASH", { value: 500 })], feed, "2026-07-10"], [[typed("cash", "CASH", { value: 500 })], feed, "2026-08-10"])
+      expect(figures(unlisted)).toEqual(figures(after))
+      expect(Result.getOrThrow(readFile6(writeHousehold(unlisted))).household).toEqual(unlisted)
+    }
 
     const a = [typed("tA", "SELF_DIRECTED_TFSA"), typed("rA", "SELF_DIRECTED_RRSP")], b = [typed("tB", "MANAGED_TFSA"), typed("rB", "MANAGED_RRSP")], arrived = [...moved("t", "tA", "tB", 7000), ...moved("r", "rA", "rB", 5000)].filter((f) => f.account.endsWith("B"))
     const unnamed = a.map((x) => ({ ...x, type: "" })), empty = a.map((x) => ({ ...x, status: "closed", value: 0 }))

@@ -73,9 +73,10 @@ const bringIn = (h: Household, feed: ReadonlyArray<FeedItem>, today: Day, fresh:
   const { category, commands } = wanted.some((item) => useOf(item) === "income") ? incomeCategory(h, fresh) : { commands: [] }
   const ready = Result.getOrElse(change(h, together(commands)), () => h)
   const rows = wanted.map((item, index) => {
-    const use = useOf(item)
+    const use = useOf(item), other = item.otherAccountID === undefined ? undefined : linked.get(item.otherAccountID)
     return {
       accountText: "Wealthsimple", account: linked.get(item.accountID)!, day: item.day, description: item.words, amount: item.amount, index, externalId: idOf(item),
+      ...(use === "move" && other !== undefined ? { otherAccount: other } : {}),
       ...(use === "move" ? { filedAs: { kind: "move" as const } } : use === "income" && category !== undefined ? { filedAs: { kind: "category" as const, category } } : {})
     }
   })
@@ -103,7 +104,9 @@ export const takeSync = (h: Household, read: SyncRead, today: Day, fresh: Fresh)
   yield* go(commands)
 
   // What an account is worth is what it's worth here: a card that's owing is below zero, and one in credit is above.
-  const worth = (now.investments.wealthsimple?.accounts ?? []).flatMap(({ currency, id, value }) => {
+  // One that's closed and empty is told the once, when it goes from the list.
+  const kept = new Set([...(h.investments.wealthsimple?.accounts ?? []), ...(now.investments.wealthsimple?.accounts ?? [])].map((a) => a.id))
+  const worth = read.accounts.filter((a) => kept.has(a.id)).flatMap(({ currency, id, value }) => {
     const account = now.investments.links.find((l) => l.wealthsimple === id)?.account
     return value !== undefined && currency === "CAD" && account !== undefined && now.ledger.accounts.some((a) => a.id === account) ? [{ account, amount: value }] : []
   })
