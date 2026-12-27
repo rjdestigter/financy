@@ -50,6 +50,7 @@ test("the sidebar stays in reach, and gets out of the way of what was chosen in 
   // Turned on its side with it open, and back.
   await openSidebar(page)
   await page.setViewportSize({ width: 844, height: 390 })
+  await expect(sidebar).toHaveCount(0)
   await expect(page.getByRole("navigation", { name: "Screens and accounts" })).toBeVisible()
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.getByRole("button", { name: "Screens and accounts" })).toBeVisible()
