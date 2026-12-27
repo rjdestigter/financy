@@ -72,7 +72,8 @@ export const handleWealthsimple = (
       return { isDone: true, value: await work(await client) }
     } catch (e) {
       const message = e instanceof Error ? e.message : "Something went wrong."
-      log(`${e instanceof Problem ? e.why : "failed"}: ${message}${e instanceof Problem && e.detail !== undefined ? ` (${e.detail})` : ""}`)
+      // The message can hold Wealthsimple's own words, and those can repeat what was typed.
+      log(e instanceof Problem ? `${e.why}${e.detail === undefined ? "" : `: ${e.detail}`}` : `failed: ${e instanceof Error ? e.name : "?"}`)
       return { isDone: false, why: e instanceof Problem ? e.why : "failed", message }
     }
   }

@@ -18,10 +18,10 @@ const investments = (command: InvestmentsCommand): HouseholdCommand => ({ domain
 
 // ── Which account is which ──────────────────────────────────────────────────────────────────────────────────────────
 
-/** The accounts that exactly one here has the name of, and that no other here keeps yet. */
+/** The accounts that exactly one here has the name of and no other there, and that no other here keeps yet. */
 const namedAlike = ({ investments: { links }, ledger }: Household, listed: ReadonlyArray<HeldAccount>): ReadonlyArray<HouseholdCommand> =>
   listed.reduce<{ readonly taken: ReadonlySet<AccountId>; readonly all: ReadonlyArray<HouseholdCommand> }>(({ all, taken }, { id, name }) => {
-    const [one, ...others] = links.some((l) => l.wealthsimple === id) ? [] : ledger.accounts.filter((a) => !taken.has(a.id) && a.kind !== "asset" && nameKey(a.name) === nameKey(name))
+    const [one, ...others] = links.some((l) => l.wealthsimple === id) || listed.some((a) => a.id !== id && nameKey(a.name) === nameKey(name)) ? [] : ledger.accounts.filter((a) => !taken.has(a.id) && a.kind !== "asset" && nameKey(a.name) === nameKey(name))
     return one && others.length === 0 ? { taken: new Set([...taken, one.id]), all: [...all, investments({ kind: "linkAccount", wealthsimple: id, account: one.id })] } : { all, taken }
   }, { taken: new Set(links.map((l) => l.account)), all: [] }).all
 
