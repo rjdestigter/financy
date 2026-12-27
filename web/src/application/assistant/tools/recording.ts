@@ -9,11 +9,10 @@ import { changeTransaction, recordTransaction } from "../../transactions.ts"
 import { clearable, day, elsewhere, flag, type Given, group, listOf, money, needed, number, oneOf, text, whole } from "../arguments.ts"
 import { accountTyped, categoryNamed, itemNamed, maybe, noteGiven, otherSide, transactionBy, transactionMeant, whichOne } from "../finding.ts"
 import { answers, type Asked, type Answering, did, mayRead, tool } from "../tool.ts"
-import { counted, formatMoney, listed, mediumDate, moveWords, pathOf, rowWords } from "../words.ts"
+import { counted, formatMoney, listed, mediumDate, moveWords, pathOf, rowWords, startUpper } from "../words.ts"
 
 /* Transactions an assistant records, changes, or asks the person to delete. */
 
-const startUpper = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`
 const allNamed = <A, B>(all: ReadonlyArray<A> | undefined, find: (a: A, i: number) => Result.Result<B, NotDealt>): Result.Result<ReadonlyArray<B>, NotDealt> => Result.all((all ?? []).map(find))
 /** The row a change left in an account: the same one, or the one that's new there. */
 const rowLeft = (before: Household, after: Household, account: AccountId, was?: RowId): RegisterRow | undefined => {
