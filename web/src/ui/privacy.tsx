@@ -7,7 +7,8 @@ import { useOpenSettings } from "./open-settings.ts"
 import { type Session, useServices } from "./services.ts"
 import { TakeOut } from "./taking-out.tsx"
 import type { AtWealthsimpleNow } from "./use-wealthsimple.ts"
-import { PathHere } from "./where-kept.tsx"
+import { folderName } from "../application/where-kept.ts"
+import { PathHere, usePlace } from "./where-kept.tsx"
 
 /* Who can see a household's data, where it's kept, and how to take it out or delete it. Every line has to be true of the app it's in: a browser's page and the desktop app differ. */
 
@@ -45,13 +46,13 @@ const Wealthsimple = ({ at }: { readonly at: AtWealthsimpleNow }) => {
   )
 }
 
-const DeleteOnDesktop = () => (
+const DeleteOnDesktop = ({ folder }: { readonly folder: string | undefined }) => (
   <>
     <ol className="points">
       <li>Sign out of Wealthsimple above, if you've signed in. That takes the sign-in off this computer.</li>
       <li>Remove Financy from your AI app's connectors or MCP servers, if you've connected one.</li>
       <li>Quit Financy.</li>
-      <li>Move this folder to the trash, then empty the trash.</li>
+      <li>Move this folder to the trash, {folder !== undefined && <>and from {folder} every file whose name starts with “household”, and from any folder it was in before, </>}then empty the trash.</li>
     </ol>
     <PathHere which="everything" />
   </>
@@ -67,7 +68,7 @@ const DeleteInBrowser = () => (
 
 /** `open` is missing before there's a household, when it's opened from the setup. */
 export const Privacy = ({ open, title }: { readonly open: Open | undefined; readonly title: ReactNode }) => {
-  const { assistants, sayWhen, wealthsimple, whereKept } = useServices(), isDesktop = whereKept !== undefined, lastSync = open?.household.investments.wealthsimple?.lastSync
+  const { assistants, sayWhen, wealthsimple, whereKept } = useServices(), isDesktop = whereKept !== undefined, folder = usePlace()?.folder, lastSync = open?.household.investments.wealthsimple?.lastSync
   return (
     <div className="privacy">
       {title}
@@ -81,7 +82,8 @@ export const Privacy = ({ open, title }: { readonly open: Open | undefined; read
           of={[
             isDesktop ? "Your accounts, transactions, budget, plan and settings are all in this one file." : "Your accounts, transactions, budget, plan and settings are all in one file that only this site can read. Another browser, or a private window, doesn't have it.",
             "The version before your last change is kept beside it, as household.backup.json. A copy is also kept when you open another household, or when the file changes somewhere else.",
-            isDesktop && "Bills and pay statements you've attached are in the Documents folder beside it.",
+            isDesktop && (folder === undefined ? "Bills and pay statements you've attached are in the Documents folder beside it."
+              : `It's in “${folderName(folder)}”, a folder you chose, so whatever syncs that folder has a copy. Bills and pay statements you've attached stay in Financy's own folder on this computer.`),
             isDesktop && "Your Wealthsimple sign-in, when you've signed in, is locked with your computer's own key and kept apart from the file. Sign-ins and syncs are noted in a log, without passwords, codes or account details.",
             !isDesktop && "Clearing your browser's data for this site deletes it. Save a copy now and then."
           ]}
@@ -104,11 +106,11 @@ export const Privacy = ({ open, title }: { readonly open: Open | undefined; read
       {open && (
         <Part id="take-out" title="Take it all out" about="Files you save go where you choose, on this computer. Nothing is sent anywhere.">
           <TakeOut household={open.household} session={open.session} />
-          {isDesktop && <p className="hint">Attached bills and pay statements stay in the Documents folder beside the file.</p>}
+          {isDesktop && <p className="hint">Attached bills and pay statements stay in the Documents folder of Financy's own folder.</p>}
         </Part>
       )}
       <Part id="delete" title="Delete it all" about="Four steps remove everything Financy keeps.">
-        {isDesktop ? <DeleteOnDesktop /> : <DeleteInBrowser />}
+        {isDesktop ? <DeleteOnDesktop folder={folder} /> : <DeleteInBrowser />}
         {isDesktop && <p className="hint">What an assistant has already seen stays with the company that makes it; ask them to delete it.</p>}
       </Part>
     </div>

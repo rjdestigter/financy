@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { _electron, expect, test } from "@playwright/test"
@@ -227,4 +227,49 @@ test("the privacy page says where the file is and what assistants may do, and th
   await expect(page.getByRole("checkbox", { name: "Show what's safe to spend in the menu bar" })).toBeChecked()
   await app.close()
   await rm(folder, { recursive: true })
+})
+
+test("DM-32, DM-34, UB-52, UB-66: the file goes to a folder someone picks, is asked about when one is there, and is missed when the folder is gone", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "financy-e2e-")), there = await mkdtemp(join(tmpdir(), "financy-drive-")), own = join(folder, "household")
+  const { app, page } = await start(folder, { FINANCY_KEEP_IN: there }), name = there.split("/").at(-1)!, says = page.locator(".banner .message")
+  await page.getByRole("button", { name: "Try a sample household" }).click()
+  const toData = async () => {
+    await page.locator(".screens").getByRole("button", { name: "Settings", exact: true }).click()
+    await page.getByRole("button", { name: "Privacy and data" }).click()
+  }
+  await toData()
+  await page.getByRole("button", { name: "Keep it in a folder…" }).click()
+  await expect(says).toHaveText(`This household's file is in “${name}” now.`)
+  await expect(page.locator(".path")).toHaveText(join(there, "household.json"))
+  expect((await readdir(own)).toSorted()).toEqual(expect.arrayContaining(["household (before move).json", "kept-in.json"]))
+  // Changes are saved there from now on.
+  await page.getByRole("button", { name: "Alerts and forecast" }).click()
+  await page.getByRole("checkbox").first().click({ force: true })
+  await expect.poll(async () => (await readdir(there)).toSorted()).toEqual(["household.backup.json", "household.json"])
+  await toData()
+  await page.getByRole("button", { name: "Keep it on this computer again…" }).click()
+  await page.getByRole("alertdialog").getByRole("button", { name: "Keep it on this computer" }).click()
+  await expect(says).toHaveText("This household's file is on this computer again.")
+  // One that's there already is never saved over.
+  const theirs = JSON.parse(await readFile(join(own, "household.json"), "utf8")) as { ledger: { accounts: Array<{ name: string }> } }
+  theirs.ledger.accounts[0]!.name = "From elsewhere"
+  await writeFile(join(there, "household.json"), JSON.stringify(theirs))
+  await page.getByRole("button", { name: "Keep it in a folder…" }).click()
+  await expect(page.getByRole("alertdialog")).toContainText(`There's already a Financy file in “${name}”`)
+  await page.getByRole("button", { name: "Use that file" }).click()
+  await expect(page.locator(".account", { hasText: "From elsewhere" })).toBeVisible()
+  await expect(says).toContainText(`Financy uses the file in “${name}” now.`)
+  await app.close()
+
+  await rename(there, `${there}-offline`)
+  const next = await start(folder, { FINANCY_KEEP_IN: `${there}-offline` })
+  await expect(next.page.getByRole("heading", { level: 1 })).toHaveText(`Financy can't find this household's file in “${name}”`)
+  await next.page.getByRole("button", { name: "Try again" }).click()
+  await expect(next.page.locator(".path")).toHaveText(there)
+  await expect(next.page.getByRole("button", { name: "Use the copy left on this computer…" })).toBeVisible()
+  await next.page.getByRole("button", { name: "Choose the folder…" }).click()
+  await expect(next.page.locator(".account", { hasText: "From elsewhere" })).toBeVisible()
+  await next.app.close()
+  expect(await readdir(tmpdir())).not.toContain(name)
+  await Promise.all([folder, `${there}-offline`].map((f) => rm(f, { recursive: true })))
 })

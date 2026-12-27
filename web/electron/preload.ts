@@ -20,7 +20,12 @@ const desktop: Desktop = {
   },
   whereKept: {
     look: () => ipcRenderer.invoke("where-kept:look"),
-    show: (which) => ipcRenderer.invoke("where-kept:show", which)
+    show: (which) => ipcRenderer.invoke("where-kept:show", which),
+    choose: () => ipcRenderer.invoke("where-kept:choose"),
+    moveThere: () => ipcRenderer.invoke("where-kept:moveThere"),
+    useTheOneThere: () => ipcRenderer.invoke("where-kept:useTheOneThere"),
+    moveBack: () => ipcRenderer.invoke("where-kept:moveBack"),
+    useCopyLeft: () => ipcRenderer.invoke("where-kept:useCopyLeft")
   },
   appearance: { show: (appearance) => ipcRenderer.send("appearance:show", appearance) },
   wealthsimple: {

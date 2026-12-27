@@ -1473,6 +1473,8 @@ button.item-row[data-hovered] { background: var(--soft); }
 .allow .link svg { transition: transform 0.15s; }
 .allow [data-expanded] .link svg { transform: rotate(90deg); }
 .path { padding: 8px 10px; border-radius: 6px; background: var(--side); color: var(--mute); font: 11px ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; user-select: text; }
+.kept-title { margin-top: 20px; font-size: 13px; }
+.kept-in { margin-top: 10px; }
 .take-out { display: grid; gap: 4px; margin: 0; }
 .take-out dd { margin: 0 0 10px; font-size: 12px; color: var(--mute); }
 .hidden-screens li { display: flex; align-items: center; gap: 10px; min-height: 36px; }

@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { Button, Dialog, Heading, Modal } from "react-aria-components"
 import { newHousehold } from "../contexts/household/index.ts"
+import { FileFolder } from "./file-folder.tsx"
 import { KeptCopies } from "./kept-copies.tsx"
 import { useOpenPrivacy } from "./open-settings.ts"
 import { type Session, useServices } from "./services.ts"
@@ -16,13 +17,14 @@ export const WhoCanSee = () => {
   return <div className="buttons-row start"><Button className="link" onPress={openPrivacy}>See what each one can do, and how to delete your data</Button></div>
 }
 
-export const DataFile = () => {
-  const { keptIn, whereKept } = useServices(), [showsCopies, setShowsCopies] = useState(false)
+export const DataFile = ({ session }: OfSettings) => {
+  const { keptIn, whereKept } = useServices(), [moves, setMoves] = useState(0), [showsCopies, setShowsCopies] = useState(false)
   return (
     <>
       {!whereKept && <p>It's kept {keptIn}.</p>}
-      <PathHere which="file" />
+      <PathHere key={`path ${moves}`} which="file" />
       <div className="buttons-row start"><Button className="button" onPress={() => setShowsCopies(true)}>Kept copies…</Button></div>
+      <FileFolder key={`folder ${moves}`} session={session} onMoved={() => setMoves(moves + 1)} />
       {showsCopies && <KeptCopies onClose={() => setShowsCopies(false)} />}
     </>
   )

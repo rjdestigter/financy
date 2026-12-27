@@ -1,25 +1,29 @@
 import { useEffect, useState } from "react"
 import { Button } from "react-aria-components"
-import type { WhereKept } from "../application/where-kept.ts"
+import type { Place } from "../application/where-kept.ts"
 import { Problem } from "./problem.tsx"
 import { useServices } from "./services.ts"
 
-const Shown = ({ whereKept, which }: { readonly whereKept: WhereKept; readonly which: "file" | "everything" }) => {
-  const [path, setPath] = useState<string>(), [problem, setProblem] = useState<string>()
+/** Where the household is, once that's been looked up. Nothing in a browser, which doesn't tell. */
+export const usePlace = (): Place | undefined => {
+  const { whereKept } = useServices(), [place, setPlace] = useState<Place>()
   useEffect(() => {
-    whereKept.look().then((at) => setPath(at[which]), () => setProblem("Financy couldn't look up where it is."))
-  }, [whereKept, which])
+    let isGone = false
+    whereKept?.look().then((at) => { if (!isGone) setPlace(at) }, () => undefined)
+    return () => { isGone = true }
+  }, [whereKept])
+  return place
+}
+
+/** A path on this computer to copy or go to. */
+export const PathHere = ({ which }: { readonly which: "file" | "everything" }) => {
+  const { whereKept } = useServices(), place = usePlace(), [problem, setProblem] = useState<string>()
+  if (!whereKept || !place) return null
   return (
     <>
-      {path !== undefined && <p className="path">{path}</p>}
+      <p className="path">{place[which]}</p>
       <div className="buttons-row start"><Button className="button" onPress={() => void whereKept.show(which).catch(() => setProblem("The folder couldn't be opened."))}>{which === "file" ? "Show the file in its folder" : "Show the folder"}</Button></div>
       {problem !== undefined && <Problem text={problem} />}
     </>
   )
-}
-
-/** A path on this computer to copy or go to. Nothing in a browser, which doesn't tell. */
-export const PathHere = ({ which }: { readonly which: "file" | "everything" }) => {
-  const { whereKept } = useServices()
-  return whereKept ? <Shown whereKept={whereKept} which={which} /> : null
 }

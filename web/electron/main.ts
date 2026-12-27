@@ -9,11 +9,12 @@ import { handleWealthsimple } from "./wealthsimple.ts"
 import type { TextFile } from "../src/infrastructure/household-file/folder.ts"
 import type { FileSeen } from "../src/application/downloads.ts"
 import { disclaimer } from "../src/application/disclaimer.ts"
+import type { Moving } from "../src/application/where-kept.ts"
 import { documentKinds } from "../src/application/documents.ts"
 import { documentsFolder } from "../src/infrastructure/documents-folder.ts"
 import { downloadsFolder } from "../src/infrastructure/downloads-folder.ts"
 import { Days } from "../src/shared-kernel/index.ts"
-import { nodeFolder } from "../src/infrastructure/household-file/node-folder.ts"
+import { type MovableFolder, movableFolder } from "../src/infrastructure/household-file/movable-folder.ts"
 
 const page = "app://financy"
 const web = join(dirname(fileURLToPath(import.meta.url)), "../web")
@@ -91,8 +92,7 @@ const handleDocuments = (): void => {
   }))
 }
 
-const handleFolder = (): void => {
-  const folder = nodeFolder(household)
+const handleFolder = ({ folder }: MovableFolder): void => {
   const text = (t: unknown): string => {
     if (typeof t !== "string") throw new Error("That isn't text.")
     return t
@@ -114,14 +114,35 @@ const handleFolder = (): void => {
   }))
 }
 
-const handleWhereKept = (): void => {
-  // Everything the app keeps is in its own folder. A copy for checks may be in with other things, so only the household is shown.
-  const at = { file: join(household, "household.json"), everything: testFolder ? household : app.getPath("userData") }
-  ipcMain.handle("where-kept:look", fromPage(async () => at))
+const askForFolder = async (): Promise<string | undefined> => {
+  // A copy for checks has nobody to pick one.
+  if (testFolder) return process.env.FINANCY_KEEP_IN
+  const window = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+  const asks: OpenDialogOptions = { properties: ["openDirectory", "createDirectory"], buttonLabel: "Use This Folder", message: "Choose a folder for the household's file, like one that Google Drive keeps in step." }
+  const { filePaths } = await (window ? dialog.showOpenDialog(window, asks) : dialog.showOpenDialog(asks))
+  return filePaths[0]
+}
+
+const handleWhereKept = (kept: MovableFolder): void => {
+  // Everything the app keeps by itself is in one folder. A copy for checks may be in with other things, so only its household is shown.
+  const everything = testFolder ? household : app.getPath("userData")
+  /** What the person picked last. The page never names a folder. */
+  let picked: string | undefined
+  const there = (work: (folder: string) => Promise<Moving>) => async (): Promise<Moving> => (picked === undefined ? { isDone: false, message: "No folder was picked." } : work(picked))
+  ipcMain.handle("where-kept:look", fromPage(async () => ({ ...await kept.look(), everything })))
   ipcMain.handle("where-kept:show", fromPage(async (which) => {
+    const at = which === "everything" ? everything : (await kept.look()).file
     // A copy for checks opens nothing on the screen.
-    if (!testFolder) shell.showItemInFolder(which === "everything" ? at.everything : at.file)
+    if (!testFolder) shell.showItemInFolder(at)
   }))
+  ipcMain.handle("where-kept:choose", fromPage(async () => {
+    picked = await askForFolder()
+    return picked
+  }))
+  ipcMain.handle("where-kept:moveThere", fromPage(there(kept.moveTo)))
+  ipcMain.handle("where-kept:useTheOneThere", fromPage(there(kept.useTheOneIn)))
+  ipcMain.handle("where-kept:moveBack", fromPage(kept.moveBack))
+  ipcMain.handle("where-kept:useCopyLeft", fromPage(kept.useCopyLeft))
 }
 
 /** The longest a closing window waits for its last save before it asks. */
@@ -236,10 +257,11 @@ else {
       answer({ cancel: !/^(app|blob|data|devtools):/.test(url) }))
     showMenus(isOwnPage)
     if (showsMenuBar) menuBar = showInMenuBar(isOwnPage, bringForward)
-    handleFolder()
+    const kept = movableFolder(household, () => new Date().toLocaleString("en-CA", { dateStyle: "long", timeStyle: "short" }))
+    handleFolder(kept)
     handleDownloads()
     handleDocuments()
-    handleWhereKept()
+    handleWhereKept(kept)
     ipcMain.on("appearance:show", (event, asked: unknown) => {
       if (isOwnPage(event.senderFrame?.url)) nativeTheme.themeSource = asked === "light" || asked === "dark" ? asked : "system"
     })

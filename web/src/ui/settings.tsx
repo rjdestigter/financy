@@ -61,7 +61,7 @@ const sections: Readonly<Record<SettingsPlace, { readonly about?: string | ((h: 
   assistantSwitches: { content: (of) => <WhatTheyMay {...of} /> },
   assistantHistory: { content: (of) => <WhatTheyDid {...of} /> },
   whoCanSee: { about: "Only you, unless you connect an AI assistant or Wealthsimple.", content: () => <WhoCanSee /> },
-  dataFile: { about: "The version before your last change is kept beside it, as household.backup.json.", content: () => <DataFile /> },
+  dataFile: { about: "The version before your last change is kept beside it, as household.backup.json.", content: (of) => <DataFile {...of} /> },
   copies: { about: "Save everything as a file Financy can open again, or just your transactions as a spreadsheet. Bills and pay statements you've attached aren't in either one.", content: (of) => <Copies {...of} /> },
   startOver: { about: "Replaces everything in this file with the starting data. Save a copy first if you might want it back.", content: (of) => <StartOver {...of} /> },
   appearance: { about: "Match your computer, or keep Financy light or dark.", content: () => <LightOrDark /> },

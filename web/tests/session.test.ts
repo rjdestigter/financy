@@ -181,6 +181,14 @@ describe("a session", () => {
     actor.send({ type: "undo" })
     expect(now().context.household).toEqual(household)
   })
+  it("opens the file afresh when the person picked another one, and says so", async () => {
+    let file = household
+    const { actor, now } = await start({ open: async () => file })
+    file = { ...household, preferences: { ...household.preferences, lookAheadDays: 9 } }
+    actor.send({ type: "reopen", says: "Another file now." })
+    await vi.advanceTimersByTimeAsync(0)
+    expect([now().context.household, canUndo(now().context), now().context.notice]).toEqual([file, false, { kind: "news", text: "Another file now." }])
+  })
   it("what's being tried waits with its household, and is there again when that one comes back", async () => {
     const { actor, now } = await start(), plan = household.retirement!
     actor.send({ type: "try", what: "when CPP starts", command: { domain: "retirement", command: { kind: "keepPlan", plan: { ...plan, cppStartAge: 66 } } } })

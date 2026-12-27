@@ -208,11 +208,11 @@ describe("a folder on disk", () => {
     for (const name of ["a", "b", "c"]) await writeFile(join(path, name), `old ${name}`)
     let moves = 0
     // The third file can't be replaced, and then the first can't be put back.
-    const folder = nodeFolder(path, async (from, to) => {
+    const folder = nodeFolder(path, { move: async (from, to) => {
       if (++moves === 3) throw new Error("The disk went away")
       if (moves > 3 && to === join(path, "a")) throw new Error("Still away")
       await rename(from, to)
-    })
+    } })
     const failed: unknown = await folder.replace(["a", "b", "c"].map((name) => ({ name, text: `new ${name}` }))).catch((e: unknown) => e)
     const scraps = (await readdir(path)).filter((n) => n.startsWith("."))
     expect(scraps).toHaveLength(1)
