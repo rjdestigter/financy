@@ -32,7 +32,7 @@ export const draftOf = (was: TypedLine): LineDraft => {
     quantity: line.quantity === undefined ? "" : showNumber(line.quantity, decimals)
   }
 }
-const empty = (id: LineId): LineDraft => ({ id, name: "", category: undefined, quantity: "", unit: "", amount: "" })
+export const emptyLine = (id: LineId): LineDraft => ({ id, name: "", category: undefined, quantity: "", unit: "", amount: "" })
 
 export interface LineProblem {
   readonly field: `${"amount" | "quantity"}:${LineId}`
@@ -59,7 +59,7 @@ const readLine = ({ amount, category, id, name, quantity, unit, was }: LineDraft
 }
 
 /** Nothing says what it is or how much. What's typed as its quantity or unit is never dropped without a word. */
-const isBlank = ({ amount, name, quantity, unit }: LineDraft): boolean => (name + quantity + unit).trim() === "" && (amount.trim() === "" || readCents(amount) === 0)
+export const isBlank = ({ amount, name, quantity, unit }: LineDraft): boolean => (name + quantity + unit).trim() === "" && (amount.trim() === "" || readCents(amount) === 0)
 
 /** What was typed, without the blank lines, or what's wrong with the first one that can't be read. */
 export const readLines = (drafts: ReadonlyArray<LineDraft>): { readonly lines: ReadonlyArray<TypedLine> | undefined } | LineProblem => {
@@ -69,7 +69,7 @@ export const readLines = (drafts: ReadonlyArray<LineDraft>): { readonly lines: R
   return { lines: lines.length > 0 ? lines : undefined }
 }
 
-const Typed = ({ className = "input", label, onChange, placeholder, problem, value, ...more }: {
+export const Typed = ({ className = "input", label, onChange, placeholder, problem, value, ...more }: {
   readonly label: string; readonly value: string; readonly placeholder: string; readonly onChange: (typed: string) => void
   readonly className?: string; readonly problem?: string | undefined; readonly inputMode?: "decimal"; readonly autoFocus?: boolean
 }) => (
@@ -93,7 +93,7 @@ export const SplitEditor = ({ category, household, lines, onChange, over, proble
   // The one just added gets the keyboard.
   const added = useRef<LineId>(undefined)
   const another = () => {
-    const line = empty(fresh().id() as LineId)
+    const line = emptyLine(fresh().id() as LineId)
     added.current ??= line.id
     return line
   }

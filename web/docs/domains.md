@@ -58,6 +58,13 @@ Every domain may use the shared kernel. A domain uses another only through its `
 - **Doubt.** What a file leaves open, such as which way its amounts go. A doubt is asked or refused, never guessed.
 - **Template / estimate / bill.** A template says how a biller's bills are made up. An estimate is what a payment is likely to be by it. A bill is one that
   came: its payment is what it charged, and the template is worked out from it again.
+- **Breakdown / estimate line.** A breakdown is how a utility's bills are made up: its meters and its lines. Working one out for a payment gives an estimate,
+  which holds until the bill comes. It follows the bills until someone types a price or a month's use of their own.
+- **Use / delivery and fees / tax.** What a bill paid for. Use is what the person can change by using less; a line the breakdown doesn't have is with the fees.
+- **Balance / as of.** What's owed on the mortgage, and the last payment day it's known to hold from. Interest runs from that day, so a balance read later is
+  held as of the payment before it.
+- **Extra payment / limit.** An extra payment goes to principal alone, on a schedule of its own. The limit is how much of them the lender lets someone pay in
+  a year; without one, the usual fifth of the original amount is what they're held against.
 - **Payday / pay date.** A payday is the day a job's schedule gives. The pay date is the day it's paid, after weekends and holidays, or the one printed on
   its statement.
 - **Pay / pay statement.** A pay is what a payday brings, worked out ahead or as it was. A pay statement is the proof of one, and takes the place of the

@@ -5,6 +5,9 @@ import { CategoryId, Cents, Day, Days, LineId, Money, PartId, ScheduledItemId } 
 
 const opt = Schema.optionalKey
 
+/** More than any home uses of anything, in any unit. */
+export const mostUsed = 1_000_000_000
+
 export const Meter = Schema.Struct({
   id: PartId,
   name: Schema.String,
@@ -44,7 +47,9 @@ export const BillTemplate = Schema.Struct({
   /** How many a bill usually covers. */
   days: Schema.Finite,
   /** Its prices and its use are worked out again from the bills, each time one comes. */
-  followsBills: Schema.Boolean
+  followsBills: Schema.Boolean,
+  /** The lines it had when its breakdown was removed. Its bills say which of them they're for, so setting it up again brings them back. */
+  setAside: opt(Schema.Array(BillTemplateLine))
 })
 export type BillTemplate = typeof BillTemplate.Type
 

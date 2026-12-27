@@ -4,7 +4,7 @@ import { type Household, jobsOf } from "../contexts/household/index.ts"
 import { type RateScenario } from "../contexts/ledger/index.ts"
 import { type Day, Days } from "../shared-kernel/index.ts"
 import { followedBy } from "./budget/following.ts"
-import { sizeOfBill } from "./expected-bills.ts"
+import { sizeOfBill } from "./bills/expected-bills.ts"
 import { inflationOf, lastDayAhead } from "./looking-ahead.ts"
 import { depositOf, sizeOfPay } from "./pay/job-pays.ts"
 

@@ -7,7 +7,7 @@ import {
 import { isIn, type ScheduledItem } from "../../contexts/scheduling/index.ts"
 import { type Day, Days, type EntryId, Money, nameKey, type PartId } from "../../shared-kernel/index.ts"
 import { type Dealt, type Fresh, NotDealt } from "../dealing.ts"
-import { asLines } from "../expected-bills.ts"
+import { asLines } from "../bills/expected-bills.ts"
 import { bonusOf, paysNear, regularPayFor } from "./deposits.ts"
 import { depositOf, payCharges, payRoles, paysThrough } from "./job-pays.ts"
 import { adding, jobFor, paysIn, unusedDeposits } from "./jobs.ts"

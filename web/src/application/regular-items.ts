@@ -4,7 +4,7 @@ import { answered, findRegular, isEverydaySpending, type RegularItem, type Speak
 import { amountOn, isRoughlyMatched, occurrences, type ScheduledItem } from "../contexts/scheduling/index.ts"
 import { Days, type EntryId, type RowId, type ScheduledItemId, remembered } from "../shared-kernel/index.ts"
 import type { Dealt, Fresh } from "./dealing.ts"
-import { comesFromBills } from "./expected-bills.ts"
+import { comesFromBills } from "./bills/expected-bills.ts"
 
 /* What repeats in what's recorded and isn't scheduled yet, and scheduling it with nothing to type. */
 

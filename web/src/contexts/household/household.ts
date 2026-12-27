@@ -136,13 +136,13 @@ const changeScheduling = (h: Household, c: SchedulingCommand): Result.Result<Hou
 const withRenewal = (h: Household, c: BillingCommand): Result.Result<Household, HouseholdRefusal> => {
   const item = h.scheduling.items.find((i) => i.id === c.item), received = h.billing.find((b) => b.item === c.item)?.received ?? []
   const schedule = c.kind === "keepBill" && item ? renewedBy(c.bill, received, item.schedule, businessCalendar(h.daysOff)) : undefined
-  return c.kind !== "keepBill" || !schedule ? Result.succeed(h) : changeScheduling(h, { kind: "changeDates", item: c.item, schedule, today: c.today, toNearest: true })
+  return c.kind !== "keepBill" || c.movesPayments === undefined || !schedule ? Result.succeed(h) : changeScheduling(h, { kind: "changeDates", item: c.item, schedule, today: c.movesPayments, toNearest: true })
 }
 
 const changeBilling = (h: Household, c: BillingCommand): Result.Result<Household, HouseholdRefusal> =>
   Result.flatMap(withRenewal(h, c), (h): Result.Result<Household, HouseholdRefusal> => {
     const schedules = new Map(h.scheduling.items.map((i) => [i.id, i.schedule]))
-    return Result.map(handleBilling(h.billing, c, { calendar: businessCalendar(h.daysOff), scheduleOf: (item) => schedules.get(item) }), (billing) => ({ ...h, billing }))
+    return Result.map(handleBilling(h.billing, c, { calendar: businessCalendar(h.daysOff), scheduleOf: (item) => schedules.get(item), hasCategory: (id) => h.ledger.categories.some((c) => c.id === id) }), (billing) => ({ ...h, billing }))
   })
 
 /** A new balance is its account's too. One that shows it already keeps when it was told. */

@@ -10,7 +10,7 @@ import { type AccountId, type Cents, type Day, Days, Money, type ScheduledItemId
 import { type CountedOnTop, countedOnTop } from "./budget/counted-on-top.ts"
 import { colourKey } from "./colour.ts"
 import { type Dealing, type Dealt, doing, type Fresh, NotDealt, refuse } from "./dealing.ts"
-import { comesFromBills, riseOf, sizeOfBill, typicalOf } from "./expected-bills.ts"
+import { comesFromBills, riseOf, sizeOfBill, typicalOf } from "./bills/expected-bills.ts"
 import { outlook } from "./household-forecast.ts"
 import { inflationOf } from "./looking-ahead.ts"
 
@@ -95,7 +95,7 @@ const groupsOf = (items: ReadonlyArray<ScheduledItem>): ReadonlyArray<{ readonly
 export const isOfMortgage = (h: Household, { id }: Pick<ScheduledItem, "id">): boolean => schedulingFacts(h).paidByMortgage.has(id)
 
 /** The scheduled item a payment in the forecast is of. */
-const itemOf = (h: Household, { source }: ForecastItem): ScheduledItemId | undefined =>
+export const itemOf = (h: Household, { source }: ForecastItem): ScheduledItemId | undefined =>
   source.kind === "scheduled" ? source.item : source.kind === "mortgagePayment" ? h.mortgage?.paymentRuleID : source.kind === "mortgageExtra" ? source.plan : undefined
 
 /** The next payment the forecast has of each item, the mortgage's with them. */

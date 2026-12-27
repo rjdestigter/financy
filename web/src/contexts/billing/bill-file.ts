@@ -1,5 +1,6 @@
 import { Result, Schema } from "effect"
 import { type Cents, Day, Days, Money, WrittenFile } from "../../shared-kernel/index.ts"
+import { mostUsed } from "./bill.ts"
 
 /* A bill file: one bill in a small JSON format that a script or an assistant can write from the bill itself. */
 
@@ -47,9 +48,6 @@ const wrongIn = (x: WrittenFile.Fields): string | undefined =>
   wrongWith(x, "", { biller: "text", date: "text", lines: "list", total: "number" }, { from: "text", to: "text", readings: "list", source: "text", note: "text" })
   ?? wrongInList(x["lines"], "line", { name: "text", amount: "number" }, { line: "text", quantity: "number", unit: "text" })
   ?? wrongInList(x["readings"], "reading", { amount: "number" }, { meter: "text", unit: "text" })
-
-/** More than any home uses of anything, in any unit. */
-const mostUsed = 1_000_000_000
 
 /** Reads and checks a bill: its lines add up to its total, to the cent. Nothing of one that doesn't is taken. */
 export const readBill = (text: string): Result.Result<BillFile, BillRefusal> => {

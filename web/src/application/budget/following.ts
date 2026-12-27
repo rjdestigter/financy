@@ -4,7 +4,7 @@ import { budgetFacts, type Household, schedulingFacts } from "../../contexts/hou
 import { canSpendFrom } from "../../contexts/ledger/index.ts"
 import { amountOn, isRunning, riseFactor, type ScheduledItem, timesAYear, typicalAmount } from "../../contexts/scheduling/index.ts"
 import { type Cents, type Day, Money, type ScheduledItemId } from "../../shared-kernel/index.ts"
-import { riseOf, typicalOf } from "../expected-bills.ts"
+import { riseOf, typicalOf } from "../bills/expected-bills.ts"
 import { recordedIn, scheduledIn } from "./counting.ts"
 import { setIn } from "./set-elsewhere.ts"
 

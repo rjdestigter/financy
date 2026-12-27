@@ -5,12 +5,12 @@ import { type Arrangement, moved, neighbour, ontoPlaceOf, type Screen, screens, 
 import type { AccountFreshness } from "../application/freshness.ts"
 import type { AccountGroupId } from "../contexts/ledger/index.ts"
 import { type AccountId, Money } from "../shared-kernel/index.ts"
-import { Bars, Cart, Chevron, Grid, House, Lines, Month, Payday, Pie, Repeat, Tray } from "./icons.tsx"
+import { Bars, Cart, Chevron, Bolt, Grid, House, Lines, Month, Payday, Pie, Repeat, Tray } from "./icons.tsx"
 import { whenFocusIsLost } from "./focus.ts"
 import { type Choice, Place } from "./place.tsx"
 import { LateDot } from "./statements.tsx"
 
-const icons: { readonly [K in Screen]: () => ReactNode } = { overview: Grid, cashFlow: Lines, calendar: Month, scheduled: Repeat, budget: Pie, whereItWent: Bars, pay: Payday, mortgage: House, items: Cart, import: Tray }
+const icons: { readonly [K in Screen]: () => ReactNode } = { overview: Grid, cashFlow: Lines, calendar: Month, scheduled: Repeat, budget: Pie, whereItWent: Bars, bills: Bolt, pay: Payday, mortgage: House, items: Cart, import: Tray }
 export const screenName = (id: Screen): string => screens.find((s) => s.id === id)!.name
 
 export interface AccountChoices {
