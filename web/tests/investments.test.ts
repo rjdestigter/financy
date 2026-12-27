@@ -200,6 +200,26 @@ describe("the household's investments", () => {
     expect([r.whole!.thisYear!.gain, percent(r.whole!.thisYear!.rate!)].join()).toMatch(/^5642\d\d,5\.1%$/)
     expect(investmentReport({ ...h, investments: { links: [] } }, on, dayOf)).toBeUndefined()
   })
+  it("counts an account at what it was last worth when a sync doesn't say, and names one that nobody knows", () => {
+    const { wealthsimple } = h.investments, of = (more: (a: HeldAccount) => HeldAccount) => ({ accounts: wealthsimple!.accounts.map((a) => (a.type.includes("SELF_DIRECTED_RRSP") ? more(a) : a)) })
+    const silent = (a: HeldAccount): HeldAccount => { const { value: _, ...rest } = a; return rest }, id = wealthsimple!.accounts.find((a) => a.type.includes("SELF_DIRECTED_RRSP"))!.id
+    const r = investmentReport(given(of(silent)), on, dayOf)!, before = investmentReport(h, on, dayOf)!
+    expect([r.whole!.value, r.untold]).toEqual([r.history.at(-1)!.value, []])
+    expect(r.rows.find((x) => x.id === id)!.note).toMatch(/^RRSP: self-directed, worth as of \w+ \d+, 2026$/)
+    const none = investmentReport(given({ ...of(silent), history: wealthsimple!.history!.filter((x) => x.accountID !== id) }), on, dayOf)!
+    expect([none.untold, none.withoutHistory, none.whole!.value]).toEqual([["RRSP"], [], Money.subtract(before.whole!.value, wealthsimple!.accounts.find((a) => a.id === id)!.value!)])
+  })
+  it("has no returns for the whole while one account has no history", () => {
+    const { wealthsimple } = h.investments, [first, ...others] = wealthsimple!.history!, r = investmentReport(given({ history: others }), on, dayOf)!
+    expect([r.whole!.thisYear, r.whole!.lastYear, r.withoutHistory.length]).toEqual([undefined, undefined, 1])
+    expect(r.rows.find((x) => x.id === first!.accountID)!.performance.value).toBeGreaterThan(0)
+    expect(r.history.length).toBeGreaterThan(1)
+  })
+  it("still tells what accounts did once all of them are gone", () => {
+    const r = investmentReport(given({ accounts: [] }), on, dayOf)!
+    expect([r.whole!.value, r.whole!.growth! > 0, r.rows.map((x) => x.name)]).toEqual([0, true, ["All accounts"]])
+    expect(investmentReport(given({ accounts: [], history: [] }), on, dayOf)).toBeUndefined()
+  })
   it("leaves out an account worth less than $100, but counts it", () => {
     const small = given({ accounts: [...h.investments.wealthsimple!.accounts, account("tiny", "CASH", 99.99, 90)] }), r = investmentReport(small, on, dayOf)!
     expect(r.rows).toHaveLength(5)
