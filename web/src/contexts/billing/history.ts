@@ -31,7 +31,7 @@ const partsOf = ({ lines, meters }: BillTemplate) => {
     return {
       bill, use, tax, total, fees: Money.subtract(total, Money.add(use, tax)),
       meters: meters.flatMap(({ id }): ReadonlyArray<MeterUse> => {
-        const used = readingOf(bill, id), cost = sumOf(({ line }) => line?.isUsage === true && line.meterID === id)
+        const used = readingOf(bill, id), cost = sumOf(({ line }) => line !== undefined && line.basis !== "tax" && line.isUsage && line.meterID === id)
         return used === undefined ? [] : [{ meter: id, used, price: used > 0 && cost > 0 ? cost / used : undefined }]
       })
     }
@@ -54,11 +54,11 @@ export const changeOf = ({ from, to }: PriceChange): number => (from === 0 ? 0 :
 /** Under this a line is too small for its price: it's rounded to the cent. */
 const leastCompared = 500, leastChange = 0.01
 
-/** Prices that moved between one bill and the next that has that line, the newest first. */
+/** Prices that moved between one bill and the next that has that line, the newest first. Two lines of one name, as for two meters, are told apart by the template's. */
 const priceChanges = (bills: ReadonlyArray<Bill>): ReadonlyArray<PriceChange> => {
-  const priced = bills.flatMap((b) => b.lines.flatMap(({ amount, name, quantity, unit }) =>
-    (quantity === undefined || quantity <= 0 || !unit || Math.abs(amount) < leastCompared ? [] : [{ line: name, day: b.date, per: unit, price: toDecimals(amount / quantity, 4) }])))
-  return [...Map.groupBy(priced, (p) => `${p.line}|${p.per}`).values()].flatMap((all) => all.slice(1).flatMap((now, i): ReadonlyArray<PriceChange> => {
+  const priced = bills.flatMap((b) => b.lines.flatMap(({ amount, billLineID, name, quantity, unit }) =>
+    (quantity === undefined || quantity <= 0 || !unit || Math.abs(amount) < leastCompared ? [] : [{ of: billLineID, line: name, day: b.date, per: unit, price: toDecimals(amount / quantity, 4) }])))
+  return [...Map.groupBy(priced, (p) => `${p.of ?? ""}|${p.line}|${p.per}`).values()].flatMap((all) => all.slice(1).flatMap((now, i): ReadonlyArray<PriceChange> => {
     const before = all[i]!
     return Math.abs(now.price - before.price) / Math.max(Math.abs(before.price), 0.0001) > leastChange ? [{ line: now.line, day: now.day, per: now.per, from: before.price, to: now.price }] : []
   })).toSorted((a, b) => b.day - a.day)
