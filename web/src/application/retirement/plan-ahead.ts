@@ -40,13 +40,13 @@ export const yearlyGross = (h: Household, today: Day): Cents => {
 const grossIn = (charges: ReadonlyArray<Charge>, salary: Category["id"] | undefined): Cents =>
   Money.negate(Money.sum(charges.filter((c) => c.amount < 0 || (c.category !== undefined && c.category === salary)).map((c) => c.amount)))
 
-const workIncomeIn = (h: Household, plan: RetirementPlan): PlanAhead["workIncome"] => {
-  const jobs = paidByJobs(h), salary = h.ledger.categories.find((c) => c.role === "salary")?.id, saved = new Set(savedForRetirement(plan, h.ledger.accounts).flatMap((a) => (a.kind === "chequing" ? [] : [a.id])))
+const workIncomeIn = (h: Household): PlanAhead["workIncome"] => {
+  const jobs = paidByJobs(h), salary = h.ledger.categories.find((c) => c.role === "salary")?.id, saved = new Set(savedForRetirement({}, h.ledger.accounts).map((a) => a.id))
   const isTakeHome = isTakeHomePay(h), items = new Map(h.scheduling.items.map((i) => [i.id, { owner: i.owner, isTakeHome: isTakeHome(i) }]))
   return ({ account, amount, charges, isTransfer, source }): WorkIncome | undefined => {
     if (amount <= 0 || isTransfer || source.kind !== "scheduled") return undefined
     const item = items.get(source.item), owner = item?.owner
-    // Pay is income wherever it lands, and so is all that comes into chequing. Anything else that comes into savings is money saved.
+    // Pay is income wherever it lands. Anything else that comes into an investment or a registered account is money saved, whatever the plan counts.
     return jobs.has(source.item) && charges && charges.length > 0 ? { kind: "pay", amount: grossIn(charges, salary), owner }
       : item?.isTakeHome ? { kind: "pay", amount, owner, isTaxedAlready: true }
       : saved.has(account) ? undefined : { kind: "other", amount, owner }
@@ -70,7 +70,7 @@ export const planAhead = (h: Household, today: Day): PlanAhead | undefined => {
       const { federal, provincial } = taxWithoutWork(tables, of)
       return federal + provincial
     },
-    workIncome: workIncomeIn(h, plan),
+    workIncome: workIncomeIn(h),
     otherIncome: named("Other income", true),
     rent: named("Rent", false)
   }

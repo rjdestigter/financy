@@ -125,6 +125,10 @@ describe("the two helpers", () => {
     expect(foundRoom(h, room, today, "expected", id)).toMatchObject({ note: expect.stringContaining("a month more from Jan 1, 2041"), tried: { what: "what you spend" } })
     expect([foundRoom(h, Money.zero, today, "expected", id)!.tried, foundRoom(h, undefined, today, "expected", id)!.tried]).toEqual([undefined, undefined])
   }, 60_000)
+  it("extra spending starts when pay that's only a deposit ends, and today when there's no pay", () => {
+    const { payroll: _, ...h } = small(2000), starts = (items: ReadonlyArray<ScheduledItem>) => extraSpending({ ...h, payroll: {}, scheduling: { items } }, $(100), today, id)!.schedule.start
+    expect([starts(h.scheduling.items), starts(h.scheduling.items.filter((i) => i.name !== "Salary"))]).toEqual([d("2041-01-01"), today])
+  })
   it("RI-66: the jobs can't end a year sooner than the earliest", () => {
     const h = small(2000), age = earliestStop(h, today, "expected")!, at = (age: number) => having(h, jobsEndedAt(h, age, today))
     expect([moneyLasts(at(age), today, "expected"), moneyLasts(at(age - 1), today, "expected")]).toEqual([true, false])
