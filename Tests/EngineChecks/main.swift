@@ -1,8 +1,4 @@
 import Foundation
-#if canImport(Android)
-// Foundation brings in the C library on the Mac and Linux, not on Android.
-import Android
-#endif
 import FinanceCore
 
 nonisolated(unsafe) var failures = 0

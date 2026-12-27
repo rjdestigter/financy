@@ -1,7 +1,4 @@
 import Foundation
-#if canImport(Android)
-import Android
-#endif
 
 /// The slots that keep runs of the checks at once from taking more than half the machine (WorkerSlots.swift). Each
 /// check has a pool of its own, in a folder with a UUID in its name, away from the machine's.

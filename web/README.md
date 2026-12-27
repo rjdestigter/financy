@@ -1,7 +1,7 @@
 # Financy for the web and the desktop
 
-The rebuild of Financy in TypeScript: one app that runs in a browser and, unchanged, in Electron. The Mac and Android
-apps beside it don't depend on it, and it doesn't touch their files.
+The rebuild of Financy in TypeScript: one app that runs in a browser and, unchanged, in Electron. The Mac
+app beside it doesn't depend on it, and it doesn't touch that app's files.
 
 **What it does:** everything in the [specification](https://claude.ai/artifact/TANEKvY7HHHvQWFbovHgjR) but what's listed under
 "Not there yet": accounts and statements, the forecast, scheduled items, the budget, bills, pay, the mortgage, receipts,
@@ -9,8 +9,8 @@ investments and the retirement plan. The desktop app also has the parts that nee
 statements picked up from Downloads, copies of papers, what's safe to spend in the menu bar, and the household's file in a
 folder you choose. On a phone's browser the sidebar opens over the page.
 
-**Not there yet:** reading files from before version 5, a step that builds a budget during first-run setup, more than one
-household, and sharing a file with the Android app.
+**Not there yet:** reading files from before version 5, a step that builds a budget during first-run setup, and more than one
+household.
 
 ```bash
 npm install                                 # Node 22.18 or later
@@ -44,7 +44,7 @@ folder. Everyone's household stays in their own browser.
 ## Your file
 
 Opening a Mac app's `finances.json` only reads it. The household is then kept, as file version 6, in this browser's own
-storage or in the desktop app's folder. **The Mac and Android apps can't open a version 6 file.** Changes made there after
+storage or in the desktop app's folder. **The Mac app can't open a version 6 file.** Changes made there after
 that don't come across by themselves. A browser can clear a site's storage, so use **Export a copy…** to keep one.
 
 **Kept copies…**, in the menu, has what Financy put aside: the household as it was when its file changed in another tab, or

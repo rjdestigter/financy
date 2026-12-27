@@ -17,7 +17,7 @@ struct CheckFilter {
         texts.filter { text in !names.contains { $0.contains(text) } }
     }
 
-    /// A run's last line. scripts/android-checks.sh reads the ones for a full run, to know it got to the end.
+    /// A run's last line, which says whether it got to the end.
     func lastLine(ran: Int, failures: Int) -> String {
         if failures > 0 { return "\(failures) failed (\(ran) ran)" }
         if texts.isEmpty { return "All checks passed (\(ran) ran)" }

@@ -35,7 +35,6 @@ struct CheckFilterChecks {
         expect(unmatched("Setup, Setpu,Raise,Rasie") == ["Setpu", "Rasie"], "\(unmatched("Setup, Setpu,Raise,Rasie"))")
     }
 
-    /// Wording other programs read: scripts/android-checks.sh takes a full run's last line whole.
     func lastLineSaysHowManyRan() {
         let all = CheckFilter(nil), some = CheckFilter("Raise, Setup")
         expect(all.lastLine(ran: 4, failures: 0) == "All checks passed (4 ran)", all.lastLine(ran: 4, failures: 0))
