@@ -18,7 +18,7 @@ const unknownPay = (h: Household): boolean => jobsOf(h).some((job) => {
 /** What each payment through a day comes to where the item itself doesn't say: a job's pay, or a utility's bill. */
 export const sizeOf = (h: Household, through: Day): SizeOf => {
   const pay = sizeOfPay(h, through), bill = sizeOfBill(h, inflationOf(h))
-  return (item, nominal) => pay(item, nominal) ?? bill(item, nominal)
+  return (item, payment) => pay(item, payment) ?? bill(item, payment)
 }
 
 /** What this household has that the forecast doesn't count yet, in words to finish "Not counted yet: …". */
