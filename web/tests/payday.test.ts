@@ -6,6 +6,7 @@ import { untilPayday } from "../src/application/budget/payday.ts"
 import { safeToSpend } from "../src/application/budget/safe-to-spend.ts"
 import { freshness } from "../src/application/freshness.ts"
 import { householdForecast } from "../src/application/household-forecast.ts"
+import { extraAfterPay } from "../src/contexts/budgeting/index.ts"
 import { balanceAt } from "../src/contexts/forecast/index.ts"
 import { change, type Household } from "../src/contexts/household/index.ts"
 import type { Account, Entry } from "../src/contexts/ledger/index.ts"
@@ -61,6 +62,12 @@ describe("the payday check-in", () => {
     expect(c.extra).toBe(35_000)
     expect(found(withAccount(h, id, { rates: { expected: 0, optimistic: 0.04 }, lowBalanceAlert: alert }), payday).extra).toBe(35_000)
     expect(lowest(planned(earns, c), id, payday)).toBeGreaterThanOrEqual(alert)
+  })
+
+  it("BU-83: the lowest day isn't the only one that has a say: a later one has more interest given up", () => {
+    const spare = (balances: ReadonlyArray<number>) => extraAfterPay({ balances: balances as ReadonlyArray<Cents>, keep: $(500), landed: $(1000), rate: 0.05 })
+    const low = 100_050, later = Array.from({ length: 60 }, () => low + 10)
+    expect([spare([200_000, low]), spare([200_000, low, ...later])]).toEqual([50_000, 49_000])
   })
 
   it("BU-84: a balance set before the pay is imported changes nothing, and the pay counts once when it's recorded", () => {
