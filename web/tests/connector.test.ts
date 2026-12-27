@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import type { Catalogue } from "../src/application/assistant/relay.ts"
 import { askApp } from "../src/infrastructure/connector/asking.ts"
 import { type Listening, listenAt } from "../src/infrastructure/connector/listening.ts"
-import { longestSocketPath, householdFolder, socketPath } from "../src/infrastructure/connector/places.ts"
+import { householdFolder, keyFile, longestSocketPath, socketPath } from "../src/infrastructure/connector/places.ts"
 import { connectorOver } from "../src/infrastructure/connector/server.ts"
 
 const offered = (fingerprint: string, more: Partial<Catalogue> = {}): Catalogue => ({
@@ -144,7 +144,22 @@ describe.skipIf(process.platform === "win32")("over the socket", () => {
   it("doesn't wait forever for an app that hangs", async () => {
     const hangs = join(folder, "household", "hangs.sock")
     listening = [...listening, await listenAt(hangs, process.platform, () => new Promise(() => undefined))]
-    await expect(askApp(hangs, process.platform, "x", 50)).rejects.toThrow("The Financy app isn't answering.")
+    await expect(askApp(hangs, process.platform, "x", { within: 50 })).rejects.toThrow("The Financy app isn't answering.")
+  })
+  it("answers only who can read the key, where that's what guards the way in", async () => {
+    const locked = join(folder, "household", "locked.sock"), key = join(folder, "household", "assistants.key"), asking = (file: string) => askApp(locked, process.platform, "one", { keyFile: file })
+    expect(await asking(key)).toBeUndefined()
+    const listen = () => listenAt(locked, process.platform, async (line) => line.toUpperCase(), key)
+    listening = [...listening, await listen()]
+    expect([await asking(key), (await stat(key)).mode & 0o777]).toEqual(["ONE", 0o600])
+    const other = join(folder, "other.key"), closed = "The Financy app closed the connection without answering."
+    await writeFile(other, "0".repeat(64))
+    await expect(asking(other)).rejects.toThrow(closed)
+    await expect(askApp(locked, process.platform, "one")).rejects.toThrow(closed)
+    // The next run of the app has the same one.
+    listening = [...listening, await listen()]
+    expect(await asking(key)).toBe("ONE")
+    expect([keyFile("C:\\Users\\alex\\household", "win32"), keyFile("/home/alex/household", "linux")]).toEqual(["C:\\Users\\alex\\household\\assistants.key", undefined])
   })
   it("goes on after a client that leaves without asking, or asks for too much", async () => {
     await new Promise<void>((resolve) => {

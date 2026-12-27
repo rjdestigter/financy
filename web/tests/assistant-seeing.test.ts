@@ -145,8 +145,8 @@ describe("scheduling what repeats", () => {
     expect(call(after, "schedule_regular_items", { everySureOne: true }).ok).toBe(false)
   })
   it("schedules none when one of them is refused, and says which", () => {
-    // The first id handed out is free, and the next ones are taken already.
-    const taken = { ...h.scheduling.items[0]!, name: "Something else", isActive: false }, items = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ ...taken, id: `00000000-0000-4000-8000-${String(n + 1).padStart(12, "0")}` as ScheduledItemId }))
+    // Every other id that's handed out is taken already.
+    const taken = { ...h.scheduling.items[0]!, name: "Something else", isActive: false }, items = Array.from({ length: 500 }, (_, n) => ({ ...taken, id: `00000000-0000-4000-8000-${String(2 * n + 2).padStart(12, "0")}` as ScheduledItemId }))
     const { h: after, ok, text } = call({ ...nothingYet, scheduling: { ...h.scheduling, items } }, "schedule_regular_items", { everySureOne: true })
     expect([ok, after.scheduling.items]).toEqual([false, items])
     expect(text).toMatch(/can't be scheduled, so nothing was: /)
