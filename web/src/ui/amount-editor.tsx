@@ -37,7 +37,7 @@ const doubledWords = (seasons: Seasons): string | undefined => {
 }
 
 export const AmountEditor = ({ item: { amount, schedule }, matched, onSave, today }: {
-  readonly item: ScheduledItem; readonly matched: ReadonlyArray<Cents>; readonly today: Day; readonly onSave: (a: Amount) => string | undefined
+  readonly item: Pick<ScheduledItem, "amount" | "schedule">; readonly matched: ReadonlyArray<Cents>; readonly today: Day; readonly onSave: (a: Amount) => string | undefined
 }) => {
   const uncovered = amount.kind === "seasonal" ? uncoveredWords(amount.seasons) : undefined
   const doubled = amount.kind === "seasonal" ? doubledWords(amount.seasons) : undefined

@@ -39,6 +39,9 @@ type Decided<A> = Result.Result<A, SchedulingRefusal>
 
 // ── What an item has to be ──────────────────────────────────────────────────────────────────────────────────────────
 
+/** Why an amount can't be one. */
+export const problemWithAmount = (a: Amount): string | undefined => (amountsIn(a).length === 0 || amountsIn(a).some((x) => x < 0) ? "An amount can't be less than zero." : undefined)
+
 const amountsIn = (a: Amount): ReadonlyArray<number> =>
   a.kind === "fixed" ? [a.amount] : (a.kind === "seasonal" ? a.seasons : a.steps).map((x) => x.amount)
 
@@ -48,18 +51,24 @@ const accountsIn = (flow: Flow) => (flow.kind !== "transfer" ? [flow.account] : 
 const checkedEdit = (edit: Edit, { accounts, categories }: SchedulingFacts): Decided<Edit> => {
   const { amount, category, flow, name } = edit
   if (name !== undefined && name.trim() === "") return refuse("noName", "Give it a name.")
-  if (amount && (amountsIn(amount).length === 0 || amountsIn(amount).some((a) => a < 0))) return refuse("badAmount", "An amount can't be less than zero.")
+  const badAmount = amount && problemWithAmount(amount)
+  if (badAmount !== undefined) return refuse("badAmount", badAmount)
   if (flow && !accountsIn(flow).every((a) => accounts.has(a))) return refuse("unknownAccount", "That account isn't there any more.")
   if (flow?.kind === "transfer" && flow.to === flow.from) return refuse("sameAccount", "A transfer needs two different accounts.")
   if (category !== undefined && !categories.has(category)) return refuse("unknownCategory", "That category isn't there any more.")
   return Result.succeed(edit)
 }
 
-const checkedDates = (s: Schedule): Decided<Schedule> =>
-  s.recurrence.kind === "dates" && s.recurrence.on.length === 0 ? refuse("badDates", "It needs at least one date.")
-    : s.end.kind === "after" && s.end.count < 1 ? refuse("badDates", "It has to happen at least once.")
-    : s.end.kind === "on" && s.end.day < s.start ? refuse("badDates", "It can't end before it starts.")
-    : Result.succeed(s)
+/** Why nothing could go by a schedule. */
+export const problemWithDates = (s: Schedule): string | undefined =>
+  s.recurrence.kind === "dates" && s.recurrence.on.length === 0 ? "It needs at least one date."
+    : s.end.kind === "after" && s.end.count < 1 ? "It has to happen at least once."
+    : s.end.kind === "on" && s.end.day < s.start ? "It can't end before it starts." : undefined
+
+const checkedDates = (s: Schedule): Decided<Schedule> => {
+  const problem = problemWithDates(s)
+  return problem === undefined ? Result.succeed(s) : refuse("badDates", problem)
+}
 
 // ── Adding, editing and deleting ────────────────────────────────────────────────────────────────────────────────────
 

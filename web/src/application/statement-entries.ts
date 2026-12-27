@@ -1,6 +1,6 @@
 import { businessCalendar } from "../contexts/calendar/index.ts"
 import { madeOf } from "../contexts/forecast/index.ts"
-import { type Household, schedulingFacts } from "../contexts/household/index.ts"
+import { type Household, type HouseholdCommand, schedulingFacts } from "../contexts/household/index.ts"
 import { byRules, type FileRow, typedInPairs } from "../contexts/importing/index.ts"
 import {
   type Account, accountPostings, asTheBankHas, type BankFacts, billedAs, type Category, type CategoryRole, clearsWithin, isFiled, isImported, joined, type Ledger, madeUpOf, onItsWay, otherSideOf, paysInFull,
@@ -189,6 +189,15 @@ export const statementEntries = (h: Household, rows: ReadonlyArray<NewRow>, { id
     revised: changed.flatMap(([, e]) => (e ? [e] : [])), removed: changed.flatMap(([entry, e]) => (e ? [] : [entry])),
     matched: made.filter((m) => m.isMatched).length, needCategory: new Set(made.flatMap((m) => (needing.has(m.row) ? [m.row] : []))), replaced: replaced.size
   }
+}
+
+/** The mortgage's payments that are here, split by what the mortgage says now. Undefined when that changes none. */
+export const splitAgain = (h: Household, { id }: Fresh): HouseholdCommand | undefined => {
+  const now: Working = new Map()
+  splitPayments(h, now, id)
+  const revised = [...now.values()].flatMap((e) => e ?? []), sides = revised.reduce((n, e) => n + accountPostings(e).length, 0)
+  return revised.length === 0 ? undefined
+    : { domain: "ledger", command: { kind: "recordStatement", added: [], revised, removed: [], adjustments: Array.from({ length: 2 * sides + 2 * revised.length }, () => id() as EntryId) } }
 }
 
 type Working = Map<EntryId, RecordedEntry | undefined>

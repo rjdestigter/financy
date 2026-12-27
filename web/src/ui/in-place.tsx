@@ -1,5 +1,5 @@
 import type { DateValue } from "@internationalized/date"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { Checkbox, FieldError, Input, Label, Text, TextArea, TextField } from "react-aria-components"
 import type { Cents, Day } from "../shared-kernel/index.ts"
 import { DayField, fromDateValue, readAmount, toDateValue } from "./amount-and-day.tsx"
@@ -70,16 +70,17 @@ export const AmountInPlace = ({ hidesLabel = false, hint, label, onSave, value }
 )
 
 /** An amount that may not be known: left empty, it isn't zero. */
-export const AmountOrNone = ({ label, onSave, placeholder, value }: {
-  readonly label: string; readonly value: Cents | undefined; readonly placeholder: string; readonly onSave: (value: Cents | undefined) => void
+export const AmountOrNone = ({ label, onSave, placeholder, showsLabel = false, value }: {
+  readonly label: string; readonly showsLabel?: boolean; readonly value: Cents | undefined; readonly placeholder: string
+  /** Says why not, if it's refused. */
+  readonly onSave: (value: Cents | undefined) => string | undefined | void
 }) => (
   <Quick
-    label={label} hidesLabel className="input amount" read="decimal" shown={value === undefined ? "" : showCents(value)} placeholder={placeholder}
+    label={label} hidesLabel={!showsLabel} className="input amount" read="decimal" shown={value === undefined ? "" : showCents(value)} placeholder={placeholder}
     onSave={(typed) => {
       const read = typed.trim() === "" ? undefined : readAmount(typed)
       if (read && "problem" in read) return read.problem
-      onSave(read?.amount)
-      return undefined
+      return onSave(read?.amount) ?? undefined
     }}
   />
 )
@@ -106,17 +107,19 @@ export const CountInPlace = ({ label, most, onSave, value }: { readonly label: s
 )
 
 /** A date is only whole once it's left: 2 is a year too, on the way to 2027. */
-export const DayInPlace = ({ label, onSave, value }: { readonly label: string; readonly value: Day; readonly onSave: Save<Day> }) => {
-  const typed = useTyped<DateValue | null>(String(value), () => toDateValue(value))
+/** With `onNone` it can be left empty: a date that's half there is still refused. */
+export const DayInPlace = ({ label, onNone, onSave, value }: { readonly label: string; readonly value: Day | undefined; readonly onSave: Save<Day>; readonly onNone?: () => void }) => {
+  const typed = useTyped<DateValue | null>(String(value), () => (value === undefined ? null : toDateValue(value))), box = useRef<HTMLDivElement>(null)
   const save = () => {
     const { now } = typed
+    if (now === null && onNone && [...(box.current?.querySelectorAll("[role=spinbutton]") ?? [])].every((part) => part.hasAttribute("data-placeholder"))) return value === undefined ? undefined : onNone()
     if (now === null || now.year < 1900) return typed.refuse("Fill in the whole date.")
     const day = fromDateValue(now), why = day === value ? undefined : onSave(day)
     if (why !== undefined) typed.refuse(why)
   }
   return (
     <div
-      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && save()}
+      ref={box} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && save()}
       // On the way down: the parts of the date keep Enter to themselves.
       onKeyDownCapture={(e) => {
         if (e.key === "Enter") save()

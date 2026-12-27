@@ -17,6 +17,7 @@ export const Lines = icon(<path d="M5.5 4H14M5.5 8H14M5.5 12H14M2 4h.1M2 8h.1M2 
 export const Eye = icon(<><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z" /><circle cx="8" cy="8" r="1.8" /></>)
 export const Month = icon(<><rect x="2" y="3" width="12" height="11" rx="1.5" /><path d="M2 6.5h12M5 1.5V4M11 1.5V4" /></>)
 export const Payday = icon(<><circle cx="8" cy="8" r="6.5" /><path d="M10 6c-.4-.7-1.1-1-2-1-1.2 0-2 .6-2 1.5 0 2 4 1 4 3 0 .9-.8 1.5-2 1.5-1 0-1.7-.4-2-1M8 3.8v8.4" strokeWidth="1.2" /></>, 12)
+export const House = icon(<path d="M2 7.5 8 2.5l6 5M3.5 6.5V13.5h9V6.5M6.5 13.5V9.5h3v4" />)
 export const Magnifier = icon(<><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3.5 3.5" /></>)
 export const Tray = icon(<path d="M8 2v7M5 6.5 8 9.5l3-3M2 10v2.5A1.5 1.5 0 0 0 3.5 14h9a1.5 1.5 0 0 0 1.5-1.5V10" />)
 export const Cart = icon(<><path d="M1.5 2.5h2l1.7 7.5h7.3l1.5-5.5H4" /><circle cx="6" cy="13" r="1" /><circle cx="11.5" cy="13" r="1" /></>)

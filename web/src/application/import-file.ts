@@ -6,6 +6,7 @@ import {
   type PlacedFile, unknownAccounts, type UnknownAccount, unnamedAccount, whatIsHere
 } from "../contexts/importing/index.ts"
 import { type Account, type AccountKind, findAccount, type KnownBalance, register } from "../contexts/ledger/index.ts"
+import { knownDay as mortgageKnownDay } from "../contexts/mortgage/index.ts"
 import { type AccountId, type Day, Days, type EntryId, type PartId, type RowId } from "../shared-kernel/index.ts"
 import { isReceiptFile, readReceipt } from "../contexts/purchases/index.ts"
 import type { Dealt, Fresh } from "./dealing.ts"
@@ -72,7 +73,7 @@ const oldestFirst = (a: FileRow, b: FileRow): number => a.day - b.day || b.index
 
 /** The day an account's balance is known for. A mortgage's can be known for a later day than its account's. */
 const knownDay = (h: Household, { id, known }: Account): Day =>
-  h.mortgage?.accountID === id ? Days.latest(known.day, h.mortgage.balanceKnown ?? h.mortgage.balanceDate) : known.day
+  h.mortgage?.accountID === id ? Days.latest(known.day, mortgageKnownDay(h.mortgage)) : known.day
 
 const newBalance = (h: Household, account: Account, rows: ReadonlyArray<FileRow>, hasNews: boolean, today: Day): Pick<KnownBalance, "amount" | "day"> | undefined => {
   const given = newsOfBalance(rows, { hasNews, today, known: knownDay(h, account), isWaiting: account.waitingForBalance === true && account.known.setAt === undefined })
