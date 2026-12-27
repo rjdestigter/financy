@@ -7,7 +7,7 @@ import { isSure, type RegularItem } from "../../../contexts/regularity/index.ts"
 import { recurrenceLabel } from "../../../contexts/scheduling/index.ts"
 import { type Day, Days, nameKey } from "../../../shared-kernel/index.ts"
 import { NotDealt, refuse, together } from "../../dealing.ts"
-import { regularItems, scheduleRegular } from "../../regular-items.ts"
+import { regularItems, scheduleRegular, stillFound } from "../../regular-items.ts"
 import { flag, type Given, phrases } from "../arguments.ts"
 import { hashOf } from "../relay.ts"
 import { type Answering, type Asked, did, dollars, mayRead, nothing, shows, tool, whereSwitches } from "../tool.ts"
@@ -72,7 +72,13 @@ const inWords = (h: Household, item: RegularItem): string => {
     item.varies ? ", its amount an estimate because it varies" : ""}${isSure(item) ? "" : ", seen only twice"}`
 }
 
-interface Scheduled { readonly h: Household; readonly commands: ReadonlyArray<HouseholdCommand> }
+interface Scheduled {
+  readonly h: Household
+  readonly commands: ReadonlyArray<HouseholdCommand>
+  readonly items: ReadonlyArray<RegularItem>
+  /** What was picked, and has its transactions in one that was scheduled before it. */
+  readonly covered: ReadonlyArray<RegularItem>
+}
 const schedule = ({ everySureOne = false, items: wanted = [] }: Given<typeof takes>, { fresh, household: h }: Asked): Answering => {
   if (wanted.length === 0 && !everySureOne) return refuse("Say which to schedule: the ids (or names) from find_regular_items in `items`, or `everySureOne: true` when the person wants all the ones seen three times or more.")
   const all = regularItems(h)
@@ -84,20 +90,23 @@ const schedule = ({ everySureOne = false, items: wanted = [] }: Given<typeof tak
       : `Not among what find_regular_items finds now: ${missing.join(", ")}. It may be scheduled already; call find_regular_items again.`)
   }
   // Each is found again in what the one before left, since scheduling one can tie up rows of another. All of them, or none.
-  const each = items.reduce<Result.Result<Scheduled, NotDealt>>((so, item) => Result.flatMap(so, ({ commands, h }) => {
-    const { command } = scheduleRegular(h, item, fresh)
+  const each = items.reduce<Result.Result<Scheduled, NotDealt>>((so, item) => Result.flatMap(so, ({ commands, covered, h, items }) => {
+    const now = stillFound(h, item)
+    if (!now) return Result.succeed<Scheduled>({ h, commands, items, covered: [...covered, item] })
+    const { command } = scheduleRegular(h, now, fresh)
     return Result.mapBoth(change(h, command), {
-      onFailure: ({ message }) => new NotDealt({ message: `${item.name} can't be scheduled, so nothing was: ${message}` }), onSuccess: (h) => ({ h, commands: [...commands, command] })
+      onFailure: ({ message }) => new NotDealt({ message: `${item.name} can't be scheduled, so nothing was: ${message}` }), onSuccess: (h): Scheduled => ({ h, commands: [...commands, command], items: [...items, now], covered })
     })
-  }), Result.succeed({ h, commands: [] }))
-  return Result.flatMap(each, (done) => told(h, done, { items, missing }))
+  }), Result.succeed({ h, commands: [], items: [], covered: [] }))
+  return Result.flatMap(each, (done) => told(h, done, missing))
 }
 
-const told = (h: Household, done: Scheduled, { items, missing }: Pick<ReturnType<typeof picked>, "items" | "missing">): Answering => {
-  const n = items.length, before = new Set(h.scheduling.items.map((i) => i.id)), tied = register(done.h.ledger).filter((r) => r.posting.settles && !before.has(r.posting.settles.item)).length, left = regularItems(done.h).length
+const told = (h: Household, done: Scheduled, missing: ReadonlyArray<string>): Answering => {
+  const { covered, items } = done, n = items.length, before = new Set(h.scheduling.items.map((i) => i.id)), tied = register(done.h.ledger).filter((r) => r.posting.settles && !before.has(r.posting.settles.item)).length, left = regularItems(done.h).length
   const text = [
     `Scheduled ${counted(n, "regular item")}: ${items.map((i) => inWords(h, i)).join("; ")}. ${counted(tied, "transaction is", "transactions are")} tied to ${n === 1 ? "it" : "them"}, so ${tied === 1 ? "it isn't" : "they aren't"} expected again.`,
     "The person can change or remove any of them on the app's Scheduled screen.",
+    ...(covered.length > 0 ? [`Not scheduled, because one of those has its transactions already: ${covered.map((i) => i.name).join(", ")}.`] : []),
     ...(missing.length > 0 ? [`Not among what was found, so not scheduled: ${missing.join(", ")}. It may be scheduled already; find_regular_items says what's left.`] : []),
     ...(left > 0 ? [`${counted(left, "more found item isn't", "more found items aren't")} scheduled.`] : []),
     ...(h.preferences.setupPending ? ["The first-run setup is still on screen in the app. The person finishes it there with Open Financy; what was scheduled here is kept."] : [])

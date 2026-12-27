@@ -22,6 +22,12 @@ export const regularItems = remembered((h: Household): ReadonlyArray<RegularItem
   })
 })
 
+/** One that was found before, as it's found now. Undefined when what was scheduled since has taken its rows. */
+export const stillFound = (h: Household, found: RegularItem): RegularItem | undefined => {
+  const rows = new Set(found.rows)
+  return regularItems(h).find((i) => i.flow.kind === found.flow.kind && i.rows.some((r) => rows.has(r)))
+}
+
 const scheduledAs = ({ amount, category, flow, matchText, name, schedule, varies, ...found }: RegularItem, id: ScheduledItemId): ScheduledItem => {
   const isEstimate = isEverydaySpending({ ...found, flow, schedule, varies })
   return {

@@ -5,7 +5,7 @@ import { isSure, type RegularItem } from "../../contexts/regularity/index.ts"
 import { type AccountId, type Day, type EntryId, Money, type RowId } from "../../shared-kernel/index.ts"
 import { mainAccount } from "../account-view.ts"
 import type { Fresh } from "../dealing.ts"
-import { regularItems, scheduleRegular } from "../regular-items.ts"
+import { regularItems, scheduleRegular, stillFound } from "../regular-items.ts"
 import { everydayAccount } from "./first-forecast.ts"
 
 /* What repeats, as the person has gone through it. A tick belongs to the transactions it was put on, as items are found again after each change. */
@@ -60,7 +60,10 @@ export const finish = (h: Household, found: ReadonlyArray<FoundItem>, { fresh, t
     const main = mainAccount(ready), everyday = everydayAccount(ready)
     const first = main && everyday?.kind === "chequing" && everyday.id !== main.id
       ? Result.getOrThrow(change(ready, { domain: "ledger", command: { kind: "moveAccount", account: everyday.id, onto: main.id } })) : ready
-    return found.filter((f) => f.isOn).reduce((so, { item }) => Result.getOrThrow(change(so, scheduleRegular(so, item, fresh()).command)), first)
+    return found.filter((f) => f.isOn).reduce((so, { item }) => {
+      const now = stillFound(so, item)
+      return now ? Result.getOrThrow(change(so, scheduleRegular(so, now, fresh()).command)) : so
+    }, first)
   }
   const account: Account = { id: fresh().id() as AccountId, name: "Chequing", kind: "chequing", known: { amount: Money.zero, day: today }, includeInCash: true, waitingForBalance: true }
   return Result.getOrThrow(change(ready, { domain: "ledger", command: { kind: "openAccount", account, entry: fresh().id() as EntryId } }))
