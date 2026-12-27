@@ -281,7 +281,8 @@ export const wealthsimpleClient = (kept: Session | undefined, { clock, cookie, f
       }
       if (isRefused(reply)) throw failed("Wealthsimple didn't allow reading this. Try again in a little while.")
       const found = at(reply.body, "data", ...path)
-      if (!isJson(found)) throw unexpected(errorIn(reply.body) ?? `${name} without its data`)
+      // With an error beside it, what came isn't all there is, and would take the place of what's known.
+      if (listAt(reply.body, "errors").length > 0 || !isJson(found) || !Array.isArray(found.edges)) throw unexpected(errorIn(reply.body) ?? `${name} without its data`)
       const edges = listAt(found, "edges"), next = textAt(found, "pageInfo", "endCursor")
       out.push(...edges.map((e) => at(e, "node")))
       if (at(found, "pageInfo", "hasNextPage") !== true || edges.length === 0) return out

@@ -1,11 +1,12 @@
 import { Result } from "effect"
 import { change, type Household, type HouseholdCommand, jobsOf } from "../../contexts/household/index.ts"
 import { type FeedItem, type HeldAccount, type InvestmentsCommand, type SyncRead, taxFiguresOf, useOf } from "../../contexts/investments/index.ts"
-import { accountPostings, type Category, type Ledger, type RecordedEntry, refiled, register, type RegisterRow, withoutOtherSide } from "../../contexts/ledger/index.ts"
+import { accountPostings, type Category, type Ledger, type RecordedEntry, refiled, register, type RegisterRow, registerRows, withoutOtherSide } from "../../contexts/ledger/index.ts"
 import { jobsIn } from "../../contexts/payroll/index.ts"
 import { type AccountId, type CategoryId, type Day, Days, type EntryId, Money, nameKey } from "../../shared-kernel/index.ts"
 import { type Dealing, type Dealt, doing, type Fresh, NotDealt, together } from "../dealing.ts"
 import { withRows } from "../import-file.ts"
+import { type MovedRow, withMovesJoined } from "../statement-entries.ts"
 import type { SignedIn } from "./wealthsimple.ts"
 
 /*
@@ -43,26 +44,33 @@ const syncedRows = (ledger: Ledger): ReadonlyMap<string, RegisterRow> =>
   new Map(register(ledger).flatMap((r) => (r.posting.bank?.fingerprint?.startsWith("ext|ws:") ? [[r.posting.bank.fingerprint.slice("ext|".length), r] as const] : [])))
 
 /** Rows from earlier that are read differently now: they're taken out, or become moves. One that a person filed stays as it is. */
-const putRight = ({ ledger }: Household, feed: ReadonlyArray<FeedItem>, { id }: Fresh): ReadonlyArray<HouseholdCommand> => {
-  const here = syncedRows(ledger), entries = new Map(ledger.entries.flatMap((e) => (e.kind === "recorded" ? [[e.id, e] as const] : [])))
+const putRight = (h: Household, feed: ReadonlyArray<FeedItem>, { id }: Fresh): ReadonlyArray<HouseholdCommand> => {
+  const { investments: { links }, ledger } = h
+  const here = syncedRows(ledger), linked = new Map(links.map((l) => [l.wealthsimple, l.account]))
+  const before = new Map(ledger.entries.flatMap((e) => (e.kind === "recorded" ? [[e.id, e] as const] : []))), now = new Map<EntryId, RecordedEntry | undefined>()
   const isUnfiled = (r: RegisterRow): boolean => r.category === undefined && r.posting.settles === undefined && r.parts.every((p) => p.category === undefined && p.line === undefined)
-  const so = feed.reduce<{ readonly revised: ReadonlyArray<RecordedEntry>; readonly removed: ReadonlyArray<EntryId> }>((so, item) => {
-    const r = here.get(idOf(item)), use = useOf(item), entry = r && entries.get(r.entry)
-    if (!r || !entry || !isUnfiled(r) || so.removed.includes(entry.id) || so.revised.some((e) => e.id === entry.id)) return so
+  // Two of them can be the sides of one entry, so each goes by what the one before made of it.
+  const moved = feed.flatMap((item): ReadonlyArray<MovedRow> => {
+    const was = here.get(idOf(item)), use = useOf(item), entry = was && (now.has(was.entry) ? now.get(was.entry) : before.get(was.entry))
+    const r = entry && registerRows(entry).find((x) => x.row === was?.row)
+    if (!entry || !r || !isUnfiled(r)) return []
     if (use === "leftOut") {
       const other = accountPostings(entry).find((p) => p.row !== r.row)
-      return other ? { ...so, revised: [...so.revised, withoutOtherSide(entry, other)] } : { ...so, removed: [...so.removed, entry.id] }
+      now.set(entry.id, other && withoutOtherSide(entry, other))
+      return []
     }
-    if (use !== "move" || r.isMove) return so
-    const moved = refiled(entry, r.row, { category: undefined, isMove: true })
-    return { ...so, revised: [...so.revised, { ...moved, postings: moved.postings.map((p) => {
+    if (use !== "move" || r.isMove) return []
+    const move = refiled(entry, r.row, { category: undefined, isMove: true })
+    now.set(entry.id, { ...move, postings: move.postings.map((p) => {
       if (p.to !== "account" || p.row !== r.row) return p
       const { awaitingReview: _, needsReview: __, ...posting } = p
       return posting
-    }) }] }
-  }, { revised: [], removed: [] })
-  const sides = so.revised.reduce((n, e) => n + accountPostings(e).length, 0), count = 2 * (sides + so.revised.length + so.removed.length)
-  return count === 0 ? [] : [{ domain: "ledger", command: { kind: "recordStatement", added: [], ...so, adjustments: Array.from({ length: count }, () => id() as EntryId) } }]
+    }) })
+    return [{ row: r.row, day: r.day, otherAccount: item.otherAccountID === undefined ? undefined : linked.get(item.otherAccountID) }]
+  })
+  const all = [...withMovesJoined(h, now, moved)], revised = all.flatMap(([, e]) => e ?? []), removed = all.flatMap(([id, e]) => (e ? [] : [id]))
+  // One for each account an entry was in, and is in now: two at the most.
+  return all.length === 0 ? [] : [{ domain: "ledger", command: { kind: "recordStatement", added: [], revised, removed, adjustments: Array.from({ length: 4 * all.length }, () => id() as EntryId) } }]
 }
 
 interface Brought { readonly commands: ReadonlyArray<HouseholdCommand>; readonly added: number; readonly toReview: number }

@@ -30,7 +30,7 @@ const isOneOf = (words: ReadonlyArray<string>) => (text: string): boolean => wor
 
 const neverHappened = has(["rejected", "cancelled", "canceled", "expired"])
 /** It went nowhere, or it's a kind of transfer that the feed lists a second time. */
-export const isDropped = ({ status, type }: Pick<FeedItem, "status" | "type">): boolean => type === "LEGACY_TRANSFER" || neverHappened(status)
+const isDropped = ({ status, type }: Pick<FeedItem, "status" | "type">): boolean => type === "LEGACY_TRANSFER" || neverHappened(status)
 
 /** Money out, for one that doesn't say which way it went. */
 export const isUsuallyOut = isOneOf(["WITHDRAWAL", "FEE", "SPEND", "INTEREST_CHARGE", "NON_RESIDENT_TAX"])
@@ -49,7 +49,7 @@ const isMoveType = isOneOf(["INTERNAL_TRANSFER", "ASSET_MOVEMENT", "LEGACY_INTER
 /** What becomes of it: nothing, money between accounts, income from investing, or a transaction like any other. */
 export type FeedUse = "leftOut" | "move" | "income" | "ordinary"
 export const useOf = ({ amount, currency, status, subType, type }: FeedItem): FeedUse =>
-  currency !== "CAD" || amount === 0 || hasntSettled(status) || staysInside(type) || isManagedMove(type) ? "leftOut"
+  isDropped({ status, type }) || currency !== "CAD" || amount === 0 || hasntSettled(status) || staysInside(type) || isManagedMove(type) ? "leftOut"
     : isGroupContribution(type) ? "move"
     : type === "INTEREST" || type === "DIVIDEND" ? "income"
     : isMoveType(type) || (type === "CREDIT_CARD" && subType === "PAYMENT") ? "move"
