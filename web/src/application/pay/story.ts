@@ -55,9 +55,9 @@ const taxWith = ({ pay, working: { soFar, tables, withholding } }: PayAhead, mor
 }
 
 /** Told once for each pay that's opened. Undefined when the day is no payday, or has its statement. */
-export const payStory = (h: Household, job: Job, payday: Day): PayStory | undefined => {
+export const payStory = (h: Household, job: Job, payday: Day, turn = 1): PayStory | undefined => {
   const deposit = depositOf(h, job), pays = paysThrough(h, job, Days.day(Days.civil(payday).year + 1, 2, 1))
-  const among = amongOthers(pays, payday)
+  const among = amongOthers(pays, payday, turn)
   if (!deposit || !among) return undefined
   const { before, it } = among, hundred = Money.cents(10_000), tax = it.working.withholding.incomeTax
   const room = roomLeft(h, Days.civil(it.pay.payDate).year), reach = reachOf(it, room === undefined ? undefined : room / 100)

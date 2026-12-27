@@ -1,15 +1,14 @@
 import { Result } from "effect"
-import { businessCalendar } from "../../contexts/calendar/index.ts"
 import { change, type Household, type HouseholdCommand, jobsOf } from "../../contexts/household/index.ts"
 import { afterBill, type AfterBill, isImported, register, type RegisterRow } from "../../contexts/ledger/index.ts"
 import {
-  comparedWithCalculator, employmentOn, grossOf, hasQPIP, isNear, isOnlyOneTime, type Job, nearDays, type PayLineKind, type PayStatement, paydayStatement
+  comparedWithCalculator, employmentOn, grossOf, hasQPIP, isNear, isOnlyOneTime, type Job, type PayLineKind, type PayStatement
 } from "../../contexts/payroll/index.ts"
-import { occurrences, type ScheduledItem } from "../../contexts/scheduling/index.ts"
-import { Days, type EntryId, Money, nameKey, type PartId } from "../../shared-kernel/index.ts"
+import type { ScheduledItem } from "../../contexts/scheduling/index.ts"
+import { type Day, Days, type EntryId, Money, nameKey, type PartId } from "../../shared-kernel/index.ts"
 import { type Dealt, type Fresh, NotDealt } from "../dealing.ts"
 import { asLines } from "../expected-bills.ts"
-import { bonusOf, isRegularPay } from "./deposits.ts"
+import { bonusOf, paysNear, regularPayFor } from "./deposits.ts"
 import { depositOf, payCharges, payRoles, paysThrough } from "./job-pays.ts"
 import { adding, jobFor, paysIn, unusedDeposits } from "./jobs.ts"
 
@@ -82,12 +81,15 @@ const depositAlready = (h: Household, job: Job, s: PayStatement, { id }: Fresh):
   if (isOnlyOneTime(s)) {
     const known = near.find((r) => isWhole(r) && r.posting.settles && r.posting.settles.nominal === undefined)
     // For no payday, also one that was taken for one before anybody knew. Not the regular pay beside it, when that's as much.
-    const found = near.find((r) => isWhole(r) && bonusOf(job, r) === s && (r.posting.settles?.nominal === undefined || !isRegularPay(h, job, r, r.posting.settles.nominal, s)))
+    const found = near.find((r) => isWhole(r) && bonusOf(job, r) === s && (r.posting.settles?.nominal === undefined || !regularPayFor(h, job, r, s, ({ nominal }) => nominal === r.posting.settles?.nominal)))
     return afterBill(charged, { known, isEstimate: false, found }, { settles: { item: item.id }, category })
   }
-  const nominal = occurrences(item.schedule, Days.addDays(s.payDate, -2 * nearDays), Days.addDays(s.payDate, 2 * nearDays), businessCalendar(h.daysOff))
-    .filter((o) => paydayStatement(job, o.actual) === s).toSorted((a, b) => Math.abs(a.actual - s.payDate) - Math.abs(b.actual - s.payDate))[0]?.nominal
-  const known = near.find((r) => isWhole(r) && r.posting.settles?.nominal !== undefined) ?? near.find((r) => nominal !== undefined && r.posting.settles?.nominal === nominal)
+  const pays = paysNear(h, job, s.payDate), nominal = pays.find((p) => p.pay === s)?.payday
+  const paydayOf = (r: RegisterRow): Day | undefined => r.posting.settles?.nominal
+  // A payday with a statement of its own has its own deposit too.
+  const isTaken = (day: Day): boolean => pays.some((p) => p.payday === day && !p.working && p.pay !== s)
+  const its = near.filter((r) => nominal !== undefined && paydayOf(r) === nominal)
+  const known = its.find(isWhole) ?? near.find((r) => { const day = paydayOf(r); return isWhole(r) && day !== undefined && !isTaken(day) }) ?? its[0]
   const by = known?.posting.settles?.nominal, isEstimate = known !== undefined && !isImported(known.posting) && by !== undefined && known.posting.isEstimated === true
   return afterBill(charged, { known, isEstimate, found: near.find((r) => isWhole(r) && !r.posting.settles && !bonusOf(job, r) && (!known || isImported(r.posting))) }, {
     settles: { item: item.id, ...(nominal === undefined ? {} : { nominal }) }, category
