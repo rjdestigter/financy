@@ -1,7 +1,7 @@
 import { Match, Result, Schema } from "effect"
 import { type Cents, type Day, Days, type EntryId, type Moment, Money, type PartId, type ScheduledItemId } from "../../shared-kernel/index.ts"
 import type { BusinessCalendar } from "../calendar/index.ts"
-import { problemWithAmount, problemWithDates, timesAYear } from "../scheduling/index.ts"
+import { occurrences, problemWithAmount, problemWithDates, timesAYear } from "../scheduling/index.ts"
 import { type HeldBalance, heldDay, knownDay, withBalance } from "./balance.ts"
 import { payoffSchedule } from "./payoff-schedule.ts"
 import { dailyRate, type ExtraPlan, type Mortgage, paymentOn, type RegularPayment } from "./terms.ts"
@@ -57,6 +57,9 @@ export const uncoveredPayment = (m: Mortgage, calendar: BusinessCalendar): { rea
   }).filter(({ payment }, i, all) => all[i - 1]?.payment !== payment)
   return started.find(({ interest, payment }) => payment.amount - payment.taxPortion <= interest)
 }
+
+/** How far ahead the next regular payment is looked for: a yearly one, moved for a holiday. */
+const nextPaymentMonths = 13
 
 /**
  * The first regular payment day on or after a day. One that's made earlier for a holiday is made, and counted, on the earlier day, so a new

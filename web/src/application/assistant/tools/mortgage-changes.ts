@@ -57,7 +57,7 @@ const problem = ({ asOf, balance, payment, paymentFrom, prepaymentLimit, propert
 const balanceSent = (h: Household, m: Mortgage, { asOf: known, balance: owed }: Changing, { fresh, today }: Asked): Found<ReadonlyArray<One>> => {
   if (owed === undefined || known === undefined) return Result.succeed([])
   // By the day it's known, not the payment day it's held as of, which is earlier.
-  if (known < knownDay(m, businessCalendar(h.daysOff))) return refuse(`The app has a newer balance than ${mediumDate(known)} already. Give one as of then or later.`)
+  if (known < knownDay(m)) return refuse(`The app has a newer balance than ${mediumDate(known)} already. Give one as of then or later.`)
   const command: MortgageCommand = { kind: "setBalance", owed, known, today, setAt: fresh.now, adjustment: fresh.id() as EntryId }
   const shown = (of: Household) => {
     const a = of.mortgage && findAccount(of.ledger, of.mortgage.accountID)
@@ -148,7 +148,7 @@ const update = (given: Changing, asked: Asked) => Result.gen(function*() {
   const all = [...balance, ...terms, ...payments, ...extras], { mortgage: now } = yield* after(all)
 
   // One that doesn't cover its interest never pays anything off: a figure was misread.
-  const short = given.balance === undefined && given.payment === undefined ? undefined : uncoveredPayment(now, businessCalendar(h.daysOff)), interest = interestPerPayment(now)
+  const short = given.balance === undefined && given.payment === undefined ? undefined : uncoveredPayment(now, businessCalendar(h.daysOff))?.payment, interest = interestPerPayment(now)
   if (short && interest !== undefined) {
     // The interest is told only of a balance that was sent, and a payment only when it's the one that was, or with reading on.
     const isSent = short.from === from && short.amount === given.payment
