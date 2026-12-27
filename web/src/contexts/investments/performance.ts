@@ -7,8 +7,9 @@ import { addedUp, inOrder, type PeriodReturn, reportYear, returnOver } from "./r
 
 export interface Performance {
   readonly value: Cents
-  readonly netDeposits: Cents
-  readonly growth: Cents
+  /** Missing where Wealthsimple hasn't said what was put in, and so is the growth. */
+  readonly netDeposits: Cents | undefined
+  readonly growth: Cents | undefined
   /** Against what's been put in. Missing once as much was taken out. */
   readonly growthRate: number | undefined
   readonly thisYear: PeriodReturn | undefined
@@ -43,10 +44,16 @@ export const histories = ({ accounts, history = [] }: WealthsimpleLink, syncedOn
 /** Everything's worth and what was put in, over time. */
 export const wholeHistory = (link: WealthsimpleLink, syncedOn: Day | undefined): ReadonlyArray<HistoryPoint> => addedUp(histories(link, syncedOn).map((h) => h.points))
 
-const performance = (value: Cents, netDeposits: Cents, points: ReadonlyArray<HistoryPoint>, today: Day): Performance => {
-  const growth = Money.subtract(value, netDeposits)
+/** What all of them come to. One that isn't known leaves the whole unknown. */
+const allKnown = (amounts: ReadonlyArray<Cents | undefined>): Cents | undefined => {
+  const known = amounts.filter((c) => c !== undefined)
+  return known.length === amounts.length ? Money.sum(known) : undefined
+}
+
+const performance = (value: Cents, netDeposits: Cents | undefined, points: ReadonlyArray<HistoryPoint>, today: Day): Performance => {
+  const growth = netDeposits === undefined ? undefined : Money.subtract(value, netDeposits)
   return {
-    value, netDeposits, growth, growthRate: netDeposits > 0 ? growth / netDeposits : undefined,
+    value, netDeposits, growth, growthRate: growth !== undefined && netDeposits !== undefined && netDeposits > 0 ? growth / netDeposits : undefined,
     thisYear: returnOver(points, Days.day(Days.civil(today).year, 1, 1), today), lastYear: returnOver(points, Days.addDays(today, -reportYear), today)
   }
 }
@@ -54,7 +61,7 @@ const performance = (value: Cents, netDeposits: Cents, points: ReadonlyArray<His
 /** An account that's empty now, or gone, still counts in the whole: what it made or lost is the household's. */
 export const performances = (link: WealthsimpleLink, today: Day, syncedOn: Day | undefined): Performances => {
   const weeks = new Map(histories(link, syncedOn).map((h) => [h.accountID, h.points])), pointsOf = (a: HeldAccount) => weeks.get(a.id) ?? []
-  const putIn = (a: HeldAccount): Cents => a.netDeposits ?? pointsOf(a).at(-1)?.netDeposits ?? Money.zero
+  const putIn = (a: HeldAccount): Cents | undefined => a.netDeposits ?? pointsOf(a).at(-1)?.netDeposits
   const counted = link.accounts.filter(isInvested), open = counted.filter((a) => (a.value ?? 0) !== 0), emptied = counted.filter((a) => a.value === 0 && weeks.has(a.id))
   const gone = [...weeks].filter(([id]) => !link.accounts.some((a) => a.id === id)).map(([, points]) => points)
   const each = open.map((account) => ({ account, ...performance(account.value ?? Money.zero, putIn(account), pointsOf(account), today) })).toSorted((a, b) => b.value - a.value)
@@ -62,7 +69,7 @@ export const performances = (link: WealthsimpleLink, today: Day, syncedOn: Day |
   return {
     each,
     together: isOne ? undefined : performance(
-      Money.sum(each.map((p) => p.value)), Money.sum([...[...open, ...emptied].map(putIn), ...gone.map((points) => points.at(-1)?.netDeposits ?? Money.zero)]),
+      Money.sum(each.map((p) => p.value)), allKnown([...[...open, ...emptied].map(putIn), ...gone.map((points) => points.at(-1)?.netDeposits ?? Money.zero)]),
       addedUp([...[...open, ...emptied].map(pointsOf), ...gone]), today
     )
   }

@@ -40,7 +40,7 @@ export interface InvestmentReport {
 
 const reportOf = (h: Household, link: WealthsimpleLink, today: Day, syncedOn: Day | undefined): InvestmentReport => {
   const { each, together } = performances(link, today, syncedOn), holdings = holdingsOf(link), named = new Map(link.accounts.map((a) => [a.id, nameOf(h, a)]))
-  const byAccount = Map.groupBy(register(h.ledger), (r) => r.account), rowsOf = (a: HeldAccount) => { const id = keptBy(h, a); return ((id && byAccount.get(id)) ?? []).map(activity) }
+  const byAccount = Map.groupBy(register(h.ledger), (r) => r.account), rowsOf = (a: HeldAccount) => { const id = keptBy(h, a); return ((id && byAccount.get(id)) ?? []).filter(isSynced).map(activity) }
   return {
     whole: together ?? each[0],
     rows: [
@@ -84,11 +84,12 @@ export const activitySince = (h: Household, year: number): Day | undefined => {
 export interface Room { readonly room: Cents | undefined; readonly used: Cents; readonly left: Cents | undefined }
 export interface ContributionRoom { readonly rrsp: Room; readonly tfsa: Room; readonly takenOut: Cents; readonly hasPay: boolean }
 
+/** A limit of $0 for an RRSP is one that isn't known, as on Pay. */
 const roomOf = (room: Cents | undefined, used: Cents): Room => ({ room, used, left: room === undefined ? undefined : Money.subtract(room, used) })
 export const contributionRoom = (h: Household, year: number): ContributionRoom => {
   const [main] = jobsIn(h.payroll), link = h.investments.wealthsimple, figures = taxFiguresOf(link, year)
   return {
-    rrsp: roomOf(main?.rrspRoomYear === year ? main.rrspRoom : undefined, rrspUsed(h, year)),
+    rrsp: roomOf(main?.rrspRoomYear === year ? main.rrspRoom || undefined : undefined, rrspUsed(h, year)),
     tfsa: roomOf(link?.tfsaRoomYear === year ? link.tfsaRoom : undefined, figures?.tfsaContributions ?? Money.zero),
     takenOut: figures?.tfsaWithdrawals ?? Money.zero, hasPay: main !== undefined
   }
