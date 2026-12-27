@@ -41,7 +41,7 @@ const isSaving = (h: Household): ((item: ScheduledItem) => boolean) => {
 export const openEndedSpending = (h: Household, plan: RetirementPlan, today: Day): Cents => {
   const through = Days.addDays(Days.addMonths(today, 12), -1), stop = Days.latest(retireDay(plan), today), calendar = businessCalendar(h.daysOff), size = sizeOf(h, through), inflation = inflationOf(h)
   const items = h.scheduling.items.filter((i) => i.flow.kind === "expense" && isOpenEnded(i) && i.schedule.start < stop && !plan.homeSale?.stops.includes(i.id))
-  const year = items.flatMap((i) => itemOccurrences(i, today, through, calendar).map((o) => size(i, o.nominal)?.amount ?? scheduledAmount(i, o.nominal, inflation)))
+  const year = items.flatMap((i) => itemOccurrences(i, today, through, calendar).map((o) => size(i, o)?.amount ?? scheduledAmount(i, o.nominal, inflation)))
   return Money.cents(Math.trunc(Money.sum(year) / 12))
 }
 

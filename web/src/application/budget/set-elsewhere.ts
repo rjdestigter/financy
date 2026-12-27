@@ -31,7 +31,7 @@ const ofBills = remembered((h: Household) => {
   return (month: Day): Amounts => summed(items.flatMap((item) => itemOccurrences(item, Days.addDays(month, -furthestMove), Days.addDays(lastDayOf(month), furthestMove), calendar)
     .filter((o) => o.actual >= month && o.actual <= lastDayOf(month) && !settled.isSkipped(item.id, o))
     .flatMap((o): ReadonlyArray<Part> => {
-      const of = size(item, o.nominal)
+      const of = size(item, o)
       if (!of) return []
       const charges = of.charges ?? []
       return [...charges.map((c): Part => [c.category ?? item.category, c.amount]), [item.category, Money.subtract(of.amount, Money.sum(charges.map((c) => c.amount)))]]

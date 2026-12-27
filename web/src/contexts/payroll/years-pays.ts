@@ -24,8 +24,8 @@ export interface AmongOthers {
 }
 
 /** The pay ahead of a payday. Undefined for one with its statement, or a day that's no payday. */
-export const amongOthers = (pays: ReadonlyArray<JobPay>, payday: Day): AmongOthers | undefined => {
-  const it = pays.filter(isAhead).find((p) => p.payday === payday)
+export const amongOthers = (pays: ReadonlyArray<JobPay>, payday: Day, turn = 1): AmongOthers | undefined => {
+  const it = pays.filter(isAhead).find((p) => p.payday === payday && p.turn === turn)
   if (!it) return undefined
   const paydays = pays.filter((p) => p.payday !== undefined), year = pays.filter((p) => yearOf(p) === yearOf(it))
   return { it, before: paydays[paydays.indexOf(it) - 1], year, after: year.slice(year.indexOf(it) + 1), next: pays.find((p) => yearOf(p) === yearOf(it) + 1) }

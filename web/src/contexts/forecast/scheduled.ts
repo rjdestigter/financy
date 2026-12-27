@@ -3,7 +3,7 @@ import type { BusinessCalendar } from "../calendar/index.ts"
 import type { Account, RegisterRow } from "../ledger/index.ts"
 import { extraPaid, extraRow, type Mortgage, type MortgageSplit, paymentOn, type PayoffSchedule, regularPaid, type RegularPaymentMade } from "../mortgage/index.ts"
 import {
-  type ItemOccurrence, itemOccurrences, occurrenceKey, occurrences, type ScheduledItem, scheduledAmount, type Settlements
+  type ItemOccurrence, itemOccurrences, occurrenceKey, occurrences, type PaymentOn, type ScheduledItem, scheduledAmount, type Settlements
 } from "../scheduling/index.ts"
 import type { Charge, ForecastItem, Source } from "./item.ts"
 import { net, take } from "./money-out.ts"
@@ -188,7 +188,7 @@ export interface WorkedOut {
   readonly alongside?: { readonly name: string; readonly detail: string; readonly account: AccountId; readonly amount: Cents }
 }
 /** A place for pay worked out from a job, and for bills that came. Undefined leaves the item's own amount. */
-export type SizeOf = (item: ScheduledItem, nominal: Day) => WorkedOut | undefined
+export type SizeOf = (item: ScheduledItem, payment: PaymentOn) => WorkedOut | undefined
 
 const flowOf = ({ flow }: ScheduledItem, size: Cents): Pick<Expected, "account" | "amount" | "to" | "isTransfer"> =>
   flow.kind === "income"
@@ -213,7 +213,7 @@ const ofItems = (
 ): ReadonlyArray<Outcome | undefined> =>
   items.filter((i) => i.isActive && i.sizing === undefined).flatMap((item) =>
     itemOccurrences(item, firstArrival(c, item), c.through, c.calendar).filter((o) => !hasEnded(c, item.id, o.actual)).flatMap((o) => {
-      const own = sizeOf(item, o.nominal)
+      const own = sizeOf(item, o)
       const size = own?.amount ?? scheduledAmount(item, o.nominal, inflation)
       // A row that stands for it says what really left.
       const beside = alongside(c, o, item.id, own?.alongside)
