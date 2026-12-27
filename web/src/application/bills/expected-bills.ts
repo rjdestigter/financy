@@ -1,4 +1,4 @@
-import { billsByPayment, type Charge, expectedBills, fitted, pricedOn, typicalBill } from "../../contexts/billing/index.ts"
+import { billsByPayment, type BillTemplate, type Charge, estimate, expectedBills, fitted, grownBy, pricedOn, typicalBill } from "../../contexts/billing/index.ts"
 import type { SizeOf } from "../../contexts/forecast/index.ts"
 import { type Household, schedulingFacts } from "../../contexts/household/index.ts"
 import type { TypedLine } from "../../contexts/ledger/index.ts"
@@ -22,6 +22,12 @@ export const comesFromBills = (h: Household, { id }: Pick<ScheduledItem, "id">):
 export const riseOf = (h: Household, { id, rises }: Pick<ScheduledItem, "id" | "rises">): Rise | undefined => {
   const priced = byItem(h).get(id)?.priced
   return rises && priced !== undefined ? { ...rises, from: Days.latest(rises.from, priced) } : rises
+}
+
+/** What the bill for a payment is likely to be, with prices grown as the forecast has them, also when one came for it. */
+export const likelyCharges = (h: Household, item: ScheduledItem, template: BillTemplate, nominal: Day, inflation: number): ReadonlyArray<Charge> => {
+  const rises = riseOf(h, item)
+  return grownBy(rises ? riseFactor(rises, nominal, inflation) : 1, estimate(template, nominal))
 }
 
 /** About what one payment of it comes to, over the year ahead. Undefined when it isn't worked out from bills. */

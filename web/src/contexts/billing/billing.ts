@@ -2,7 +2,7 @@ import { Match, Result } from "effect"
 import { type CategoryId, type Day, Days, type PartId, type ScheduledItemId } from "../../shared-kernel/index.ts"
 import type { BusinessCalendar } from "../calendar/index.ts"
 import type { Schedule } from "../scheduling/index.ts"
-import { type Bill, type Biller, type BillTemplate, hasTemplate } from "./bill.ts"
+import { type Bill, type Biller, type BillTemplate, hasTemplate, mostUsed } from "./bill.ts"
 import { isEstimable } from "./estimate.ts"
 import { fitted } from "./fitting.ts"
 import { BillingRefusal, broughtBack, changedTemplate, type TemplateChange } from "./template.ts"
@@ -35,6 +35,7 @@ const problemWithBill = (bill: Bill, { received = [] }: Biller): string | undefi
   const was = received.find((b) => b.id === bill.id)
   return bill.lines.length === 0 ? "A bill has at least one line."
     : bill.readings.some((r) => !Number.isFinite(r.amount)) ? "Type a number for what was used."
+    : [...bill.readings.map((r) => r.amount), ...bill.lines.map((l) => l.quantity ?? 0)].some((n) => Math.abs(n) > mostUsed) ? `Something used is past ${mostUsed.toLocaleString("en-CA")}. Check it.`
     : bill.readings.some((r) => r.amount < 0) ? "Use can't be less than zero."
     : bill.from !== undefined && bill.to !== undefined && bill.to < bill.from ? "Its period ends before it starts."
     : was?.date !== bill.date && received.some((b) => b.date === bill.date) ? `There's a bill from ${Days.mediumDate(bill.date)} already. Change that one instead.` : undefined
