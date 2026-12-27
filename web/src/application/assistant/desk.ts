@@ -157,7 +157,11 @@ export const openDesk = ({ callForAttention, dayOf, fresh, keepDocument, learnsR
   let before: Promise<unknown> = Promise.resolve()
   /** One at a time, so each is answered from what the one before left. */
   const inTurn = (work: () => Promise<Said>): Promise<Said> => {
-    const mine = before.then(work).catch((e: unknown) => no(`Financy couldn't do that. (${e instanceof Error ? e.message : String(e)})`))
+    const mine = before.then(work).catch((e: unknown) => {
+      // What went wrong can have a figure in it, so it's for whoever looks into it, not for the assistant.
+      console.error(e)
+      return no("Financy couldn't do that, because something went wrong in the app itself.")
+    })
     before = mine
     return mine
   }
