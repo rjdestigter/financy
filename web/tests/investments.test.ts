@@ -162,6 +162,9 @@ describe("what was paid and charged", () => {
     expect([fees.slice(-1), [row("2026-11-20", "Interest", 1)]].map((rows) => yearlyFeeRate(one, points, rows, today, d("2026-11-01")))).toEqual([undefined, undefined])
     // From before the year, or for an account opened since, nothing is missing.
     expect(yearlyFeeRate(one, points, fees, today, d("2020-01-01"))).toBe(yearlyFeeRate(one, points, fees, today))
+    // None yet in an account that's just open says nothing. A fee it did have is told.
+    const isNew = history("managed", at("2026-11-13", 10_000, 10_000), at("2026-12-04", 10_000, 10_000))
+    expect(yearlyFeeRate(one, isNew, [row("2026-11-13", "Deposit", 10_000)], today)).toBeUndefined()
     const young = history("managed", at("2026-10-02", 10_000, 10_000), at("2026-12-04", 10_000, 10_000))
     expect(yearlyFeeRate(one, young, fees.slice(-1), today, d("2026-06-01"))).toBe(yearlyFeeRate(one, young, fees.slice(-1), today))
   })
