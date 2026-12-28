@@ -25,6 +25,10 @@ test("from two downloads to the next six weeks, and then to what's left to do", 
   await press(page, "Continue")
   await expect(heading(page)).toBeFocused()
   await expect(page.getByRole("checkbox")).toHaveCount(4)
+  // Only the step scrolls, not the page around it too.
+  await page.setViewportSize({ width: 1280, height: 300 })
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(300)
+  await page.setViewportSize({ width: 1280, height: 720 })
   await expect(page.getByRole("status")).toContainText("4 of 4 will be scheduled.")
   await page.getByText("Prairie Mobile").click()
   await expect(page.getByRole("status")).toContainText("3 of 4 will be scheduled.")
