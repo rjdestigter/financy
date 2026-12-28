@@ -75,3 +75,15 @@ test("today's row stays clear of what's fixed at the top, also on a very low scr
   }))
   expect(row).toBeGreaterThanOrEqual(over - 1)
 })
+
+test("a section is made at the end of the sidebar, and an account put in it", async ({ page }) => {
+  const sidebar = await openSidebar(page)
+  await sidebar.getByRole("button", { name: "New section" }).tap()
+  await page.getByRole("textbox", { name: "Name" }).fill("Savings")
+  await page.getByRole("button", { name: "Add", exact: true }).tap()
+  await sidebar.locator(".place", { hasText: "Wealthsimple Cash" }).locator(".place-menu").tap()
+  await page.getByRole("menuitem", { name: "Move to Savings" }).tap()
+  await expect(sidebar.getByRole("list", { name: "Savings" }).locator(".name")).toHaveText(["Wealthsimple Cash"])
+  await sidebar.getByRole("button", { name: "New section" }).scrollIntoViewIfNeeded()
+  await expect(sidebar.getByRole("button", { name: "New section" })).toBeInViewport({ ratio: 1 })
+})
