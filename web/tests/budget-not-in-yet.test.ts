@@ -91,6 +91,11 @@ describe("what the statements don't reach", () => {
     expect([b.received, b.expected, b.unfiledSpent, b.fixed, b.scheduled]).toEqual([$(3100), $(1000), $(1500), $(0), $(0)])
   })
 
+  it("a small deposit under the pay's category doesn't stand for the pay", () => {
+    const { h } = home("2026-12-12", { entries: ({ chequing, salary }) => [imported(paid(chequing, 200, "2026-12-11", salary)), paid(chequing, 50, "2026-12-14", salary)] })
+    for (const today of ["2026-12-14", "2026-12-22", "2026-12-28"]) expect(month(h, today).expected, today).toBe($(4000))
+  })
+
   it("an account that's kept by hand since one import years ago has nothing to wait for, and its closed months don't move", () => {
     const { h } = home("2026-09-10", { entries: ({ chequing, salary }) => ["2026-10-15", "2026-11-15", "2026-12-15"].map((day) => paid(chequing, 3200, day, salary)) })
     expect(statementsThrough(h, d("2026-12-28")).size).toBe(0)
@@ -132,6 +137,13 @@ describe("whether a month is all in", () => {
   it("waits for chequing and cards, and for nothing that isn't used or that's typed in", () => {
     expect(names(withCards())).toEqual(["Chequing", "Visa"])
     expect(names(home("2026-12-07", { isTyped: true }).h)).toEqual([])
+  })
+
+  it("a card's payment that came with the chequing account's file doesn't make the card kept by hand", () => {
+    const h = withCards(), [chequing] = h.ledger.accounts, visa = h.ledger.accounts.find((a) => a.name === "Visa")!, payment = paid(chequing!, -90, "2027-01-20")
+    const [out] = (payment as unknown as { postings: ReadonlyArray<object> }).postings
+    const move = { ...payment, postings: [{ ...out, bank: { fingerprint: "made-up" } }, { ...out, id: crypto.randomUUID(), account: visa.id, amount: $(90) }] } as unknown as typeof payment
+    expect(statementsThrough({ ...h, ledger: { ...h.ledger, entries: [...h.ledger.entries, move] } }, d("2027-01-25")).get(visa.id)).toBe(d("2026-12-05"))
   })
 
   it("in the month at hand, only more than a week behind is worth a word, and a later month has nothing to wait for", () => {

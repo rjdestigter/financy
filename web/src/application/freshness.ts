@@ -62,11 +62,13 @@ const keptByHandAfter = 38
  * that was typed in says nothing of what happened before it. An account that's kept by hand isn't here: what isn't in it wasn't made.
  */
 export const statementsThrough = (h: Household, today: Day): ReadonlyMap<AccountId, Day> => {
-  const newest = newestImported(h, today), typed = new Map<AccountId, Day>()
-  for (const r of register(h.ledger)) if (!isImported(r.posting) && r.posting.settles === undefined && r.day <= today) typed.set(r.account, Days.latest(typed.get(r.account) ?? r.day, r.day))
+  const newest = newestImported(h, today), typed = new Map<AccountId, Day>(), rows = register(h.ledger)
+  // The other side of a move that a file brought, such as a card's payment, wasn't typed in.
+  const brought = new Set(rows.filter((r) => isImported(r.posting)).map((r) => r.entry))
+  for (const r of rows) if (!brought.has(r.entry) && r.posting.settles === undefined && r.day <= today) typed.set(r.account, Days.latest(typed.get(r.account) ?? r.day, r.day))
   return new Map(h.ledger.accounts.filter((a) => downloadsStatements(h, a)).flatMap((a) => {
-    const { known: { day, setAt } } = a, brought = setAt !== undefined && day <= today && h.importing.history.some((r) => r.date === setAt && wasIn(r, a)) ? day : undefined
-    const rows = newest.get(a.id), through = rows === undefined ? brought : Days.latest(rows, brought ?? rows)
+    const { known: { day, setAt } } = a, filed = setAt !== undefined && day <= today && h.importing.history.some((r) => r.date === setAt && wasIn(r, a)) ? day : undefined
+    const last = newest.get(a.id), through = last === undefined ? filed : Days.latest(last, filed ?? last)
     return through === undefined || (typed.get(a.id) ?? through) - through > keptByHandAfter ? [] : [[a.id, through] as const]
   }))
 }

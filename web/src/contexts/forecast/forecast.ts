@@ -223,10 +223,15 @@ const mortgageIn = (input: Pick<ForecastInput, "calendar" | "ledger" | "mortgage
   }
 }
 
-/** A row that says nothing of which payment it is, and could be this one: the same amount, or pay of another amount under the same category. */
-const couldBe = (i: ForecastItem, due: Day) => (r: RegisterRow): boolean =>
-  r.posting.settles === undefined && r.account === i.account && Math.abs(r.day - due) <= lateFor
-  && (r.amount === i.amount || (i.amount > 0 && r.amount > 0 && i.category !== undefined && r.parts.some((p) => p.category === i.category)))
+/** Pay differs from one time to the next, though not by more than this many times. */
+const paySwings = 2
+
+/** The row that says nothing of which payment it is and could best be this one: the same amount, or else pay of about its size under the same category. */
+const rowOf = (i: ForecastItem, rows: ReadonlyArray<RegisterRow>): RegisterRow | undefined => {
+  const near = rows.filter((r) => r.account === i.account && Math.abs(r.day - i.day) <= lateFor).toSorted((a, b) => Math.abs(a.day - i.day) - Math.abs(b.day - i.day))
+  const isItsPay = (r: RegisterRow): boolean => r.amount * paySwings >= i.amount && r.amount <= i.amount * paySwings && r.parts.some((p) => p.category === i.category)
+  return near.find((r) => r.amount === i.amount) ?? (i.amount > 0 && i.category !== undefined ? near.find(isItsPay) : undefined)
+}
 
 /** Statements that stopped longer ago than this say nothing of what's going on now, so a payment isn't waited for that long after them. */
 const waitedFor = 62
@@ -249,8 +254,8 @@ export const notInYet = (
   }).toSorted((a, b) => a.day - b.day)
   // Each row is only ever one payment.
   return unseen.reduce<{ readonly rows: ReadonlyArray<RegisterRow>; readonly left: ReadonlyArray<ForecastItem> }>((so, i) => {
-    const at = so.rows.findIndex(couldBe(i, i.day))
-    return at < 0 ? { ...so, left: [...so.left, i] } : { ...so, rows: so.rows.toSpliced(at, 1) }
+    const row = rowOf(i, so.rows)
+    return row === undefined ? { ...so, left: [...so.left, i] } : { ...so, rows: so.rows.filter((r) => r !== row) }
   }, { rows: c.rows.filter((r) => r.day >= from - lateFor && r.posting.settles === undefined), left: [] }).left
 }
 
