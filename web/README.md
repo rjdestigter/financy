@@ -28,7 +28,8 @@ neither. `FINANCY_MENU_BAR=1` shows what's safe to spend in the menu bar for a t
 
 `npm run pack:desktop` makes `dist/packed/Financy-Desktop-<version>-…`: a disk image on a Mac (Apple silicon and Intel in
 one), an installer on Windows, and a package (deb) and an AppImage on Linux. `npm run e2e:packed` then tries the packed app. Publishing a release
-does both on all three and attaches them ([desktop.yml](../.github/workflows/desktop.yml)), with the release's version.
+does both on all three and attaches them ([desktop.yml](../.github/workflows/desktop.yml)), with the release's version. Run by
+hand without a tag, it packs and tries a branch, and keeps the files with the run for two weeks.
 
 It's called **Financy Desktop**, so that installing it doesn't replace the old Mac app, and keeps its household somewhere else. It
 isn't signed with a bought certificate:

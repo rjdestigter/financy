@@ -2,7 +2,8 @@ name: Desktop release
 
 # When a release is published (gh release create, or on the Releases page): packs the desktop app from web/ on a Mac, on
 # Windows and on Linux, installs and tries each packed app, and attaches it to the release as Financy-Desktop-<version>-<system>.
-# Run by hand (Run workflow) with a release's tag to pack or attach them again.
+# Run by hand (Run workflow) with a release's tag to pack or attach them again. Without a tag it packs the branch that's
+# picked, to try what isn't released yet: the apps are kept with the run for two weeks.
 # On a pull request that changes how it's packed, the same is done but for attaching: the apps are kept with the run.
 # None of them is signed with a bought certificate, so a Mac and Windows ask before opening one (web/README.md).
 
@@ -12,8 +13,8 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: The release's tag, e.g. v0.8
-        required: true
+        description: The release's tag, e.g. v0.8. Empty to only pack this branch.
+        required: false
   pull_request:
     paths:
       - .github/workflows/desktop.yml
@@ -130,7 +131,7 @@ jobs:
   # Apart from the packing, so that nothing from npm runs where the release can be changed.
   attach:
     name: Attach to the release
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
     needs: pack
     runs-on: ubuntu-24.04
     timeout-minutes: 10
