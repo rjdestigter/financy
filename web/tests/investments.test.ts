@@ -171,6 +171,17 @@ describe("what's held", () => {
     expect([managed.map((a) => a.id), cash]).toEqual([["m"], $(300)])
     expect(mix.map((m) => m.kind)).toEqual(["Managed portfolios", "Cash and savings"])
   })
+  it("counts a group plan with nothing listed as invested, not as cash (#476)", () => {
+    const own = [account("group-1", "GROUP_RRSP", 5000), account("cash", "CASH", 200), account("s", "SELF_DIRECTED_TFSA", 100)]
+    const { cash, group, mix, total } = holdingsOf(linkOf(own))
+    expect([group.map((a) => a.id), cash, total]).toEqual([["group-1"], $(300), $(5300)])
+    expect(mix.map((m) => [m.kind, m.value])).toEqual([["Group plans", $(5000)], ["Cash and savings", $(300)]])
+    // Once its holdings are listed they're told one by one, and what they don't account for is cash.
+    const listed = holdingsOf(linkOf(own, { holdings: [holding("group-1", "FUND", 4900)] }))
+    expect([listed.group, listed.cash, listed.total]).toEqual([[], $(400), $(5300)])
+    // A managed one is told as that, once.
+    expect(holdingsOf(linkOf([account("group-2", "MANAGED_GROUP_RRSP", 5000)]))).toMatchObject({ managed: [{ id: "group-2" }], group: [], cash: 0, total: $(5000) })
+  })
   const place = (...held: ReadonlyArray<Holding>) => inOnePlace({ each: holdingsOf(linkOf([], { holdings: held })).each, total: $(10_000) }).map(inOnePlaceSays)
   const stock = (symbol: string, value: number, more: Partial<Holding> = {}) => holding("a", symbol, value, { securityType: "EQUITY", ...more })
   it("says when one thing is more than its share, not when it's just that (RI-79, UB-28)", () => {
@@ -199,8 +210,9 @@ describe("the household's investments", () => {
     expect(r.history.at(-1)!.value).toBe(r.whole!.value)
     // Its RRSP's holdings come to a cent more than it's worth, each being rounded.
     expect(r.holdings.total).toBe(r.whole!.value + 1)
-    expect([Money.sum(r.holdings.mix.map((m) => m.value)), Money.sum([...r.holdings.each.map((x) => x.value), ...r.holdings.managed.map((m) => m.account.value!), r.holdings.cash])]).toEqual([r.holdings.total, r.holdings.total])
+    expect([Money.sum(r.holdings.mix.map((m) => m.value)), Money.sum([...r.holdings.each.map((x) => x.value), ...[...r.holdings.managed, ...r.holdings.group].map((m) => m.account.value!), r.holdings.cash])]).toEqual([r.holdings.total, r.holdings.total])
     expect(r.holdings.managed.map((m) => [m.name, m.funds, m.growth])).toEqual([["TFSA", ["VCN", "VEQT", "ZAG"], $(5893.73)]])
+    expect([r.holdings.group.map((m) => [m.name, m.growth]), r.holdings.cash]).toEqual([[["Group RRSP", Money.subtract($(27_056.79), $(30_367))]], $(2542.49)])
     expect(r.rows.map((x) => x.fees && percent(x.fees, 2))).toEqual([undefined, undefined, "0.48%", undefined, undefined])
     expect([r.whole!.thisYear!.gain, percent(r.whole!.thisYear!.rate!)].join()).toMatch(/^5642\d\d,5\.1%$/)
     expect(investmentReport({ ...h, investments: { links: [] } }, on, dayOf)).toBeUndefined()

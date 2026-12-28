@@ -26,6 +26,7 @@ export interface PerformanceRow {
   readonly fees?: number | undefined
 }
 
+export interface GroupRow { readonly account: HeldAccount; readonly name: string; readonly growth: Cents | undefined }
 export interface ManagedRow { readonly account: HeldAccount; readonly name: string; readonly funds: ReadonlyArray<string>; readonly growth: Cents | undefined }
 
 export interface InvestmentReport {
@@ -37,12 +38,12 @@ export interface InvestmentReport {
   /** Accounts by name that aren't counted, as nobody said what they're worth, and those that the history is without. */
   readonly untold: ReadonlyArray<string>
   readonly withoutHistory: ReadonlyArray<string>
-  readonly holdings: Omit<Holdings, "each" | "managed"> & { /** With their accounts by name. */ readonly each: ReadonlyArray<CombinedHolding>; readonly managed: ReadonlyArray<ManagedRow> }
+  readonly holdings: Omit<Holdings, "each" | "managed" | "group"> & { /** With their accounts by name. */ readonly each: ReadonlyArray<CombinedHolding>; readonly managed: ReadonlyArray<ManagedRow>; readonly group: ReadonlyArray<GroupRow> }
   readonly inOnePlace: ReadonlyArray<InOnePlace>
 }
 
 const reportOf = (h: Household, given: WealthsimpleLink, today: Day, syncedOn: Day | undefined): InvestmentReport => {
-  const { asOf, link } = withLastWorth(given), { each, together, untold, withoutHistory } = performances(link, today, syncedOn), holdings = holdingsOf(link), named = new Map(link.accounts.map((a) => [a.id, nameOf(h, a)]))
+  const { asOf, link } = withLastWorth(given), { each, together, untold, withoutHistory } = performances(link, today, syncedOn), holdings = holdingsOf(link), growthOf = (a: HeldAccount) => each.find((p) => p.account.id === a.id)?.growth, named = new Map(link.accounts.map((a) => [a.id, nameOf(h, a)]))
   const byAccount = Map.groupBy(register(h.ledger), (r) => r.account), rowsOf = (a: HeldAccount) => { const id = keptBy(h, a); return ((id && byAccount.get(id)) ?? []).filter(isSynced).map(activity) }
   return {
     whole: together ?? each[0],
@@ -56,7 +57,8 @@ const reportOf = (h: Household, given: WealthsimpleLink, today: Day, syncedOn: D
     history: wholeHistory(link, syncedOn), untold: untold.map((a) => nameOf(h, a)), withoutHistory: withoutHistory.map((a) => nameOf(h, a)),
     holdings: {
       ...holdings, each: holdings.each.map((x) => ({ ...x, accounts: x.accounts.map((id) => named.get(id) ?? id).toSorted() })),
-      managed: holdings.managed.map((account) => ({ account, name: nameOf(h, account), funds: fundsPaying(rowsOf(account), today), growth: each.find((p) => p.account.id === account.id)?.growth }))
+      managed: holdings.managed.map((account) => ({ account, name: nameOf(h, account), funds: fundsPaying(rowsOf(account), today), growth: growthOf(account) })),
+      group: holdings.group.map((account) => ({ account, name: nameOf(h, account), growth: growthOf(account) }))
     },
     inOnePlace: inOnePlace(holdings)
   }

@@ -6,7 +6,7 @@ import { aLot, byAccountSays, feesSay, gainSays, inOnePlaceSays, percent, return
 import { setYearEnd } from "../application/pay/job-changes.ts"
 import { howLongAgo } from "../application/relative-day.ts"
 import type { Household } from "../contexts/household/index.ts"
-import { cashKind, managedKind, type Performance, type PeriodReturn, shareOf, weeksOf } from "../contexts/investments/index.ts"
+import { cashKind, groupKind, managedKind, type Performance, type PeriodReturn, shareOf, weeksOf } from "../contexts/investments/index.ts"
 import { type Cents, type Day, Days, Money } from "../shared-kernel/index.ts"
 import { dealNow, send } from "./dealing.tsx"
 import { Chevron, Info } from "./icons.tsx"
@@ -69,7 +69,7 @@ const ByAccount = ({ rows, today }: { readonly rows: ReadonlyArray<PerformanceRo
         <thead>
           <tr>
             <th scope="col">Account</th><th scope="col">Worth</th><th scope="col">Put in</th><th scope="col">Growth</th><th scope="col">Your return<br />{Days.civil(today).year}</th><th scope="col">Your return<br />12 months</th>
-            <th scope="col">Investments<br />12 months</th><th scope="col">Fees a year</th>
+            <th scope="col">Investments<br />12 months</th><th scope="col">Management<br />fees a year</th>
           </tr>
         </thead>
         <tbody>
@@ -79,7 +79,7 @@ const ByAccount = ({ rows, today }: { readonly rows: ReadonlyArray<PerformanceRo
               <td>{wholeMoney(p.value)}</td><td className="mute">{p.netDeposits === undefined ? <Missing /> : wholeMoney(p.netDeposits)}</td>
               {p.growth === undefined ? <td><Missing /></td> : <td className={toneOf(p.growth)}>{Money.formatMoney(p.growth, { sign: true, decimals: false })}{p.growthRate !== undefined && <span className="hint">{percent(p.growthRate)}</span>}</td>}
               <Rate of={p.thisYear} /><Rate of={p.lastYear} /><Rate of={p.lastYear} isInvestments />
-              <td className="mute">{fees === undefined ? <Missing /> : percent(fees, 2)}</td>
+              <td className="mute">{fees !== undefined ? percent(fees, 2) : id === "all" ? null : <span className="faint" role="img" aria-label="None seen">—</span>}</td>
             </tr>
           ))}
         </tbody>
@@ -179,13 +179,13 @@ const ContributionRoom = ({ household, session, today }: Of) => {
 // ── Holdings ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Each kind keeps its colour, whatever else is held. */
-const kindColours: Readonly<Record<string, string>> = { "Funds (ETFs)": "var(--play-1)", Stocks: "var(--play-2)", Bonds: "var(--play-3)", Crypto: "var(--play-4)", Options: "var(--play-5)", [managedKind]: "var(--play-7)", [cashKind]: "var(--play-0)" }
-const colourOf = (kind: string): string => kindColours[kind] ?? "var(--play-6)"
+const kindColours: Readonly<Record<string, string>> = { "Funds (ETFs)": "var(--play-1)", Stocks: "var(--play-2)", Bonds: "var(--play-3)", Crypto: "var(--play-4)", Options: "var(--play-5)", [managedKind]: "var(--play-7)", [groupKind]: "var(--play-6)", [cashKind]: "var(--play-0)" }
+const colourOf = (kind: string): string => kindColours[kind] ?? "var(--play-0)"
 const units = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 4 })
 
 const Gain = ({ of }: { readonly of: Cents | undefined }) => (of === undefined ? <Missing /> : <span className={toneOf(of)}>{Money.formatMoney(of, { sign: true, decimals: false })}</span>)
 
-const HoldingsSection = ({ holdings: { cash, each, managed, mix, total }, household, inOnePlace }: Pick<InvestmentReport, "holdings" | "inOnePlace"> & Pick<Of, "household">) => {
+const HoldingsSection = ({ holdings: { cash, each, group, managed, mix, total }, household, inOnePlace }: Pick<InvestmentReport, "holdings" | "inOnePlace"> & Pick<Of, "household">) => {
   const { now } = useServices(), asOf = household.investments.wealthsimple?.holdingsAsOf, share = (value: Cents) => { const of = shareOf(value, { total }); return of === undefined ? "—" : percent(of) }
   return (
     <Section id="holdings" title="Holdings" says={asOf === undefined ? "These come in with the next sync." : `As of the sync ${howLongAgo(asOf, now())}, added up across accounts.`}>
@@ -211,6 +211,12 @@ const HoldingsSection = ({ holdings: { cash, each, managed, mix, total }, househ
             {managed.map(({ account, funds, growth, name }) => (
               <tr key={account.id}>
                 <th scope="row"><strong>Managed portfolio</strong><span className="hint">{funds.length === 0 ? "Wealthsimple chooses the funds" : `Funds paying dividends: ${funds.join(", ")}`}</span></th>
+                <td>{name}</td><td><Missing /></td><td>{wholeMoney(account.value ?? Money.zero)}</td><td className="mute">{share(account.value ?? Money.zero)}</td><td title="Growth: value less what's been put in"><Gain of={growth} />{growth !== undefined && <span className="unseen">, growth: value less what's been put in</span>}</td>
+              </tr>
+            ))}
+            {group.map(({ account, growth, name }) => (
+              <tr key={account.id}>
+                <th scope="row"><strong>Group plan</strong><span className="hint">Wealthsimple doesn't list what's in it</span></th>
                 <td>{name}</td><td><Missing /></td><td>{wholeMoney(account.value ?? Money.zero)}</td><td className="mute">{share(account.value ?? Money.zero)}</td><td title="Growth: value less what's been put in"><Gain of={growth} />{growth !== undefined && <span className="unseen">, growth: value less what's been put in</span>}</td>
               </tr>
             ))}
