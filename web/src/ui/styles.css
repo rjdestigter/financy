@@ -1208,6 +1208,7 @@ button.item-row[data-hovered] { background: var(--soft); }
 :root {
   --play-0: light-dark(#888780, #8e8d86); --play-1: light-dark(#257de0, #338ced); --play-2: light-dark(#f47230, #e76624); --play-3: light-dark(#00b894, #00a888);
   --play-4: light-dark(#f2a600, #d28e05); --play-5: light-dark(#ee7fac, #e24d8b); --play-6: light-dark(#008a17, #0aac23); --play-7: light-dark(#6a4ce2, #9887ef);
+  --play-8: light-dark(#8d5a2b, #b98552);
   --worth-cash: light-dark(#257de0, #338ced); --worth-invested: light-dark(#d4478a, #e24d8b); --worth-assets: light-dark(#c98a00, #d28e05); --worth-owed: light-dark(#66666b, #a1a1a6);
 }
 .plan-setup { max-width: 600px; }

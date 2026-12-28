@@ -18,8 +18,8 @@ const done = (name: string, p: Performance) => ({
 
 const notes = [
   "Amounts in Canadian dollars. Growth is worth less what was put in, over the life of each account. yourReturnPercent counts when money went in or came out; investmentsReturnPercent leaves that out: how the investments themselves did. Both are about the past and don't say what comes next.",
-  "`total` is the screen's summary: all accounts together, or the only one. `accounts` starts with \"All accounts\" when there's more than one. Accounts under $100 aren't listed but count in it. Fees a year: management fees less rebates over the last 12 months, against the account's average value.",
-  "Holdings are added up across accounts. A managed portfolio's funds aren't listed by Wealthsimple: they're named from the dividends they paid, and its gain is its growth. `aLotInOnePlace` is null when nothing is over its share.",
+  "`total` is the screen's summary: all accounts together, or the only one. `accounts` starts with \"All accounts\" when there's more than one. Accounts under $100 aren't listed but count in it. managementFeesAYearPercent: management fees less rebates over the last 12 months, against the account's average value; 0 when its activity has none, null when that isn't known. What funds cost inside (their MER) isn't in it and isn't known here, so 0 doesn't mean free.",
+  "Holdings are added up across accounts. What a group plan through work holds isn't listed by Wealthsimple, but it's invested, not cash; its gain is its growth. A managed portfolio's funds aren't listed by Wealthsimple: they're named from the dividends they paid, and its gain is its growth. `aLotInOnePlace` is null when nothing is over its share.",
   "These are facts about the past from the latest sync, not advice: the person sees them on Financy's Investments screen."
 ]
 
@@ -30,13 +30,14 @@ const investments = ({ dayOf, household: h, today }: Asked) => {
   const only = link.accounts.length === 1 ? rows[0]?.name : undefined
   return shows({
     today: iso(today), synced: link.lastSync && iso(dayOf(link.lastSync)), total: whole ? done(only ?? "All accounts", whole) : null,
-    accounts: rows.map(({ fees, id, name, note, performance }) => ({ ...done(name, performance), type: note, ...(id === "all" ? {} : { feesAYearPercent: percent(fees, 2) }) })),
+    accounts: rows.map(({ fees, id, name, note, performance }) => ({ ...done(name, performance), type: note, ...(id === "all" ? {} : { managementFeesAYearPercent: percent(fees, 2) }) })),
     holdings: {
       asOf: link.holdingsAsOf && iso(dayOf(link.holdingsAsOf)), total: dollars(holdings.total), mix: holdings.mix.map(({ kind, value }) => ({ kind, ...part(value) })),
       holdings: holdings.each.map((x) => ({
         symbol: x.symbol, name: x.name || undefined, kind: x.kind, currency: x.currency, in: x.accounts, units: Number(x.quantity.toFixed(4)), ...part(x.value), gain: orNone(x.gain)
       })),
       managedPortfolios: holdings.managed.map(({ account, funds, growth, name }) => ({ in: name, ...part(account.value ?? Money.zero), growth: orNone(growth), fundsPayingDividends: funds })),
+      groupPlans: holdings.group.map(({ account, growth, name }) => ({ in: name, ...part(account.value ?? Money.zero), growth: orNone(growth) })),
       cashAndSavings: holdings.cash > 0 ? part(holdings.cash) : undefined
     },
     aLotInOnePlace: inOnePlace.length === 0 ? null : { lines: inOnePlace.map(inOnePlaceSays), whatItMeans: aLot.means, whatItCantSee: aLot.limits },
@@ -44,4 +45,4 @@ const investments = ({ dayOf, household: h, today }: Asked) => {
   })
 }
 
-export const seeingInvestments = { get_investments: tool("The investments as the app's Investments screen shows them, from the linked Wealthsimple accounts, to review them or to answer \"how are my investments doing?\": what they're worth, what's been put in and the growth; for each account and all of them together, the return this year and over the last 12 months, both counting when money went in or out (yourReturn) and leaving it out (investmentsReturn, how the investments themselves did), and fees a year; the mix by kind (funds, stocks, cash and savings, managed portfolios…); every holding with its units, worth, share and gain; and the note when a lot rests on one holding, one kind or one currency. Figures from the latest sync, about the past, not a forecast.", nothing, (_, asked) => investments(asked)) }
+export const seeingInvestments = { get_investments: tool("The investments as the app's Investments screen shows them, from the linked Wealthsimple accounts, to review them or to answer \"how are my investments doing?\": what they're worth, what's been put in and the growth; for each account and all of them together, the return this year and over the last 12 months, both counting when money went in or out (yourReturn) and leaving it out (investmentsReturn, how the investments themselves did), and management fees a year; the mix by kind (funds, stocks, cash and savings, managed portfolios, group plans…); every holding with its units, worth, share and gain; and the note when a lot rests on one holding, one kind or one currency. Figures from the latest sync, about the past, not a forecast.", nothing, (_, asked) => investments(asked)) }
