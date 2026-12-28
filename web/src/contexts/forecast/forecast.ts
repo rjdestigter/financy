@@ -16,7 +16,7 @@ import { type PlanAhead, planIncomes, proceedsOf, rentAfter, type SaleAhead, sal
 import { birthOf, firstMinimumYear, holderOf } from "../retirement/index.ts"
 import { type Incomes, incomesOf, ofPlanItem, ofWork, testIncome } from "./years-income.ts"
 import { spentByPlan } from "./spent-by-plan.ts"
-import { balanceCounts, hasEnded, type Scheduled, scheduled, type ScheduledContext, type SizeOf, unrecorded } from "./scheduled.ts"
+import { balanceCounts, hasEnded, lateFor, type Scheduled, scheduled, type ScheduledContext, type SizeOf, unrecorded } from "./scheduled.ts"
 
 export interface ForecastInput {
   readonly today: Day
@@ -194,14 +194,8 @@ const expectedIn = (input: ForecastInput, c: ScheduledContext, sale: SaleAhead |
   const { calendar, items, ledger, mortgage, retirement, through, today } = input
 
   // What's scheduled, the mortgage's payments with it.
-  const payoff = mortgage && payoffSchedule(mortgage, calendar), category = roleIn(input)
-  const expected = scheduled(c, {
-    items, inflation: input.inflation, sizeOf: input.sizeOf,
-    mortgage: mortgage && payoff && {
-      terms: mortgage, schedule: payoff, split: splitter(mortgage, c.rows, calendar, through),
-      category: category("mortgage"), extraCategory: category("extraMortgage")
-    }
-  })
+  const payoff = mortgage && payoffSchedule(mortgage, calendar)
+  const expected = scheduled(c, { items, inflation: input.inflation, sizeOf: input.sizeOf, mortgage: mortgageIn(input, c.rows, payoff) })
 
   // A budget's day-to-day plans take the place of the spending estimates they stand in for.
   const dayToDay = input.dayToDay?.(expected.items), all = dayToDay ? { ...expected, items: spentByPlan(expected.items, dayToDay) } : expected
@@ -219,6 +213,29 @@ const expectedIn = (input: ForecastInput, c: ScheduledContext, sale: SaleAhead |
     })
   ]) : new Map()
   return { items: [...known, ...planned].toSorted(inForecastOrder), skipped: expected.skipped, inBalance, start, payoff, dayToDay, incomes }
+}
+
+/** The mortgage's payments among what's scheduled, over some days. */
+const mortgageIn = (input: ForecastInput, rows: ScheduledContext["rows"], payoff: PayoffSchedule | undefined) => {
+  const { calendar, mortgage, through } = input, category = roleIn(input)
+  return mortgage && payoff && {
+    terms: mortgage, schedule: payoff, split: splitter(mortgage, rows, calendar, through), category: category("mortgage"), extraCategory: category("extraMortgage")
+  }
+}
+
+/**
+ * Payments nobody has seen, from too long ago for a forecast to still expect: after the last day an account's statements reach, they say
+ * nothing about whether it was made. Each is on its own day. What a forecast still expects, late or to come, isn't here.
+ */
+export const notInYet = (given: ForecastInput, statementsThrough: ReadonlyMap<AccountId, Day>): ReadonlyArray<ForecastItem> => {
+  const input = { ...given, items: besideMortgage(given) }, { calendar, inflation, ledger, mortgage, sizeOf, today } = input
+  const through = Days.addDays(today, -(lateFor + 1)), from = Days.addDays(Math.min(...statementsThrough.values()) as Day, 1)
+  if (statementsThrough.size === 0 || from > through) return []
+  const rows = register(ledger), c: ScheduledContext = { today, from, through, calendar, accounts: new Map(ledger.accounts.map((a) => [a.id, a])), settled: settledIn(given), rows }
+  return scheduled(c, { items: input.items, inflation, sizeOf, mortgage: mortgageIn(input, rows, mortgage && payoffSchedule(mortgage, calendar)) }).items.flatMap(({ lateSince, ...i }) => {
+    const known = statementsThrough.get(i.account)
+    return i.hasLeft || lateSince === undefined || known === undefined || lateSince <= known ? [] : [{ ...i, day: lateSince, lateSince }]
+  })
 }
 
 const roleIn = ({ ledger }: ForecastInput) => (role: CategoryRole) => ledger.categories.find((c) => c.role === role)?.id

@@ -48,16 +48,17 @@ const paceWords = (b: BudgetMonth, { perWeek, status }: Pace): Said => {
   }
 }
 
-export const monthHeadline = (h: Household, b: BudgetMonth, pace: Pace, today: Day): MonthHeadline => {
+export const monthHeadline = (h: Household, b: BudgetMonth, pace: Pace, today: Day, notIn?: Said): MonthHeadline => {
   const isDone = today > lastDayOf(b.month), closed = closing(h.budget, b.month), left = closed?.leftover ?? b.left, next = Days.monthName(firstOpenMonth(h.budget, b.month)), since = b.sinceClosing
   return {
-    title: `Yours to spend in ${Days.monthName(b.month)}`, amount: Money.cents(Math.abs(left)), aside: left < 0 ? "over" : isDone ? "left over" : "left", isOver: left < 0,
-    line: closed ? finished(b.month, closed.leftover) : paceWords(b, pace),
+    title: `Yours to spend in ${Days.monthName(b.month)}`, amount: Money.cents(Math.abs(left)), aside: !closed && isDone && notIn ? (left < 0 ? "over so far" : "left so far") : left < 0 ? "over" : isDone ? "left over" : "left", isOver: left < 0,
+    // How a month went can't be told before all of it is in.
+    line: closed ? finished(b.month, closed.leftover) : isDone && notIn ? notIn : paceWords(b, pace),
     after: closed === undefined ? [] : [
       said(closed.leftover === 0 ? "Closed." : closed.leftover > 0 ? `Closed: it went to ${closed.destination}.` : `Closed: ${closed.destination} covered it.`),
       ...(since === 0 ? [] : [said(`Since you closed it: ${since < 0 ? `${whole(less(since))} more spent` : `${whole(since)} came back`}, carried into ${next}.`, since < 0)])
     ],
-    toDecide: closed || !isDone || b.left === 0 ? undefined : b.left > 0 ? `Decide where the ${whole(b.left)} goes.` : "Decide what covers it."
+    toDecide: closed || !isDone || b.left === 0 ? undefined : notIn ? "Or close it with what's here." : b.left > 0 ? `Decide where the ${whole(b.left)} goes.` : "Decide what covers it."
   }
 }
 
@@ -134,9 +135,9 @@ export interface Part {
 
 /** Coming in, less bills and what's set aside, is yours to spend. */
 export const sumOf = (b: BudgetMonth, today: Day): ReadonlyArray<Part> => {
-  const toCome = today > lastDayOf(b.month) ? Money.zero : Money.subtract(b.fixed, b.fixedPaid)
+  const isDone = today > lastDayOf(b.month), toCome = isDone ? Money.zero : Money.subtract(b.fixed, b.fixedPaid)
   return [
-    { label: "Coming in", value: b.income, note: `${whole(b.received)} in · ${whole(b.expected)} to come` },
+    { label: "Coming in", value: b.income, note: `${whole(b.received)} in · ${whole(b.expected)} ${isDone && b.expected > 0 ? "not in yet" : "to come"}` },
     { label: "− Bills and fixed", value: b.fixed, note: toCome > 0 ? `${whole(b.fixedPaid)} paid · ${whole(toCome)} to come` : b.fixedPaid > 0 ? `${whole(b.fixedPaid)} paid` : "Planned by your schedule" },
     { label: "− Set aside", value: b.setAside, note: `${whole(b.savings)} savings · ${whole(b.forLater)} for later` },
     { label: "= Yours to spend", value: b.yoursToSpend, note: b.carried === 0 ? `${whole(b.spent)} spent so far` : `${Money.formatMoney(b.carried, { sign: true, decimals: false })} from other months` }
