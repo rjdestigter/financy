@@ -2,6 +2,7 @@ import type { Result } from "effect"
 import { createContext, useContext, useEffect, useState } from "react"
 export type { Session, SessionSnapshot } from "../application/session.ts"
 import type { ConnectingApps } from "../application/assistant/connecting.ts"
+import type { Activity } from "../application/activity/recording.ts"
 import type { Desk } from "../application/assistant/desk.ts"
 import type { Fresh } from "../application/dealing.ts"
 import type { Documents } from "../application/documents.ts"
@@ -48,6 +49,8 @@ export interface Services {
   readonly wealthsimple?: Wealthsimple
   /** Where assistants are answered, and what connects them. Only the desktop app has these. */
   readonly assistants?: AssistantsHere
+  /** What was changed, by whom and when. */
+  readonly activity: Activity
   /** Works out what a retirement plan does, away from the window. */
   readonly planner: Planner
   /** Where this computer's clock says it is, for a new household. */

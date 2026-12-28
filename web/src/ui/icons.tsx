@@ -31,6 +31,7 @@ export const Clip = ({ label }: { readonly label: string }) => (
 export const House = icon(<path d="M2 7.5 8 2.5l6 5M3.5 6.5V13.5h9V6.5M6.5 13.5V9.5h3v4" />)
 export const Magnifier = icon(<><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3.5 3.5" /></>)
 export const Tray = icon(<path d="M8 2v7M5 6.5 8 9.5l3-3M2 10v2.5A1.5 1.5 0 0 0 3.5 14h9a1.5 1.5 0 0 0 1.5-1.5V10" />)
+export const History = icon(<><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9L2.5 5.7M2.5 2.5v3.2h3.2" /><path d="M8 5v3.2l2.2 1.3" /></>)
 export const Cart = icon(<><path d="M1.5 2.5h2l1.7 7.5h7.3l1.5-5.5H4" /><circle cx="6" cy="13" r="1" /><circle cx="11.5" cy="13" r="1" /></>)
 export const Lock = icon(<><rect x="3" y="7" width="10" height="7" rx="1.5" /><path d="M5 7V5a3 3 0 0 1 6 0v2" /></>)
 export const Plus = icon(<path d="M8 3v10M3 8h10" />)

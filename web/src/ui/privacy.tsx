@@ -88,6 +88,7 @@ export const Privacy = ({ open, title }: { readonly open: Open | undefined; read
             "The version before your last change is kept beside it, as household.backup.json. A copy is also kept when you open another household, or when the file changes somewhere else.",
             isDesktop && (folder === undefined ? "Bills and pay statements you've attached are in the Documents folder beside it."
               : `It's in “${folderName(folder)}”, a folder you chose, so whatever syncs that folder has a copy. Bills and pay statements you've attached stay in Financy's own folder on this computer.`),
+            `What was changed, by whom and when, is listed under Activity for 12 months, with names and amounts, also of what you deleted. ${isDesktop ? "It's in a file of its own on this computer, in the activity folder beside the household's, and isn't synced." : "It's kept in this browser."} Clear activity there deletes it.`,
             isDesktop && "Your Wealthsimple sign-in, when you've signed in, is kept apart from the file, locked with your computer's own key. A computer without one doesn't keep it. Sign-ins and syncs are noted in a log, without passwords, codes or account details.",
             !isDesktop && "Clearing your browser's data for this site deletes it. Save a copy now and then."
           ]}

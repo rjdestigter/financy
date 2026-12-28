@@ -7,14 +7,14 @@ import {
 } from "../application/sections.ts"
 import { type AccountGroupId, accountGroups, groupOf } from "../contexts/ledger/index.ts"
 import { type AccountId, Money } from "../shared-kernel/index.ts"
-import { Bars, Cart, Chevron, Bolt, Gear, Grid, Growth, House, Lines, Month, Payday, Pie, Plus, Repeat, Sunset, Tray } from "./icons.tsx"
+import { Bars, Bolt, Cart, Chevron, Gear, Grid, Growth, History, House, Lines, Month, Payday, Pie, Plus, Repeat, Sunset, Tray } from "./icons.tsx"
 import { type Drop, useDrops } from "./drops.ts"
 import { whenFocusIsLost } from "./focus.ts"
 import { NameSection } from "./name-section.tsx"
 import { type Choice, Place } from "./place.tsx"
 import { LateDot } from "./statements.tsx"
 
-const icons: { readonly [K in Screen]: () => ReactNode } = { overview: Grid, cashFlow: Lines, calendar: Month, scheduled: Repeat, budget: Pie, whereItWent: Bars, bills: Bolt, pay: Payday, investments: Growth, mortgage: House, items: Cart, plan: Sunset, import: Tray }
+const icons: { readonly [K in Screen]: () => ReactNode } = { overview: Grid, cashFlow: Lines, calendar: Month, scheduled: Repeat, budget: Pie, whereItWent: Bars, bills: Bolt, pay: Payday, investments: Growth, mortgage: House, items: Cart, plan: Sunset, import: Tray, activity: History }
 export const screenName = (id: Screen): string => screens.find((s) => s.id === id)!.name
 
 export interface AccountChoices {

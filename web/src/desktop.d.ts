@@ -4,6 +4,7 @@ import type { Documents } from "./application/documents.ts"
 import type { DownloadsFolder } from "./application/downloads.ts"
 import type { Wealthsimple } from "./application/investments/wealthsimple.ts"
 import type { WhereKept } from "./application/where-kept.ts"
+import type { KeptLines } from "./infrastructure/activity/lines.ts"
 import type { RawFolder } from "./infrastructure/household-file/folder.ts"
 
 export interface MenuBarLine {
@@ -24,6 +25,8 @@ export interface InMenuBar {
 export interface Desktop {
   /** Without `alone`: there's one window, so nobody else to wait for, and what `work` gives wouldn't survive the crossing. */
   readonly folder: Omit<RawFolder, "alone">
+  /** What was changed, kept apart from the household and only on this computer. */
+  readonly activity: KeptLines
   /** Bank files in Downloads, which can only be read. */
   readonly downloads: DownloadsFolder
   /** Copies of bills and pay statements, beside the household's file. */

@@ -19,6 +19,7 @@ undone as one, and each part of it belongs to one domain.
 | **Retirement** | What life after work is meant to be like, and the government's rules on it | retirement plan, stop age, life expectancy, CPP, OAS, pension, partner, supplement, clawback, room, home sale, comfortable amount, drawdown |
 | **Investments** | How what's at Wealthsimple has done, what it paid and cost, and what's held | held account, holding, history, put in, growth, your return, time-weighted return, managed portfolio, mix, in one place, typed cost, at least, tax figures, sign-in, sync, feed, linked, through payroll |
 | **Assistance** | What an AI assistant may do, and has done | may read, may change, activity |
+| **Activity** | What became of a household's records, change by change | activity entry, action, doer, record, difference, fact, told, aside |
 
 Ledger, Scheduling, Calendar, Mortgage, Forecast, Importing, Purchases, Billing, Regularity, Budgeting, Payroll, Retirement and Investments have rules so far. Assistance has its place in the file, and gets its rules in
 its own phase.
@@ -122,3 +123,13 @@ Every domain may use the shared kernel. A domain uses another only through its `
 A command goes to its domain, which decides: `decide(state, command)` gives the events that carry it out, or a refusal in
 words the person can read. `evolve(state, event)` is the state after one. Neither reads a clock nor makes an id; those come
 in with the command. The household is replaced whole, so undoing is putting the one before back.
+
+## The activity
+
+Every change is an action with a name and its details (`HouseholdCommand`), and `change` is the one place where a household
+and an action make the next household. That's what Redux calls a reducer. The activity stands beside it as middleware does:
+`recordActivity` in `src/application/activity` sees the household before, the action and the household after, and writes an
+entry with each record that's different, as it was and as it is. So an entry can be turned round or played again later.
+
+The household's file is what counts, not the activity: it's kept apart, on one computer, for 12 months, and Financy works
+the same without it. A part that's new in the household needs its line in `household-records.ts`; a test says so when it hasn't.

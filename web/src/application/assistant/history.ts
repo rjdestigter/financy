@@ -1,7 +1,8 @@
 import { type AssistantActivity, didWords, nameOf } from "../../contexts/assistance/index.ts"
 import type { Household } from "../../contexts/household/index.ts"
-import { type Day, Days, type Moment } from "../../shared-kernel/index.ts"
+import type { Day, Moment } from "../../shared-kernel/index.ts"
 import type { Dealt } from "../dealing.ts"
+import { dayName } from "../relative-day.ts"
 
 /* What assistants did, as a person reads it back: the newest first, by day. */
 
@@ -11,9 +12,6 @@ export interface DidOnDay {
   readonly name: string
   readonly did: ReadonlyArray<{ readonly id: string; readonly says: string; readonly isLook: boolean; readonly at: Moment; readonly since?: Moment }>
 }
-
-const dayName = (day: Day, today: Day): string =>
-  day === today ? "Today" : day === today - 1 ? "Yesterday" : Days.civil(day).year === Days.civil(today).year ? Days.monthDay(day) : Days.mediumDate(day)
 
 /** "Claude looked at your balances, 4 times" */
 const saysOf = ({ assistant, times = 1, tool }: AssistantActivity): string => `${nameOf(assistant)} ${didWords(tool)}${times > 1 ? `, ${times} times` : ""}`
