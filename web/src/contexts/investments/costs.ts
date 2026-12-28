@@ -1,5 +1,5 @@
 import { type Cents, Money } from "../../shared-kernel/index.ts"
-import { isSavings } from "./accounts.ts"
+import { isInvested, isSavings } from "./accounts.ts"
 import { type Holdings, isFund } from "./holdings.ts"
 import type { HeldAccount, TypedCost, WealthsimpleLink } from "./link.ts"
 import { isListed } from "./performance.ts"
@@ -50,7 +50,7 @@ export const costsOf = (link: WealthsimpleLink, { group, managed }: Pick<Holding
   const isRead = link.holdings !== undefined && (link.lastSync === undefined || link.holdingsAsOf === link.lastSync)
   const each = link.accounts.flatMap((account): ReadonlyArray<AccountCost> => {
     const value = account.value ?? Money.zero, charged = chargedTo(account), funds = (heldIn.get(account.id) ?? []).filter((h) => isFund(h) && h.value > 0), isOne = asOne.has(account.id), isUnread = !isOne && !isRead && !heldIn.has(account.id) && !isSavings(account.type)
-    if (account.currency !== "CAD" || !isListed({ value }) || (!isOne && funds.length === 0 && charged === 0 && !isUnread)) return []
+    if (!isInvested(account) || !isListed({ value }) || (!isOne && funds.length === 0 && charged === 0 && !isUnread)) return []
     const parts = isOne ? [{ of: { of: "account", id: account.id } as const, value }] : funds.map((h) => ({ of: { of: "security", id: h.securityID } as const, value: h.value }))
     const told = parts.map((p) => ({ ...p, cost: costOf(costs, p.of) })), untyped = told.filter((p) => !p.cost).map((p) => p.of)
     const inside = told.reduce((so, p) => so + p.value * (p.cost?.rate ?? 0), 0) / value, isAllInOne = groups.has(account.id)
