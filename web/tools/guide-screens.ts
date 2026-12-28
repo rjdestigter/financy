@@ -14,11 +14,12 @@ const into = join(import.meta.dirname, "../../site/src/assets/screens"), size = 
 const withApp = async (work: (page: Page, take: (name: string) => Promise<void>) => Promise<void>): Promise<void> => {
   const folder = await mkdtemp(join(tmpdir(), "fin-"))
   const app = await _electron.launch({
-    args: [...(process.getuid?.() === 0 ? ["--no-sandbox"] : []), "--force-device-scale-factor=2", "."],
-    env: { ...process.env as Record<string, string>, FINANCY_FOLDER: folder, FINANCY_TODAY: today }, colorScheme: "light"
+    args: [...(process.getuid?.() === 0 ? ["--no-sandbox"] : []), "--force-device-scale-factor=2", "--lang=en-CA", "."],
+    env: { ...process.env as Record<string, string>, FINANCY_FOLDER: folder, FINANCY_TODAY: today }
   })
   try {
     const page = await app.firstWindow()
+    await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" })
     await app.evaluate(({ BrowserWindow }, { height, width }) => {
       const window = BrowserWindow.getAllWindows()[0]!
       window.setMenuBarVisibility(false)
@@ -84,7 +85,7 @@ const press = (page: Page, name: string): Promise<void> => page.getByRole("butto
 /** Puts something a little below the top of the window. */
 const toTop = (what: Locator): Promise<void> => what.evaluate((e) => {
   e.scrollIntoView({ block: "start" })
-  scrollBy(0, -24)
+  e.closest("main")?.scrollBy(0, -24)
 })
 
 await withApp(async (page, take) => {
@@ -116,12 +117,13 @@ await withApp(async (page, take) => {
   const open = async (name: string): Promise<void> => {
     await press(page, name)
     await page.getByRole("heading", { level: 1 }).first().waitFor()
-    await page.evaluate(() => scrollTo(0, 0))
   }
   /** What a screen needs before its picture, to show what the guide tells about it. */
   const ready: Readonly<Record<string, () => Promise<void>>> = {
     Calendar: () => page.getByText("Fri", { exact: true }).first().click(),
-    Plan: () => page.getByText("Working out your plan…").waitFor({ state: "hidden" }),
+    // It opens at today, with the past above it.
+    "Cash flow": () => page.locator("main").evaluate((e) => e.scrollTo(0, 0)),
+    Plan: () => page.locator(".river svg").first().waitFor(),
     Import: () => press(page, "Show rules")
   }
   await take("overview")
