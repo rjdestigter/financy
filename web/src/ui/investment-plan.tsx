@@ -15,7 +15,7 @@ export const PlanSection = ({ household, onOpenPlan, report, today }: { readonly
   const plan = useMemo(() => planOf(household), [household]), scenario = household.preferences.rateScenario ?? "expected", asked = plan && hasNextToPlan(household, report, plan) ? household : undefined
   const its = useWorkedOut("view", asked, today, scenario), low = useWorkedOut("view", scenario === "conservative" ? undefined : asked, today, "conservative"), view = its.latest
   const rows = useMemo(() => (view ? nextToPlan(household, report, view, today) : []), [household, report, today, view])
-  if (!plan || !asked || (view && rows.length === 0)) return null
+  if (!plan || !asked || (its.now && rows.length === 0)) return null
   const isStale = its.now === undefined
   return (
     <Section id="next-to-plan" title="Next to your plan" says="What went into each account, and what your retirement plan counts on." controls={<Button className="button" onPress={onOpenPlan}>Open Plan</Button>}>
