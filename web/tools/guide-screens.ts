@@ -129,7 +129,7 @@ await withApp(async (page, take) => {
   await take("overview")
   for (const [screen, name] of [
     ["Cash flow", "cashflow"], ["Calendar", "calendar"], ["Where it went", "where-it-went"], ["Scheduled", "scheduled"], ["Bills", "bills"], ["Pay", "pay"], ["Investments", "investments"],
-    ["Items", "items"], ["Mortgage", "mortgage"], ["Plan", "plan"], ["Import", "import"], ["Settings", "settings"]
+    ["Items", "items"], ["Mortgage", "mortgage"], ["Plan", "plan"], ["Import", "import"], ["Activity", "activity"], ["Settings", "settings"]
   ] as const) {
     await open(screen)
     await ready[screen]?.()

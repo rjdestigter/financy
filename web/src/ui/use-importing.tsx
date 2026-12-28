@@ -87,7 +87,7 @@ export const useImporting = ({ onAsk, session, today }: { readonly session: Sess
         if (says !== "" && !isRefused) session.send({ type: "change", command, says })
         if (says !== "" && isRefused) {
           // Only that it was tried is kept: there's nothing to undo.
-          const kept = { type: "keepUp", command } as const
+          const kept = { type: "keepUp", command, asked: says } as const
           if (now.can(kept)) session.send(kept)
           tell("problem", says)
         }

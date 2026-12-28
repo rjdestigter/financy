@@ -2,13 +2,16 @@ import { Effect, Layer, ManagedRuntime, Result } from "effect"
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { createActor } from "xstate"
+import { recordActivity } from "./application/activity/recording.ts"
 import { openDesk } from "./application/assistant/desk.ts"
 import { HouseholdRepository } from "./application/household-repository.ts"
 import { FileUnreadable } from "./application/refusals.ts"
 import { receiptsAfter } from "./application/receipts.ts"
-import { finishSaving, hasUnsaved, sessionMachine } from "./application/session.ts"
+import { finishSaving, hasUnsaved, type Session, sessionMachine, type SessionSnapshot } from "./application/session.ts"
 import { guessProvince } from "./contexts/calendar/index.ts"
 import type { Household } from "./contexts/household/index.ts"
+import { browserLines } from "./infrastructure/activity/browser-lines.ts"
+import { activityIn } from "./infrastructure/activity/lines.ts"
 import { textOf } from "./infrastructure/bank-file-text.ts"
 import { browserFolder } from "./infrastructure/household-file/browser-folder.ts"
 import { read, writeHousehold } from "./infrastructure/household-file/codec.ts"
@@ -35,7 +38,13 @@ const using = <A, E>(work: (r: HouseholdRepository["Service"]) => Effect.Effect<
 const newId = (): string => crypto.randomUUID().toUpperCase()
 const fresh = () => ({ now: momentFromDate(new Date()), id: newId })
 
-const session = createActor(sessionMachine, {
+/** Sees every change the session makes, as middleware would. */
+const activity = recordActivity({ log: activityIn(desktop ? desktop.activity : browserLines()), fresh, isShared: !desktop })
+
+const session: Session = createActor(sessionMachine, {
+  inspect: (seen) => {
+    if (seen.type === "@xstate.snapshot" && seen.actorRef === session) activity.take({ event: seen.event, snapshot: seen.snapshot as SessionSnapshot })
+  },
   input: {
     open: () => using((r) => r.open),
     save: (household: Household) => using((r) => r.save(household)),
@@ -43,12 +52,19 @@ const session = createActor(sessionMachine, {
     fileNow: () => using((r) => r.fileNow),
     whatFollows: (household: Household) => receiptsAfter(household, fresh())?.command
   }
-}).start()
+})
+// On its own: what sees the first step looks for the session by its name, which it only has by now.
+session.start()
+/** What's past its time goes, also when nobody looks at the page. Not while the app is opening. */
+setTimeout(activity.tidy, 20_000)
 
 /** The desktop app waits for this before it closes the window, and asks first when something couldn't be saved. A field keeps what's typed once it's left. */
-desktop?.beforeClosing(() => {
+desktop?.beforeClosing(async () => {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
-  return finishSaving(session)
+  const isSaved = await finishSaving(session)
+  // The household is what the window waits for. The activity gets a moment.
+  await Promise.race([activity.settled(), new Promise((resolve) => setTimeout(resolve, 1_000))])
+  return isSaved
 })
 
 // A browser won't wait for a save, so it's started and the person is asked. It's usually done before they answer, but
@@ -83,6 +99,7 @@ const outside: Omit<Services, "assistants"> = {
   sayTime: (at) => timeOf(dateFromMoment(at)),
   newEntryId: () => newId() as EntryId,
   fresh,
+  activity,
   readFile: async (file) => {
     try {
       const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer())

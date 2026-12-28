@@ -118,7 +118,7 @@ const Planned = ({ plan, ...rest }: OfHousehold & { readonly plan: RetirementPla
       <header className="page-header">
         <div><h1>Plan</h1>{ends !== undefined && <p className="subtitle">Your last job ends {Days.mediumDate(Days.addDays(ends, -1))}, at {ageOn(plan.birth, ends)}</p>}</div>
         <div title="Which returns the forecast uses. They're set for each account.">
-          <Segments label="Returns" options={scenarios} value={scenario} onPick={(scenario) => session.send({ type: "keepUp", command: { domain: "preferences", command: { kind: "chooseReturns", scenario } } })} />
+          <Segments label="Returns" options={scenarios} value={scenario} onPick={(scenario) => session.send({ type: "keepUp", command: { domain: "preferences", command: { kind: "chooseReturns", scenario } }, asked: `Chose the ${scenarios.find((s) => s.id === scenario)?.name.toLowerCase() ?? scenario} returns for every forecast.` })} />
         </div>
       </header>
       {its.problem !== undefined && <Problem text={`The plan couldn't be worked out. ${its.problem}`} />}

@@ -1565,3 +1565,38 @@ button.item-row[data-hovered] { background: var(--soft); }
   .years .from { min-width: 180px; }
   .bar-row.ages .age:nth-child(even) { display: none; }
 }
+
+/* ── Activity ── */
+.activity { max-width: 820px; }
+.activity .controls { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; margin: 16px 0 24px; }
+.activity .controls .input { width: 230px; }
+.activity section { margin-bottom: 28px; }
+.activity h2 { font-size: 14px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.activity .happened { list-style: none; margin: 0; padding: 0; }
+.activity .happened > li { display: grid; grid-template-columns: 68px 100px minmax(0, 1fr); gap: 0 8px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.activity .time, .activity .who { color: var(--mute); line-height: 20px; overflow-wrap: anywhere; }
+.activity h3 { margin: 0; font-size: 13px; font-weight: 600; line-height: 20px; }
+.activity h3 button { display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 0; font: inherit; text-align: left; }
+.activity h3 button svg { flex: none; margin-top: 5px; color: var(--mute); transition: transform 0.15s; }
+.activity h3 button[aria-expanded="true"] svg { transform: rotate(90deg); }
+.activity .what, .activity .glimpse, .activity dd { overflow-wrap: anywhere; }
+.activity .glimpse { margin: 2px 20px 0 0; color: var(--mute); line-height: 1.5; }
+.activity .glimpse > span + span::before { content: " · "; }
+.activity del { color: var(--mute); }
+.activity ins { color: var(--ink); text-decoration: none; }
+.activity .opened { margin-top: 8px; padding: 4px 12px; border-radius: 8px; background: var(--hover); }
+.activity .opened h4 { margin: 8px 0 0; font-size: 12px; font-weight: 600; }
+.activity .opened ul { list-style: none; margin: 0; padding: 0; }
+.activity .opened li { padding: 8px 0; }
+.activity .opened li + li { border-top: 1px solid var(--line); }
+.activity .opened p { margin: 0; }
+.activity .did-what { color: var(--mute); }
+.activity .opened dl { margin: 4px 0 0; font-size: 12px; line-height: 1.6; }
+.activity .opened dl > div { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; }
+.activity .opened dt { color: var(--mute); }
+.activity .opened dd { margin: 0; }
+@media (max-width: 760px) {
+  .activity .happened > li { grid-template-columns: auto 1fr; }
+  .activity .happened > li > div { grid-column: 1 / -1; }
+  .activity .opened dl > div { grid-template-columns: 1fr; gap: 0; margin-top: 4px; }
+}

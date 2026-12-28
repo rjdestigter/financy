@@ -11,6 +11,7 @@ import type { FileSeen } from "../src/application/downloads.ts"
 import { disclaimer } from "../src/application/disclaimer.ts"
 import type { Moving } from "../src/application/where-kept.ts"
 import { documentKinds } from "../src/application/documents.ts"
+import { nodeLines } from "../src/infrastructure/activity/node-lines.ts"
 import { documentsFolder } from "../src/infrastructure/documents-folder.ts"
 import { downloadsFolder } from "../src/infrastructure/downloads-folder.ts"
 import { Days } from "../src/shared-kernel/index.ts"
@@ -59,6 +60,19 @@ const fromPage = <A>(work: (...asked: ReadonlyArray<unknown>) => Promise<A>) =>
     if (!event.senderFrame?.url.startsWith(`${page}/`)) throw new Error("Only Financy's own page can use its folder.")
     return work(...asked)
   }
+
+/** What was changed, on this computer only: it isn't in the household's folder, which can be one that's synced. */
+const handleActivity = (): void => {
+  const kept = nodeLines(join(testFolder ?? app.getPath("userData"), "activity", "activity.jsonl"))
+  const lines = (given: unknown): ReadonlyArray<string> => {
+    if (!Array.isArray(given) || !given.every((line) => typeof line === "string" && !line.includes("\n"))) throw new Error("Those aren't lines.")
+    return given
+  }
+  ipcMain.handle("activity:read", fromPage(kept.read))
+  ipcMain.handle("activity:add", fromPage(async (given) => kept.add(lines(given))))
+  ipcMain.handle("activity:remove", fromPage(async (given) => kept.remove(lines(given))))
+  ipcMain.handle("activity:clear", fromPage(kept.clear))
+}
 
 /** A copy for checks looks only in the folder it's given, never in someone's real one. */
 const handleDownloads = (): void => {
@@ -264,6 +278,7 @@ else {
     const kept = movableFolder(household, () => new Date().toLocaleString("en-CA", { dateStyle: "long", timeStyle: "short" }))
     handleFolder(kept)
     handleDownloads()
+    handleActivity()
     handleDocuments()
     handleWhereKept(kept)
     ipcMain.on("appearance:show", (event, asked: unknown) => {

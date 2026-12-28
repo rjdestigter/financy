@@ -39,6 +39,7 @@ export default defineConfig({
 						'bills-and-pay',
 						'mortgage-and-retirement',
 						'ai-assistants',
+						'activity',
 						'your-data',
 					],
 				},

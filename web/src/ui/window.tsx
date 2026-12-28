@@ -43,6 +43,7 @@ import { Sidebar } from "./sidebar.tsx"
 import { SidebarPlace } from "./sidebar-place.tsx"
 import { DownloadPage, pageChoices } from "./statements.tsx"
 import { Banner } from "./banner.tsx"
+import { ActivityScreen } from "./activity.tsx"
 import { AssistantQuestions } from "./assistant-questions.tsx"
 import { type Landing, SettingsScreen } from "./settings.tsx"
 import { useCopyOut } from "./taking-out.tsx"
@@ -288,6 +289,8 @@ export const Window = ({ household, session, state }: {
             ? <PlanScreen household={household} session={session} today={today} onOpen={open} />
             : screen === "items"
             ? <ItemsScreen household={household} session={session} today={today} onEdit={onEdit} />
+            : screen === "activity"
+            ? <ActivityScreen />
             : screen === "settings"
             ? (
               <SettingsScreen

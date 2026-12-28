@@ -27,6 +27,9 @@ test("the desktop app keeps the household in a file, saves on closing, and refus
   await first.app.close()
   expect(JSON.parse(await readFile(file, "utf8")).ledger.accounts[0].known.amount).toBe(200_000)
   expect((await readdir(join(folder, "household"))).toSorted()).toEqual(["household.backup.json", "household.json"])
+  // The activity has that last change too, in a file of its own.
+  const activity = (await readFile(join(folder, "activity", "activity.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line))
+  expect(activity.map((e) => e.actions)).toEqual([["session/open"], ["ledger/setKnownBalance"]])
 
   const second = await start(folder)
   await expect(second.page.locator(".account", { hasText: "Everyday Chequing" })).toContainText("$2,000.00")

@@ -4,6 +4,10 @@ import { type Day, Days, type Moment } from "../shared-kernel/index.ts"
 export const relativeDay = (d: Day, today: Day): string =>
   d === today ? "Today" : d === today + 1 ? "Tomorrow" : d === today - 1 ? "Yesterday" : Days.shortDate(d)
 
+/** Over what's behind: "Today", "Yesterday", "Dec 24", or "Dec 24, 2025" in another year. */
+export const dayName = (day: Day, today: Day): string =>
+  day === today ? "Today" : day === today - 1 ? "Yesterday" : Days.civil(day).year === Days.civil(today).year ? Days.monthDay(day) : Days.mediumDate(day)
+
 /** Inside a sentence: "today", "tomorrow", "on Wed Dec 9". */
 export const relativeDayInline = (d: Day, today: Day): string =>
   Math.abs(d - today) <= 1 ? relativeDay(d, today).toLowerCase() : `on ${Days.shortDate(d)}`
