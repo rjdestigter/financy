@@ -11,7 +11,11 @@ export const percent = (rate: number, places = 1): string => {
 }
 
 export const byAccountSays = "Growth is value less what you put in. Your return counts when you put money in or took it out; Investments is how the investments themselves did, leaving out what you put in. Both are about the past and don't say what comes next."
-export const feesSay = "Management fees a year: what an account was charged for being managed, less rebates, over the last 12 months, against its average value. None means its activity has no such fee, or it was all paid back; a dash means it isn't known. What funds cost inside isn't in it: that comes out of a fund's price before you see it. With less than a year of activity, what it's paid so far is scaled up to a year. What you've put in covers the life of each account. Accounts under $100 aren't listed but count in the total."
+export const feesSay = "Management fees a year: what an account was charged for being managed, less rebates, over the last 12 months, against its average value. None means there's no such fee, or it was all paid back; a dash means it isn't known. What funds cost inside is under What it costs. With less than a year of activity, what it's paid so far is scaled up to a year. What you've put in covers the life of each account. Accounts under $100 aren't listed but count in the total."
+export const costsSay = "What's charged to your accounts, and what funds take out of their own price before you see it."
+export const costsMean = "Both are already in the value and the returns on this page. A fund's fact sheet has its cost as the MER, or management expense ratio. A dollar amount is for a year at today's value."
+/** "At least", when there's more to it that isn't known. */
+export const atLeast = (says: string, isAtLeast: boolean): string => (isAtLeast ? `At least ${says}` : says)
 export const untaxedSays = "Dividends and interest inside RRSPs and TFSAs aren't taxed. What your other accounts paid goes to the tax estimate on Pay."
 export const gainSays = "Gain is what a holding is worth less what was paid for it; for a managed portfolio or a group plan, its value less what's been put in. Wealthsimple doesn't list what's inside those; a managed portfolio's funds are named from the dividends they paid. Holdings in US dollars are shown in Canadian dollars."
 

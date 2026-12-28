@@ -12,6 +12,8 @@ import { dealNow, send } from "./dealing.tsx"
 import { Chevron, Info } from "./icons.tsx"
 import { AmountInPlace, AmountOrNone } from "./in-place.tsx"
 import { IncomeChart, ValueChart } from "./investment-charts.tsx"
+import { CostsSection } from "./investment-costs.tsx"
+import { Missing, Section } from "./investment-parts.tsx"
 import { MoneyText } from "./money.tsx"
 import { useOpenSettings } from "./open-settings.ts"
 import { Segments } from "./plan-parts.tsx"
@@ -22,14 +24,6 @@ import { type Session, useServices } from "./services.ts"
 interface Of { readonly household: Household; readonly session: Session; readonly today: Day }
 
 const toneOf = (n: number): string => (n >= 0 ? "in" : "warn")
-const Missing = () => <span className="faint" role="img" aria-label="Not known">—</span>
-const Section = ({ children, controls, id, says, title }: { readonly id: string; readonly title: string; readonly says: string; readonly controls?: ReactNode; readonly children: ReactNode }) => (
-  <section aria-labelledby={id}>
-    <div className="section-title"><div><h2 id={id}>{title}</h2><p className="subtitle">{says}</p></div>{controls}</div>
-    {children}
-  </section>
-)
-
 // ── At the top ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const Figures = ({ household, today, whole: { growth, growthRate, netDeposits, thisYear, value } }: Pick<Of, "household" | "today"> & { readonly whole: Performance }) => {
@@ -245,6 +239,7 @@ export const InvestmentsScreen = ({ household, session, today }: Of) => {
           {report.whole && <Figures household={household} today={today} whole={report.whole} />}
           {report.untold.length > 0 && <p className="hint">{untoldSays(report.untold)}</p>}
           <OverTime history={report.history} withoutHistory={report.withoutHistory} today={today} />
+          <CostsSection costs={report.costs} household={household} session={session} today={today} />
           <ByAccount rows={report.rows} today={today} />
           <PaidAndCharged household={household} today={today} />
           <ContributionRoom household={household} session={session} today={today} />

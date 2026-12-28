@@ -111,6 +111,7 @@ describe("the other screens", () => {
     expect(cents(told.holdings.mix.map((m: { readonly worth: number }) => m.worth))).toBe(report.holdings.total)
     expect(told.accounts[0].name).toBe("All accounts")
     expect(told.accounts.map((a: { readonly managementFeesAYearPercent?: number | null }) => a.managementFeesAYearPercent)).toEqual([undefined, 0, 0.48, null, 0])
+    expect(told.yearlyCosts).toMatchObject({ atLeast: true, accounts: [{ in: "RRSP", percentAYear: 0, atLeast: true }, { in: "TFSA", managementFeesPercent: 0.48 }, { in: "Group RRSP" }], typed: [] })
     expect(told.holdings.groupPlans).toMatchObject([{ in: "Group RRSP", worth: 27_056.79 }])
   })
   it("shows a biller's 13 newest bills and adds up the rest", () => {

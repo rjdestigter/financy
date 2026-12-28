@@ -1,6 +1,7 @@
 import { Match, Result, Schema } from "effect"
 import type { AccountId, Cents, Day } from "../../shared-kernel/index.ts"
 import { afterSync, newLink, type SyncedBy, type SyncRead } from "./syncing.ts"
+import { type CostOf, mostCost } from "./costs.ts"
 import type { Investments, WealthsimpleLink } from "./link.ts"
 
 /* What changes in what's known of the investments: by hand, and by a sync. */
@@ -8,6 +9,8 @@ import type { Investments, WealthsimpleLink } from "./link.ts"
 export type InvestmentsCommand =
   /** TFSA room as a year began, from CRA. Undefined when it isn't known any more. */
   | { readonly kind: "setTfsaRoom"; readonly year: number; readonly room: Cents | undefined }
+  /** What a fund, or an account as one, costs a year, as a share. Undefined when it isn't known any more. */
+  | { readonly kind: "setCost"; readonly rate: number | undefined; readonly on: Day } & CostOf
   /** This household is the one that a sign-in on this computer is for. */
   | { readonly kind: "connect"; readonly signIn: string; readonly email: string | undefined }
   /** What was read stays. */
@@ -48,6 +51,11 @@ export const handleInvestments = (investments: Investments, command: Investments
     bringInFrom: ({ day }) => connected(investments, (link) => ({ ...link, importFrom: day })),
     takeSync: ({ read, ...by }) => connected(investments, (link) => afterSync(link, read, by)),
     noteSync: ({ clearedOtherIncome, says }) => connected(investments, (link) => ({ ...link, lastResult: says, ...(clearedOtherIncome ? { clearedOtherIncome } : {}) })),
+    setCost: ({ id, of, on, rate }): Result.Result<Investments, InvestmentsRefusal> => {
+      if (rate !== undefined && !(rate >= 0 && rate <= mostCost)) return refuse("badFigure", `Type a percentage from 0 to ${mostCost * 100}, such as 0.25.`)
+      const { costs = [], ...others } = investments, kept = costs.filter((c) => c.of !== of || c.id !== id), now = rate === undefined ? kept : [...kept, { of, id, rate, on }]
+      return Result.succeed({ ...others, ...(now.length > 0 ? { costs: now } : {}) })
+    },
     setTfsaRoom: ({ room, year }): Result.Result<Investments, InvestmentsRefusal> => {
       if (!investments.wealthsimple) return notConnected()
       if (room !== undefined && room < 0) return refuse("badFigure", "The amount should be zero or more.")
