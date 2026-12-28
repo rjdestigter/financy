@@ -50,8 +50,8 @@ export const untilPayday = (h: Household, today: Day): UntilPayday | undefined =
   const b: BudgetMonth = budgetFor(h, today)(monthOf(today)), days = Math.max(pay.day - today, 1), toSpend = shareOf(b.left, days, pace(b, today).daysLeft)
   return {
     pay, days, toSpend, perDay: Money.cents(Math.trunc(toSpend / days)),
-    goingOut: fixedPayments(h, today, b).filter((p) => !p.isPaid && p.day < pay.day && p.amount > 0).toSorted((x, y) => y.amount - x.amount || x.day - y.day),
-    toSavings: Money.sum(b.saved.filter((s) => !s.isDone && s.day < pay.day).map((s) => s.amount))
+    goingOut: fixedPayments(h, today, b).filter((p) => !p.isPaid && p.day >= today && p.day < pay.day && p.amount > 0).toSorted((x, y) => y.amount - x.amount || x.day - y.day),
+    toSavings: Money.sum(b.saved.filter((s) => !s.isDone && s.day >= today && s.day < pay.day).map((s) => s.amount))
   }
 }
 

@@ -6,9 +6,9 @@ import { categoryPath, register } from "../../contexts/ledger/index.ts"
 import { itemOccurrences, scheduledAmount, timesAYear } from "../../contexts/scheduling/index.ts"
 import { type CategoryId, type Cents, type Day, Days, Money, type RowId, type ScheduledItemId } from "../../shared-kernel/index.ts"
 import { expectedBefore } from "../bills/expected-bills.ts"
-import { outlook } from "../household-forecast.ts"
 import { inflationOf } from "../looking-ahead.ts"
 import { recordedIn, scheduledIn } from "./counting.ts"
+import { budgetItems } from "./not-in-yet.ts"
 
 /* What's behind each row of a month's budget: the payments in it, and what sets the bills. */
 
@@ -30,7 +30,7 @@ export interface BudgetEntry {
 
 /** Everything that counts under some categories in a month, the newest first, and then what's still to come. They add up to the row. */
 export const entriesIn = (h: Household, today: Day, month: Day, categories: ReadonlySet<CategoryId | undefined>): ReadonlyArray<BudgetEntry> => {
-  const rows = new Map(register(h.ledger).map((r) => [r.row as string, r])), items = outlook(h, today).items, ahead = new Map(items.map((i) => [i.id, i]))
+  const rows = new Map(register(h.ledger).map((r) => [r.row as string, r])), items = budgetItems(h, today), ahead = new Map(items.map((i) => [i.id, i]))
   const counts = (p: { readonly category: CategoryId | undefined; readonly out: Cents }): boolean => categories.has(p.category) && (p.category !== undefined || p.out > 0)
   const seen = new Map<string, number>(), keyOf = (payment: string): string => {
     const n = (seen.get(payment) ?? 0) + 1
@@ -100,7 +100,7 @@ const whole = (c: Cents): string => Money.formatMoney(c, { decimals: false })
 const regularOf = (h: Household, category: CategoryId) => h.scheduling.items.filter((i) => i.category === category && isRegular(i))
 
 export const fixedRows = (h: Household, today: Day, b: BudgetMonth): ReadonlyArray<FixedRow> => {
-  const path = categoryPath(h.ledger.categories), ahead = scheduledIn(h, outlook(h, today).items)(b.month).parts
+  const path = categoryPath(h.ledger.categories), ahead = scheduledIn(h, budgetItems(h, today))(b.month).parts
   return fixedNodes(b).flatMap((node): ReadonlyArray<FixedRow> => {
     const { category: { id }, inside, planned, scheduled, setBy, spent } = node, plan = planOf(h.budget, id), isMoved = plan.placement === "fixed", counted = Money.cents(Math.max(planned, spent + scheduled))
     if (planned === 0 && spent === 0 && scheduled === 0 && inside.length > 0 && !isMoved) return []

@@ -2,7 +2,7 @@ import { type AccountId, type Cents, type Day, Days, Money } from "../../shared-
 import type { DayToDay } from "../budgeting/index.ts"
 import type { BusinessCalendar } from "../calendar/index.ts"
 import {
-  type Account, balancesOn, type CategoryRole, type Ledger, type RateScenario, register, settledCount
+  type Account, balancesOn, type CategoryRole, type Ledger, type RateScenario, register, type RegisterRow, settledCount
 } from "../ledger/index.ts"
 import { type Mortgage, payoffSchedule, type PayoffSchedule, splitter } from "../mortgage/index.ts"
 import { occurrences, type ScheduledItem, type Settlements, settlements } from "../scheduling/index.ts"
@@ -16,7 +16,7 @@ import { type PlanAhead, planIncomes, proceedsOf, rentAfter, type SaleAhead, sal
 import { birthOf, firstMinimumYear, holderOf } from "../retirement/index.ts"
 import { type Incomes, incomesOf, ofPlanItem, ofWork, testIncome } from "./years-income.ts"
 import { spentByPlan } from "./spent-by-plan.ts"
-import { balanceCounts, hasEnded, type Scheduled, scheduled, type ScheduledContext, type SizeOf, unrecorded } from "./scheduled.ts"
+import { balanceCounts, hasEnded, lateFor, type Scheduled, scheduled, type ScheduledContext, type SizeOf, unrecorded } from "./scheduled.ts"
 
 export interface ForecastInput {
   readonly today: Day
@@ -174,7 +174,7 @@ const mortgageDaily = (m: Mortgage, { rows }: PayoffSchedule, days: ReadonlyArra
 const settledIn = (input: ForecastInput): Settlements => settlements(settledCount(input.ledger), input.items)
 
 /** The mortgage's payments are worked out from its terms, so an item that stands for one isn't counted beside it. */
-const besideMortgage = ({ items, mortgage }: ForecastInput): ReadonlyArray<ScheduledItem> => {
+const besideMortgage = ({ items, mortgage }: Pick<ForecastInput, "items" | "mortgage">): ReadonlyArray<ScheduledItem> => {
   const ofMortgage = new Set([mortgage?.paymentRuleID, ...(mortgage?.extras ?? []).map((e) => e.id)])
   return items.filter((i) => !ofMortgage.has(i.id))
 }
@@ -194,14 +194,8 @@ const expectedIn = (input: ForecastInput, c: ScheduledContext, sale: SaleAhead |
   const { calendar, items, ledger, mortgage, retirement, through, today } = input
 
   // What's scheduled, the mortgage's payments with it.
-  const payoff = mortgage && payoffSchedule(mortgage, calendar), category = roleIn(input)
-  const expected = scheduled(c, {
-    items, inflation: input.inflation, sizeOf: input.sizeOf,
-    mortgage: mortgage && payoff && {
-      terms: mortgage, schedule: payoff, split: splitter(mortgage, c.rows, calendar, through),
-      category: category("mortgage"), extraCategory: category("extraMortgage")
-    }
-  })
+  const payoff = mortgage && payoffSchedule(mortgage, calendar)
+  const expected = scheduled(c, { items, inflation: input.inflation, sizeOf: input.sizeOf, mortgage: mortgageIn(input, c, payoff) })
 
   // A budget's day-to-day plans take the place of the spending estimates they stand in for.
   const dayToDay = input.dayToDay?.(expected.items), all = dayToDay ? { ...expected, items: spentByPlan(expected.items, dayToDay) } : expected
@@ -221,7 +215,51 @@ const expectedIn = (input: ForecastInput, c: ScheduledContext, sale: SaleAhead |
   return { items: [...known, ...planned].toSorted(inForecastOrder), skipped: expected.skipped, inBalance, start, payoff, dayToDay, incomes }
 }
 
-const roleIn = ({ ledger }: ForecastInput) => (role: CategoryRole) => ledger.categories.find((c) => c.role === role)?.id
+/** The mortgage's payments among what's scheduled through a day. */
+const mortgageIn = (input: Pick<ForecastInput, "calendar" | "ledger" | "mortgage">, { rows, through }: ScheduledContext, payoff: PayoffSchedule | undefined) => {
+  const { calendar, mortgage } = input, category = roleIn(input)
+  return mortgage && payoff && {
+    terms: mortgage, schedule: payoff, split: splitter(mortgage, rows, calendar, through), category: category("mortgage"), extraCategory: category("extraMortgage")
+  }
+}
+
+/** Pay differs from one time to the next, though not by more than this many times. */
+const paySwings = 2
+
+/** The row that says nothing of which payment it is and could best be this one: the same amount, or else pay of about its size under the same category. */
+const rowOf = (i: ForecastItem, rows: ReadonlyArray<RegisterRow>): RegisterRow | undefined => {
+  const near = rows.filter((r) => r.account === i.account && Math.abs(r.day - i.day) <= lateFor).toSorted((a, b) => Math.abs(a.day - i.day) - Math.abs(b.day - i.day))
+  const isItsPay = (r: RegisterRow): boolean => r.amount * paySwings >= i.amount && r.amount <= i.amount * paySwings && r.parts.some((p) => p.category === i.category)
+  return near.find((r) => r.amount === i.amount) ?? (i.amount > 0 && i.category !== undefined ? near.find(isItsPay) : undefined)
+}
+
+/** Statements that stopped longer ago than this say nothing of what's going on now, so a payment isn't waited for that long after them. */
+const waitedFor = 62
+
+/**
+ * Payments up to today that nobody has seen, from after the last day each account's statements reach: they say nothing of whether it was
+ * made, and neither does a balance. Each is on its own day. Those a forecast still has as late are here too.
+ */
+export const notInYet = (
+  given: Pick<ForecastInput, "calendar" | "inflation" | "items" | "ledger" | "mortgage" | "sizeOf" | "today">, statementsThrough: ReadonlyMap<AccountId, Day>
+): ReadonlyArray<ForecastItem> => {
+  if (statementsThrough.size === 0) return []
+  const { calendar, inflation, ledger, mortgage, sizeOf, today } = given, from = Days.addDays([...statementsThrough.values()].reduce(Days.earliest), 1), through = Days.addDays(today, -1)
+  if (from > through) return []
+  const c: ScheduledContext = { today, from, through, calendar, accounts: new Map(ledger.accounts.map((a) => [a.id, a])), settled: settlements(settledCount(ledger), given.items), rows: register(ledger) }
+  const { inBalance, items } = scheduled(c, { items: besideMortgage(given), inflation, sizeOf, mortgage: mortgageIn(given, c, mortgage && payoffSchedule(mortgage, calendar)) })
+  const unseen = [...items, ...inBalance].flatMap((i) => {
+    const day = i.lateSince ?? i.day, known = statementsThrough.get(i.account)
+    return i.hasLeft || i.isEstimate || known === undefined || day <= known || day > known + waitedFor ? [] : [{ ...i, day }]
+  }).toSorted((a, b) => a.day - b.day)
+  // Each row is only ever one payment.
+  return unseen.reduce<{ readonly rows: ReadonlyArray<RegisterRow>; readonly left: ReadonlyArray<ForecastItem> }>((so, i) => {
+    const row = rowOf(i, so.rows)
+    return row === undefined ? { ...so, left: [...so.left, i] } : { ...so, rows: so.rows.filter((r) => r !== row) }
+  }, { rows: c.rows.filter((r) => r.day >= from - lateFor && r.posting.settles === undefined), left: [] }).left
+}
+
+const roleIn = ({ ledger }: Pick<ForecastInput, "ledger">) => (role: CategoryRole) => ledger.categories.find((c) => c.role === role)?.id
 
 /**
  * What each of your own withdrawals is counted on for, toward its year's minimum: the forecast's own, and the ones after its end in

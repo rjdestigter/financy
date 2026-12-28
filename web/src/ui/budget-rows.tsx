@@ -169,7 +169,7 @@ export const SetAside = (props: RowProps) => {
           <li key={`${s.day}|${i}`} className="budget-row">
             <span className="row-name">
               <span className="dot" style={{ background: "var(--acc)" }} />
-              <span className="what"><span className="name">{s.name}</span><span className="detail">{s.isDone ? "Moved" : "Moves"} {Days.monthDay(s.day)}{s.to === undefined ? "" : ` to ${findAccount(household.ledger, s.to)?.name ?? "another account"}`}</span></span>
+              <span className="what"><span className="name">{s.name}</span><span className="detail">{s.isDone ? "Moved" : s.day < today ? "Not in yet, due" : "Moves"} {Days.monthDay(s.day)}{s.to === undefined ? "" : ` to ${findAccount(household.ledger, s.to)?.name ?? "another account"}`}</span></span>
             </span>
             <span /><Figure is="This month">{whole(s.amount)}</Figure><span className="figure mute" aria-hidden="true">—</span>
           </li>
@@ -192,15 +192,15 @@ const CameInOver = ({ bills }: { readonly bills: ReadonlyArray<BillOver> }) => (
 ))
 
 const Fixed = ({ isDone, over, row, ...props }: RowProps & { readonly row: FixedRow; readonly isDone: boolean; readonly over: ReadonlyArray<BillOver> }) => {
-  const [isOpen, setIsOpen] = useState(false), { household, session } = props, { category } = row.node, only = useMemo(() => [category.id], [category.id])
+  const [isOpen, setIsOpen] = useState(false), { household, session, today } = props, { category } = row.node, only = useMemo(() => [category.id], [category.id])
   const figure = (c: Cents) => (c === 0 ? "—" : whole(c))
   return (
     <li>
       <div className="budget-row">
-        <Opens name={row.path} detail={[row.setBy, ...(row.next === undefined ? [] : [`next ${Days.monthDay(row.next)}`])].join(" · ")} colour={colourOf(household, category)} isOpen={isOpen} onToggle={() => setIsOpen(!isOpen)} />
+        <Opens name={row.path} detail={[row.setBy, ...(row.next === undefined ? [] : [`${row.next < today ? "not in yet, due" : "next"} ${Days.monthDay(row.next)}`])].join(" · ")} colour={colourOf(household, category)} isOpen={isOpen} onToggle={() => setIsOpen(!isOpen)} />
         <span>{row.isMoved && <Button className="link" aria-label={`Move ${category.name} back`} onPress={() => dealNow(session, showUnder(household, category.id, undefined))}>Move back</Button>}</span>
         <Figure is="Paid" isQuiet={row.paid === 0}>{figure(row.paid)}</Figure>
-        <Figure is={isDone ? "Not used" : "To come"} isQuiet={isDone || row.toCome === 0}>{figure(row.toCome)}</Figure>
+        <Figure is={isDone ? (row.node.scheduled > 0 ? "Not in yet" : "Not used") : "To come"} isQuiet={isDone || row.toCome === 0}>{figure(row.toCome)}</Figure>
       </div>
       <CameInOver bills={over} />
       {isOpen && <Entries {...props} categories={only} />}

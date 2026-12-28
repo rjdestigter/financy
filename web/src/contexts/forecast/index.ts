@@ -1,4 +1,4 @@
-export { type Forecast, forecast, type ForecastInput } from "./forecast.ts"
+export { type Forecast, forecast, type ForecastInput, notInYet } from "./forecast.ts"
 export { type CardPaymentSlot, type Charge, type ForecastItem, isOfThePlan, type OfThePlan, type Source } from "./item.ts"
 export type { PlanAhead } from "./plan-ahead.ts"
 export type { WorkIncome } from "./years-income.ts"

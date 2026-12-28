@@ -6,6 +6,8 @@ import { budgetFacts, change, type Household, type HouseholdCommand } from "../.
 import { categoryCalled } from "../../../contexts/ledger/index.ts"
 import { type CategoryId, type Cents, type Day, Days, Money } from "../../../shared-kernel/index.ts"
 import { budgetFor } from "../../budget/budget.ts"
+import { upToWords } from "../../budget/words.ts"
+import { behindIn } from "../../budget/not-in-yet.ts"
 import { type CloseChoice, closeChoices, closeMonth, cover, estimateStillSpent, planFor, potsOf, showUnder } from "../../budget/planning.ts"
 import { NotDealt, refuse, together } from "../../dealing.ts"
 import { flag, type Given, money, month, needed, oneOf, text } from "../arguments.ts"
@@ -159,8 +161,8 @@ const close = ({ month: sent, to }: Given<typeof closingIt>, asked: Asked) => Re
   if (was) return yield* refuse(`${name} is already closed (${was.destination}). The user can undo a close from the app's banner while it's up.`)
   const b = budgetFor(h, today)(of), { left } = b, isOver = left < 0, size = formatMoney(Money.cents(Math.abs(left)))
   if (left === 0) return yield* refuse(`${name} finished on plan: there's nothing to move.`)
-  const { all, called, path } = namesOf(h, closeChoices(h, of, left, today))
-  if (to === undefined) return yield* refuse(`${name} finished${reads ? ` ${size}` : ""} ${isOver ? "over" : "under"} plan. Say where it goes with \`to\`: ${all}.`)
+  const behind = behindIn(h, of, today), { all, called, path } = namesOf(h, closeChoices(h, of, left, today))
+  if (to === undefined) return yield* refuse(`${name} finished${reads ? ` ${size}` : ""} ${isOver ? "over" : "under"} plan. Say where it goes with \`to\`: ${all}.${behind.length === 0 ? "" : ` But it isn't all in yet: ${reads ? upToWords(behind, today) : "some statements stop before its end"}. Tell the user, and close it only if they still want to.`}`)
   const found = called(to), [pick] = found
   if (!pick) {
     const isPot = isOver && potsOf(h, today, today).some((p) => p.category.name.toLowerCase() === to.toLowerCase())

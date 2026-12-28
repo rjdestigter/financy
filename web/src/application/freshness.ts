@@ -31,7 +31,7 @@ const hasPaymentToCome = (h: Household, item: ScheduledItem, today: Day): boolea
 }
 
 /** A card with nothing owing and nothing to come on it, that day-to-day spending doesn't go on. No money moves through it, so an older statement can't change the forecast. */
-const isUnused = (h: Household, { id, kind, waitingForBalance }: Account, today: Day): boolean =>
+export const isUnused = (h: Household, { id, kind, waitingForBalance }: Account, today: Day): boolean =>
   kind === "creditCard" && waitingForBalance !== true && h.preferences.budgetAccount !== id && balanceOn(h.ledger, id, today) === 0
   && !h.scheduling.items.some((i) => i.isActive && (i.flow.kind === "transfer" ? [i.flow.from, i.flow.to] : [i.flow.account]).includes(id) && hasPaymentToCome(h, i, today))
 
@@ -45,12 +45,37 @@ const wasIn = ({ accountIDs, accountNames, problem }: ImportRecord, { id, name }
 export const quietReason = "Nothing is owing on this card and nothing is scheduled on it, so an older statement doesn't change your forecast."
 
 /** "Dec 4", with the year when it isn't this one. */
-const dayIn = (day: Day, today: Day): string => (Days.civil(day).year === Days.civil(today).year ? Days.monthDay(day) : Days.mediumDate(day))
+export const dayIn = (day: Day, today: Day): string => (Days.civil(day).year === Days.civil(today).year ? Days.monthDay(day) : Days.mediumDate(day))
+
+/** The newest row that came from a file, of each account that has one. */
+const newestImported = (h: Household, today: Day): ReadonlyMap<AccountId, Day> => {
+  const newest = new Map<AccountId, Day>()
+  for (const r of register(h.ledger)) if (isImported(r.posting) && r.day <= today) newest.set(r.account, Days.latest(newest.get(r.account) ?? r.day, r.day))
+  return newest
+}
+
+/** Rows typed in for this long after the last file say the account is kept by hand now. */
+const keptByHandAfter = 38
+
+/**
+ * The last day the files of each account reach, for those whose files come from a bank by hand. A balance counts when a file brought it: one
+ * that was typed in says nothing of what happened before it. An account that's kept by hand isn't here: what isn't in it wasn't made.
+ */
+export const statementsThrough = (h: Household, today: Day): ReadonlyMap<AccountId, Day> => {
+  const newest = newestImported(h, today), typed = new Map<AccountId, Day>(), rows = register(h.ledger)
+  // The other side of a move that a file brought, such as a card's payment, wasn't typed in.
+  const brought = new Set(rows.filter((r) => isImported(r.posting)).map((r) => r.entry))
+  for (const r of rows) if (!brought.has(r.entry) && r.posting.settles === undefined && r.day <= today) typed.set(r.account, Days.latest(typed.get(r.account) ?? r.day, r.day))
+  return new Map(h.ledger.accounts.filter((a) => downloadsStatements(h, a)).flatMap((a) => {
+    const { known: { day, setAt } } = a, filed = setAt !== undefined && day <= today && h.importing.history.some((r) => r.date === setAt && wasIn(r, a)) ? day : undefined
+    const last = newest.get(a.id), through = last === undefined ? filed : Days.latest(last, filed ?? last)
+    return through === undefined || (typed.get(a.id) ?? through) - through > keptByHandAfter ? [] : [[a.id, through] as const]
+  }))
+}
 
 /** Every account that gets statements: the one whose go the least far first, and those without any last. */
 export const freshness = (h: Household, today: Day, dayOf: (at: Moment) => Day): ReadonlyArray<AccountFreshness> => {
-  const newest = new Map<AccountId, Day>()
-  for (const r of register(h.ledger)) if (isImported(r.posting) && r.day <= today) newest.set(r.account, Days.latest(newest.get(r.account) ?? r.day, r.day))
+  const newest = newestImported(h, today)
   return h.ledger.accounts.filter(getsStatements).map((a): AccountFreshness => {
     const of = freshnessOf({
       isSynced: isSynced(h, a), newest: newest.get(a.id), balanceDay: a.waitingForBalance ? undefined : a.known.day,

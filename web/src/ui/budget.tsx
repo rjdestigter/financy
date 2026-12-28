@@ -4,10 +4,11 @@ import { mainAccount } from "../application/account-view.ts"
 import type { Screen } from "../application/arrangement.ts"
 import { budgetFor } from "../application/budget/budget.ts"
 import { cutsFor, fitOf, spendsFrom } from "../application/budget/fits.ts"
+import { behindIn } from "../application/budget/not-in-yet.ts"
 import { untilPayday } from "../application/budget/payday.ts"
 import { canBeSpentFrom, dayToDayPlans, monthToClose, planLess, spendFrom } from "../application/budget/planning.ts"
 import { unfiledIn } from "../application/budget/unfiled.ts"
-import { canChange, closeWords, fitWords, monthHeadline, ownPlan, paydayHeadline, plannedWords, sumOf } from "../application/budget/words.ts"
+import { canChange, closeWords, fitWords, monthHeadline, notInWords, ownPlan, paydayHeadline, plannedWords, type Said, sumOf } from "../application/budget/words.ts"
 import { fileUnder } from "../application/review.ts"
 import { daysIn, lastDayOf, monthOf, nextMonth, notInBudget, pace, type Pace, planRows } from "../contexts/budgeting/index.ts"
 import { type AccountId, type Cents, type Day, Days, Money, type RowId } from "../shared-kernel/index.ts"
@@ -16,7 +17,7 @@ import { BillsAndFixed, Columns, DayRow, Figure, NotInBudget, type RowProps, Set
 import { BuildBudget, ClearBudget, CloseMonth } from "./budget-sheets.tsx"
 import { dealNow } from "./dealing.tsx"
 import { toTheScreen } from "./focus.ts"
-import { Check, Chevron, Warning } from "./icons.tsx"
+import { Check, Chevron, Info, Warning } from "./icons.tsx"
 import { learnsRules } from "./learns-rules.ts"
 import { PaceChart } from "./pace-chart.tsx"
 import { useOpenSettings } from "./open-settings.ts"
@@ -53,7 +54,7 @@ const Fits = ({ b, household, onOpen, onOpenAccount, session, through, today }: 
   return <><Line text={text} isWarning={isWarning} />{does && <Button className="link after-line" onPress={go}>{does.name}</Button>}</>
 }
 
-const Hero = ({ isUntilPayday, onClose, pace: p, ...props }: Budgeting & Going & { readonly pace: Pace; readonly isUntilPayday: boolean; readonly onClose: () => void }) => {
+const Hero = ({ isUntilPayday, notIn, onClose, pace: p, ...props }: Budgeting & Going & { readonly pace: Pace; readonly notIn: Said | undefined; readonly isUntilPayday: boolean; readonly onClose: () => void }) => {
   const { b, household, today } = props, until = isUntilPayday ? untilPayday(household, today) : undefined
   if (until) {
     const { amount, aside, lines, title } = paydayHeadline(until, today)
@@ -61,15 +62,17 @@ const Hero = ({ isUntilPayday, onClose, pace: p, ...props }: Budgeting & Going &
       <div className="budget-hero">
         <p className="mute">{title}</p><p className="display">{whole(amount)} <span className="aside">{aside}</span></p>
         {lines.map((text, i) => <Line key={text} text={text} isStrong={i === 0} />)}
+        {notIn && <Line {...notIn} />}
         <Fits {...props} through={until.pay.day} />
       </div>
     )
   }
-  const { after, amount, aside, isOver, line, title, toDecide } = monthHeadline(household, b, p, today)
+  const { after, amount, aside, isOver, line, title, toDecide } = monthHeadline(household, b, p, today, notIn)
   return (
     <div className="budget-hero">
       <p className="mute">{title}</p><p className={isOver ? "display warn" : "display"}>{whole(amount)} <span className="aside">{aside}</span></p>
       <Line {...line} isStrong />
+      {notIn && b.month === monthOf(today) && <Line {...notIn} />}
       {after.map((a) => <Line key={a.text} {...a} />)}
       {toDecide !== undefined && <p className="hero-line">{toDecide} <Button className="link" onPress={onClose}>Close {Days.monthName(b.month)}</Button></p>}
       {b.month === monthOf(today) && after.length === 0 && <Fits {...props} through={lastDayOf(b.month)} />}
@@ -188,7 +191,8 @@ export const BudgetScreen = ({ household, onEdit, session, startsBuilding = fals
   const [sheet, setSheet] = useSheet<BudgetSheet>(session)
   const b = useMemo(() => budgetFor(household, today)(month), [household, today, month]), p = pace(b, today), last = useMemo(() => monthToClose(household, today), [household, today])
   const payday = useMemo(() => untilPayday(household, today), [household, today]), props = { household, session, today, b }, rows: RowProps = { ...props, onEdit }, close = () => setSheet(undefined)
-  const showsPayday = isUntilPayday && payday !== undefined && month === now, prompt = last && closeWords(last)
+  const showsPayday = isUntilPayday && payday !== undefined && month === now, notInOf = (m: Day) => notInWords(m, behindIn(household, m, today), today)
+  const waits = last && notInOf(last.month), prompt = last && (waits ?? closeWords(last)), notIn = month === now && waits ? undefined : notInOf(month)
   return (
     <div className="budget">
       <header className="page-header">
@@ -209,11 +213,12 @@ export const BudgetScreen = ({ household, onEdit, session, startsBuilding = fals
       </header>
       {month === now && last && prompt && (
         <div className={prompt.isWarning ? "to-close warn" : "to-close"}>
-          {prompt.isWarning ? <Warning /> : <Check />}<span className="what">{prompt.text}</span><Button className="button" onPress={() => setSheet({ kind: "close", month: last.month })}>Close {Days.monthName(last.month)}</Button>
+          {waits ? <Info /> : prompt.isWarning ? <Warning /> : <Check />}<span className="what">{prompt.text}</span>
+          {waits ? <Button className="button" onPress={() => going.onOpen("import")}>Import statements</Button> : <Button className="button" onPress={() => setSheet({ kind: "close", month: last.month })}>Close {Days.monthName(last.month)}</Button>}
         </div>
       )}
       <div className="budget-top">
-        <Hero {...props} {...going} pace={p} isUntilPayday={showsPayday} onClose={() => setSheet({ kind: "close", month })} />
+        <Hero {...props} {...going} pace={p} notIn={notIn} isUntilPayday={showsPayday} onClose={() => setSheet({ kind: "close", month })} />
         <Chart {...props} pace={p} />
       </div>
       <dl className="stats sum">

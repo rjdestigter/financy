@@ -1,9 +1,9 @@
 import { businessCalendar } from "../contexts/calendar/index.ts"
-import { forecast, type Forecast, type SizeOf } from "../contexts/forecast/index.ts"
+import { forecast, type Forecast, type ForecastItem, notInYet, type SizeOf } from "../contexts/forecast/index.ts"
 import { type Household, jobsOf } from "../contexts/household/index.ts"
 import { type RateScenario } from "../contexts/ledger/index.ts"
 import { everydayAccountOf } from "../contexts/retirement/index.ts"
-import { type Day, Days } from "../shared-kernel/index.ts"
+import { type AccountId, type Day, Days } from "../shared-kernel/index.ts"
 import { followedBy } from "./budget/following.ts"
 import { sizeOfBill } from "./bills/expected-bills.ts"
 import { inflationOf, lastDayAhead } from "./looking-ahead.ts"
@@ -69,6 +69,10 @@ export const householdForecast = (h: Household, today: Day, { scenario, through:
     }
   })
 }
+
+/** Payments up to today that each account's statements don't reach: whether they were made isn't known. */
+export const paymentsNotInYet = (h: Household, today: Day, statementsThrough: ReadonlyMap<AccountId, Day>): ReadonlyArray<ForecastItem> =>
+  notInYet({ today, ledger: h.ledger, items: h.scheduling.items, mortgage: h.mortgage, calendar: businessCalendar(h.daysOff), inflation: inflationOf(h), sizeOf: sizeOf(h, today) }, statementsThrough)
 
 const looked = new WeakMap<Household, { readonly today: Day; readonly forecast: Forecast }>()
 

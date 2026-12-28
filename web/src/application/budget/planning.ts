@@ -9,6 +9,7 @@ import type { ScheduledItem } from "../../contexts/scheduling/index.ts"
 import { type AccountId, type CategoryId, type Cents, type Day, Days, Money, type PartId } from "../../shared-kernel/index.ts"
 import { type Dealing, type Dealt, doing, type Fresh, type NotDealt, refuse } from "../dealing.ts"
 import { householdForecast, outlook } from "../household-forecast.ts"
+import { budgetItems } from "./not-in-yet.ts"
 import { budgetFor } from "./budget.ts"
 import { partsOf, pastSpending } from "./counting.ts"
 import { type Cut, planningLess } from "./fits.ts"
@@ -220,7 +221,7 @@ export const cover = (h: Household, { month }: BudgetMonth, row: PlanRow, { amou
 
 /** What a category has set aside, and what's due out of it. */
 export const potsOf = (h: Household, month: Day, today: Day): ReadonlyArray<Pot> => {
-  const { items } = outlook(h, today)
+  const items = budgetItems(h, today)
   return potsIn({
     budget: h.budget, facts: budgetFacts(h), past: pastSpending(h), today,
     nextDue: (category) => {
