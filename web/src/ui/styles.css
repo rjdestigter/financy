@@ -1402,6 +1402,9 @@ button.item-row[data-hovered] { background: var(--soft); }
 .room-sum .total { padding-top: 4px; border-top: 1px solid var(--line); font-weight: 600; }
 .room .buttons { justify-content: start; margin-top: 4px; }
 .room .late { font-size: 12px; color: var(--warn); }
+.fund-costs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 20px 32px; margin-top: 16px; }
+.fund-costs .react-aria-TextField { display: grid; justify-items: start; gap: 6px; }
+.fund-costs label { font-size: 12px; font-weight: 500; }
 .limit-bar { height: 6px; border-radius: 3px; overflow: hidden; background: var(--soft); }
 .limit-bar span { display: block; height: 100%; border-radius: 3px; background: var(--acc); }
 .limit-bar .over { background: var(--warn); }

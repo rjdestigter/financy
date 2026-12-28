@@ -91,3 +91,23 @@ test("Wealthsimple is only signed in to in the desktop app, and what it keeps ca
   await page.locator(".banner").getByRole("button", { name: "Undo" }).click()
   await expect(section.getByRole("button", { name: /The account that TFSA keeps up to date/ })).toContainText("TFSA")
 })
+
+test("what it costs is at least what's known, until every fund's cost is typed", async ({ page }) => {
+  await open(page)
+  const costs = page.getByRole("region", { name: "What it costs" }), row = (name: string) => costs.getByRole("row", { name }), field = (name: string) => page.getByRole("textbox", { name: `${name}: cost a year (%)` })
+  await expect(row("RRSP Without XEQT, VFV, ZAG, CASH")).toContainText("Not typed yet")
+  await expect(row("TFSA")).toContainText("At least 0.48%")
+  await field("XEQT").fill("25")
+  await page.keyboard.press("Enter")
+  await expect(page.getByText("Type a percentage of 10 or less.")).toBeVisible()
+  for (const [name, cost] of [["XEQT", "0.19"], ["VFV", "0.09"], ["ZAG", "0.09"], ["CASH", "0.11"], ["TFSA", "0.18"], ["Group RRSP", "0.7"]] as const) {
+    await field(name).fill(cost)
+    await page.keyboard.press("Enter")
+  }
+  await expect(row("All of these")).not.toContainText("At least")
+  await expect(row("Group RRSP")).toContainText("$189")
+  await expect(page.getByText("typed Dec 9, 2026").first()).toBeVisible()
+  await field("XEQT").fill("")
+  await page.keyboard.press("Enter")
+  await expect(row("RRSP Without XEQT")).toContainText("At least")
+})

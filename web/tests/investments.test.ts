@@ -1,6 +1,7 @@
 import * as fc from "fast-check"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
+import { setCost } from "../src/application/investments/costs.ts"
 import { incomeYears, investmentIncome, investmentReport } from "../src/application/investments/report.ts"
 import { contributionRoom, setTfsaRoom } from "../src/application/investments/room.ts"
 import { whichAccountFirst } from "../src/application/investments/which-account-first.ts"
@@ -9,9 +10,10 @@ import { rrspUsed, yearsTax } from "../src/application/pay/year-tax.ts"
 import { howLongAgo } from "../src/application/relative-day.ts"
 import { change, type Household } from "../src/contexts/household/index.ts"
 import {
-  type ActivityRow, addedUp, type HeldAccount, histories, type HistoryPoint, type Holding, holdingsOf, inOnePlace, performances, readWords, returnOver, timeWeighted, type WealthsimpleLink, wholeHistory, wordsOf,
+  type ActivityRow, addedUp, costsOf, type HeldAccount, histories, type HistoryPoint, type Holding, holdingsOf, inOnePlace, performances, readWords, returnOver, timeWeighted, type WealthsimpleLink, wholeHistory, wordsOf,
   yearlyFeeRate, yearsIncome
 } from "../src/contexts/investments/index.ts"
+import { read, writeHousehold } from "../src/infrastructure/household-file/codec.ts"
 import { type Day, Days, type Moment, Money } from "../src/shared-kernel/index.ts"
 import { demo } from "./support/fixtures.ts"
 
@@ -210,6 +212,47 @@ describe("what's held", () => {
   it("counts no fund as one thing (RI-80)", () => expect(place(holding("a", "VEQT", 9000), holding("a", "VAB", 500, { securityType: "BOND_ETF" }))).toEqual([]))
 })
 
+describe("what it costs", () => {
+  const fund = (accountID: string, symbol: string, value: number, more: Partial<Holding> = {}): Holding => ({ accountID, securityID: symbol, symbol, name: symbol, securityType: "EXCHANGE_TRADED_FUND", quantity: 1, value: $(value), currency: "CAD", ...more })
+  const typed = (of: "security" | "account", id: string, rate: number) => ({ of, id, rate, on: today })
+  const costs = (link: WealthsimpleLink, all: ReadonlyArray<ReturnType<typeof typed>>, charged: Readonly<Record<string, number>> = {}) => costsOf(link, holdingsOf(link), all, (a) => charged[a.id])
+  it("adds what the funds take to what's charged, for the whole account", () => {
+    const link = linkOf([account("own", "SELF_DIRECTED_RRSP", 10_000), account("m", "MANAGED_TFSA", 20_000)], { holdings: [fund("own", "A", 6000), fund("own", "B", 2000), fund("own", "S", 1000, { securityType: "EQUITY" })] })
+    const c = costs(link, [typed("security", "A", 0.002), typed("security", "B", 0.001), typed("account", "m", 0.0018)], { own: 0, m: 0.005 })
+    // $12 and $2 on $10,000, with the stock and the cash in it costing nothing.
+    expect(c.each.map((x) => [x.account.id, x.yearly, x.isAtLeast])).toEqual([["m", $(136), false], ["own", $(14), false]])
+    expect(c.each[1]!.rate).toBeCloseTo(0.0014, 10)
+    expect([c.yearly, c.isAtLeast]).toEqual([$(150), false])
+    expect(c.rate).toBeCloseTo(0.005, 10)
+  })
+  it("is at least so much while something isn't known, and never free", () => {
+    const link = linkOf([account("own", "SELF_DIRECTED_RRSP", 10_000), account("m", "MANAGED_TFSA", 20_000)], { holdings: [fund("own", "A", 6000), fund("own", "B", 2000)] })
+    const c = costs(link, [typed("security", "A", 0.002), typed("account", "m", 0.0018)], { own: 0 })
+    expect(c.each.map((x) => [x.account.id, x.yearly, x.isAtLeast, x.untyped.map((u) => u.id)])).toEqual([["m", $(36), true, []], ["own", $(12), true, ["B"]]])
+    expect([c.yearly, c.isAtLeast]).toEqual([$(48), true])
+    // A fund that's typed as costing nothing is known.
+    expect(costs(linkOf([account("own", "SELF_DIRECTED_RRSP", 10_000)], { holdings: [fund("own", "A", 6000)] }), [typed("security", "A", 0)], { own: 0 })).toMatchObject({ yearly: 0, isAtLeast: false })
+  })
+  it("doesn't take an account for free whose holdings haven't come in", () => {
+    const own = [account("own", "SELF_DIRECTED_RRSP", 80_000), account("m", "MANAGED_TFSA", 20_000), account("cash", "CASH", 5000)], free = { own: 0, m: 0.005, cash: 0 }, all = [typed("account", "m", 0.002)]
+    expect(costs(linkOf(own), all, free)).toMatchObject({ yearly: $(140), isAtLeast: true, each: [{ account: { id: "own" }, isUnread: true }, { account: { id: "m" }, isAtLeast: false }] })
+    // Nor one that's new since they were last read. Read with the last sync, it has only cash.
+    const held = { holdings: [], holdingsAsOf: 100 as Moment }
+    expect([costs(linkOf(own, { ...held, lastSync: 200 as Moment }), all, free), costs(linkOf(own, { ...held, lastSync: 100 as Moment }), all, free)].map((c) => [c.each.length, c.isAtLeast])).toEqual([[2, true], [1, false]])
+  })
+  it("takes a group plan's cost for all of it, and leaves out what costs nothing or isn't counted", () => {
+    const link = linkOf([
+      account("group-1", "GROUP_RRSP", 10_000), account("cash", "CASH", 5000), account("tiny", "MANAGED_TFSA", 99), account("usd", "MANAGED_RRSP", 5000, 1, { currency: "USD" }), account("card", "CREDIT_CARD", 200), account("stocks", "SELF_DIRECTED_TFSA", 5000)
+    ], { holdings: [fund("stocks", "S", 5000, { securityType: "EQUITY" })] })
+    expect(costs(link, [], { cash: 0, stocks: 0 }).each.map((x) => [x.account.id, x.isAtLeast, x.yearly])).toEqual([["group-1", true, 0]])
+    expect(costs(link, [typed("account", "group-1", 0.007)], { cash: 0, stocks: 0 }).each.map((x) => [x.isAllInOne, x.isAtLeast, x.yearly])).toEqual([[true, false, $(70)]])
+    // One that's neither the person's own choice nor known to be free isn't taken for free.
+    expect(costs(link, [], { cash: 0 }).each.map((x) => [x.account.id, x.made.length, x.isAtLeast])).toEqual([["group-1", 1, true], ["stocks", 0, true]])
+    // The fee that was seen is in the plan's own figure.
+    expect(costs(link, [typed("account", "group-1", 0.007)], { "group-1": 0.004 }).yearly).toBe($(70))
+  })
+})
+
 describe("which account first", () => {
   it("holds no figures and tells nobody what to do (RI-81, UB-29)", () => {
     const words = JSON.stringify(whichAccountFirst)
@@ -265,12 +308,27 @@ describe("the household's investments", () => {
     const typed = { ...h, ledger: { ...h.ledger, entries: h.ledger.entries.map((e) => ({ ...e, postings: "postings" in e ? e.postings.map((p) => { if (p.to !== "account" || !p.bank) return p; const { bank: _, ...own } = p; return own }) : [] })) } } as Household
     expect(investmentIncome(typed, 2026).allInterest).toBe(0)
     const { holdings, rows } = investmentReport(typed, on, dayOf)!
-    expect([rows.map((x) => x.fees), holdings.managed.map((m) => m.funds)]).toEqual([rows.map(() => undefined), [[]]])
+    expect([rows.map((x) => x.fees), holdings.managed.map((m) => m.funds)]).toEqual([[undefined, 0, undefined, undefined, 0], [[]]])
     expect(incomeYears(h, on)).toEqual([2025, 2026])
     // An account that nothing links is somebody's own business.
     expect(investmentIncome({ ...h, investments: { ...h.investments, links: [] } }, 2026).allInterest).toBe(0)
     expect(incomeYears(given({ importFrom: d("2027-02-01") }), on)).toEqual([2026])
     expect([incomeYears(given({ importFrom: d("2023-05-01") }), on), incomeYears(given({ importFrom: d("2026-05-01") }), on)]).toEqual([[2023, 2025, 2026], [2026]])
+  })
+  it("keeps the cost of a fund or an account in the file, and forgets it", () => {
+    const before = investmentReport(h, on, dayOf)!, names = before.costs.toType.map((t) => t.name)
+    expect(names).toEqual(["XEQT", "VFV", "ZAG", "CASH", "TFSA", "Group RRSP"])
+    expect(before.costs.each.map((c) => [c.name, c.isAtLeast, c.without])).toEqual([["RRSP", true, ["XEQT", "VFV", "ZAG", "CASH"]], ["TFSA", true, ["TFSA"]], ["Group RRSP", true, ["Group RRSP"]]])
+    const all = before.costs.toType.reduce((so: Household, t, i) => Result.getOrThrow(change(so, Result.getOrThrow(setCost(so, t, (i + 1) / 1000, on)).command)), h)
+    const back = Result.getOrThrow(read(writeHousehold(all))).household, after = investmentReport(back, on, dayOf)!
+    expect(after.costs.toType.map((t) => t.typed)).toEqual(before.costs.toType.map(({ id, of }, i) => ({ of, id, rate: (i + 1) / 1000, on })))
+    expect([after.costs.isAtLeast, after.costs.each.flatMap((c) => c.without)]).toEqual([false, []])
+    // One typed again takes the place of the first.
+    const [first] = after.costs.toType, again = Result.getOrThrow(change(back, Result.getOrThrow(setCost(back, first!, 0.0019, on)).command))
+    expect(again.investments.costs).toHaveLength(6)
+    const none = before.costs.toType.reduce((so: Household, t) => Result.getOrThrow(change(so, Result.getOrThrow(setCost(so, t, undefined, on)).command)), again)
+    expect(none.investments).toEqual(h.investments)
+    expect([-0.001, 0.1001, NaN].map((rate) => Result.isFailure(setCost(h, first!, rate, on)))).toEqual([true, true, true])
   })
   it("tells the room that's left (RI-76)", () => {
     const { payroll: _, ...without } = h

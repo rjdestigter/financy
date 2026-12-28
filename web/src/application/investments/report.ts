@@ -1,9 +1,10 @@
 import type { Household } from "../../contexts/household/index.ts"
 import {
-  type ActivityRow, type CombinedHolding, fundsPaying, type HeldAccount, type HistoryPoint, type Holdings, holdingsOf, inOnePlace, type InOnePlace, isGroup, isListed, type Performance, performances, typeName, type WealthsimpleLink, wholeHistory, withLastWorth, yearlyFeeRate, yearsIncome, type YearsIncome
+  type AccountCost, type ActivityRow, type CombinedHolding, type Costs, costsOf, fundsPaying, type HeldAccount, type HistoryPoint, type Holdings, holdingsOf, inOnePlace, type InOnePlace, isGroup, isListed, isOwnChoice, type Performance, performances, typeName, type WealthsimpleLink, wholeHistory, withLastWorth, yearlyFeeRate, yearsIncome, type YearsIncome
 } from "../../contexts/investments/index.ts"
 import { findAccount, register, type RegisterRow } from "../../contexts/ledger/index.ts"
 import { type AccountId, type Cents, type Day, Days, type Moment } from "../../shared-kernel/index.ts"
+import { costsToType, type CostToType } from "./costs.ts"
 
 /* The Investments screen: Wealthsimple's figures, by the names the household uses. */
 
@@ -20,12 +21,14 @@ export interface PerformanceRow {
   readonly name: string
   readonly note?: string
   readonly performance: Performance
-  /** Zero when its activity has no such fee. Missing when that can't be told: without enough of its activity, and for a group plan, which can be charged elsewhere. */
+  /** Zero when its activity has no such fee. Missing when that can't be told: for a managed one without enough of its activity, and for a group plan, which can be charged elsewhere. */
   readonly fees?: number | undefined
 }
 
 export interface GroupRow { readonly account: HeldAccount; readonly name: string; readonly growth: Cents | undefined }
 export interface ManagedRow { readonly account: HeldAccount; readonly name: string; readonly funds: ReadonlyArray<string>; readonly growth: Cents | undefined }
+
+export interface CostRow extends AccountCost { readonly name: string; /** Its funds without a cost, by name. */ readonly without: ReadonlyArray<string> }
 
 export interface InvestmentReport {
   /** Everything together. Missing when there's nothing in Canadian dollars. */
@@ -38,6 +41,7 @@ export interface InvestmentReport {
   readonly withoutHistory: ReadonlyArray<string>
   readonly holdings: Omit<Holdings, "each" | "managed" | "group"> & { /** With their accounts by name. */ readonly each: ReadonlyArray<CombinedHolding>; readonly managed: ReadonlyArray<ManagedRow>; readonly group: ReadonlyArray<GroupRow> }
   readonly inOnePlace: ReadonlyArray<InOnePlace>
+  readonly costs: Omit<Costs, "each"> & { readonly each: ReadonlyArray<CostRow>; readonly toType: ReadonlyArray<CostToType> }
 }
 
 const reportOf = (h: Household, given: WealthsimpleLink, today: Day, syncedOn: Day | undefined): InvestmentReport => {
@@ -45,8 +49,10 @@ const reportOf = (h: Household, given: WealthsimpleLink, today: Day, syncedOn: D
   const byAccount = Map.groupBy(register(h.ledger), (r) => r.account), rowsOf = (a: HeldAccount) => { const id = keptBy(h, a); return ((id && byAccount.get(id)) ?? []).filter(isSynced).map(activity) }
   const feesOf = (a: HeldAccount): number | undefined => {
     const rate = yearlyFeeRate(a, link.history?.find((x) => x.accountID === a.id), rowsOf(a), today, link.importFrom)
-    return rate === 0 && isGroup(a) ? undefined : rate
+    return isGroup(a) ? rate || undefined : rate ?? (isOwnChoice(a.type) ? 0 : undefined)
   }
+  const costs = costsOf(link, holdings, h.investments.costs ?? [], feesOf), made = costs.each.flatMap((c) => c.made)
+  const toType = costsToType(h, holdings, (a) => nameOf(h, a)).filter((t) => made.some((m) => m.of === t.of && m.id === t.id))
   return {
     whole: together ?? each[0],
     rows: [
@@ -62,7 +68,8 @@ const reportOf = (h: Household, given: WealthsimpleLink, today: Day, syncedOn: D
       managed: holdings.managed.map((account) => ({ account, name: nameOf(h, account), funds: fundsPaying(rowsOf(account), today), growth: growthOf(account) })),
       group: holdings.group.map((account) => ({ account, name: nameOf(h, account), growth: growthOf(account) }))
     },
-    inOnePlace: inOnePlace(holdings)
+    inOnePlace: inOnePlace(holdings),
+    costs: { ...costs, toType, each: costs.each.map((c) => ({ ...c, name: nameOf(h, c.account), without: c.untyped.flatMap((u) => toType.find((t) => t.of === u.of && t.id === u.id)?.name ?? []) })) }
   }
 }
 

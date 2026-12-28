@@ -9,7 +9,8 @@ import { type Cents, type Day, Days, Money } from "../shared-kernel/index.ts"
 import { ContributionRoom } from "./contribution-room.tsx"
 import { Info } from "./icons.tsx"
 import { IncomeChart, ValueChart } from "./investment-charts.tsx"
-import { Section } from "./investments-section.tsx"
+import { CostsSection } from "./investment-costs.tsx"
+import { Missing, Section } from "./investment-parts.tsx"
 import { MoneyText } from "./money.tsx"
 import { useOpenSettings } from "./open-settings.ts"
 import { Segments } from "./plan-parts.tsx"
@@ -20,7 +21,7 @@ import { type Session, useServices } from "./services.ts"
 interface Of { readonly household: Household; readonly session: Session; readonly today: Day }
 
 const toneOf = (n: number): string => (n >= 0 ? "in" : "warn")
-const Missing = () => <span className="faint" role="img" aria-label="Not known">—</span>
+
 // ── At the top ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const Figures = ({ household, today, whole: { growth, growthRate, netDeposits, thisYear, value } }: Pick<Of, "household" | "today"> & { readonly whole: Performance }) => {
@@ -174,6 +175,7 @@ export const InvestmentsScreen = ({ household, session, today }: Of) => {
           {report.whole && <Figures household={household} today={today} whole={report.whole} />}
           {report.untold.length > 0 && <p className="hint">{untoldSays(report.untold)}</p>}
           <OverTime history={report.history} withoutHistory={report.withoutHistory} today={today} />
+          <CostsSection costs={report.costs} household={household} session={session} today={today} />
           <ByAccount rows={report.rows} today={today} />
           <PaidAndCharged household={household} today={today} />
           <ContributionRoom household={household} session={session} today={today} />

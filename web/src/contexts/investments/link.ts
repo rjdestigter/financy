@@ -89,10 +89,24 @@ export const WealthsimpleLink = Schema.Struct({
 })
 export type WealthsimpleLink = typeof WealthsimpleLink.Type
 
+/** What something costs to hold, which Wealthsimple doesn't say: typed from its fact sheet or statement. */
+export const TypedCost = Schema.Struct({
+  /** By Wealthsimple's own id: a fund, or an account whose holdings aren't listed. */
+  of: Schema.Literals(["security", "account"]),
+  id: Schema.String,
+  /** As a share a year: 0.0019 is 0.19%. */
+  rate: Schema.Finite,
+  /** The day it was typed. */
+  on: Day
+})
+export type TypedCost = typeof TypedCost.Type
+
 export const Investments = Schema.Struct({
   wealthsimple: opt(WealthsimpleLink),
   /** Which of the household's accounts each Wealthsimple one keeps up to date. */
-  links: Schema.Array(Schema.Struct({ account: AccountId, wealthsimple: Schema.String }))
+  links: Schema.Array(Schema.Struct({ account: AccountId, wealthsimple: Schema.String })),
+  /** Also of what isn't held any more: it may come back. */
+  costs: opt(Schema.Array(TypedCost))
 })
 export type Investments = typeof Investments.Type
 

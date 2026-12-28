@@ -97,12 +97,12 @@ export const PercentInPlace = ({ hint, label, most = 50, onSave, value }: { read
 )
 
 /** One that may be left to be worked out: empty, it's the figure in grey. */
-export const PercentOrNone = ({ label, onSave, placeholder, value }: { readonly label: string; readonly value: number | undefined; readonly placeholder: string; readonly onSave: Save<number | undefined> }) => (
+export const PercentOrNone = ({ hint, label, most = 50, onSave, placeholder, value }: { readonly label: string; readonly most?: number; readonly hint?: string | undefined; readonly value: number | undefined; readonly placeholder: string; readonly onSave: Save<number | undefined> }) => (
   <Quick
-    label={label} className="input amount" read="decimal" shown={value === undefined ? "" : showNumber(value * 100, [2, 3])} placeholder={placeholder}
+    label={label} hint={hint} className="input amount" read="decimal" shown={value === undefined ? "" : showNumber(value * 100, [2, 3])} placeholder={placeholder}
     onSave={(typed) => {
       const rate = typed.trim() === "" ? undefined : readNumber(typed, { thousands: false })
-      return typed.trim() !== "" && rate === undefined ? "Type a percentage, such as 2.5." : rate !== undefined && Math.abs(rate) > 50 ? "Type a percentage of 50 or less." : onSave(rate === undefined ? undefined : rate / 100)
+      return typed.trim() !== "" && rate === undefined ? "Type a percentage, such as 2.5." : rate !== undefined && Math.abs(rate) > most ? `Type a percentage of ${most} or less.` : onSave(rate === undefined ? undefined : rate / 100)
     }}
   />
 )

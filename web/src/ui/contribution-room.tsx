@@ -10,7 +10,7 @@ import { dealNow, send } from "./dealing.tsx"
 import { whenFocusIsLost } from "./focus.ts"
 import { Chevron } from "./icons.tsx"
 import { AmountInPlace, AmountOrNone } from "./in-place.tsx"
-import { Section } from "./investments-section.tsx"
+import { Section } from "./investment-parts.tsx"
 import { type Session, useServices } from "./services.ts"
 
 /* What can still go into an RRSP and a TFSA this year. Until somebody says this year's limits, it goes by what the year before left. */

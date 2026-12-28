@@ -17,7 +17,7 @@ undone as one, and each part of it belongs to one domain.
 | **Purchases** | What was on a receipt, and which payment it is of | catalogue item, receipt |
 | **Payroll** | What a job's pays come to, before and after they're paid, and the year's tax on them | job, main job, pay, payday, pay statement, regular pay, one-time pay, salary, raise, recorded raise, withholding, pension contribution, insurance, what if, tax step, year end |
 | **Retirement** | What life after work is meant to be like, and the government's rules on it | retirement plan, stop age, life expectancy, CPP, OAS, pension, partner, supplement, clawback, room, home sale, comfortable amount, drawdown |
-| **Investments** | How what's at Wealthsimple has done, what it paid and cost, and what's held | held account, holding, history, put in, growth, your return, time-weighted return, managed portfolio, mix, in one place, tax figures, sign-in, sync, feed, linked, through payroll |
+| **Investments** | How what's at Wealthsimple has done, what it paid and cost, and what's held | held account, holding, history, put in, growth, your return, time-weighted return, managed portfolio, mix, in one place, typed cost, at least, tax figures, sign-in, sync, feed, linked, through payroll |
 | **Assistance** | What an AI assistant may do, and has done | may read, may change, activity |
 
 Ledger, Scheduling, Calendar, Mortgage, Forecast, Importing, Purchases, Billing, Regularity, Budgeting, Payroll, Retirement and Investments have rules so far. Assistance has its place in the file, and gets its rules in
@@ -49,6 +49,8 @@ Every domain may use the shared kernel. A domain uses another only through its `
   it went in. Investments (time-weighted) is what was held did, whenever money went in.
 - **Growth / gain.** Growth is an account's worth less everything put in, less what was taken out. Gain is a holding's worth less
   what was paid for it.
+- **Fee / cost.** A fee is charged to an account, and the sync sees it. A cost is all of what holding something takes: the fees, and what
+  a fund takes out of its own price, which someone types. One that isn't whole is "at least" so much, never less than it is.
 - **Sync / import.** An import reads a file someone gives. A sync asks Wealthsimple itself: it reads what the accounts there are
   worth, and what has happened in them (the feed). Both bring rows in the same way, so nothing comes in twice.
 - **Linked.** An account at Wealthsimple is linked to one here when it keeps that one up to date. Those that aren't linked are
