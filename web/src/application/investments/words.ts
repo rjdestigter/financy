@@ -19,7 +19,7 @@ export const costsSay = "What's charged to your accounts, and what funds take ou
 export const costsMean = "Both are already in the value and the returns on this page. A fund's fact sheet has its cost as the MER, or management expense ratio. A dollar amount is for a year at today's value."
 /** "At least", when there's more to it that isn't known. */
 export const atLeast = (says: string, isAtLeast: boolean): string => (isAtLeast ? `At least ${says}` : says)
-export const nextToPlanSays = "What went in is less what was taken out, and so is what the plan counts on, from your scheduled items and your pay. One year's return says little about a plan that runs for decades, so it isn't here."
+export const nextToPlanSays = "What went in is less what was taken out, and so is what the plan counts on, from your scheduled items, your pay, and what the plan itself takes out, such as tax. One year's return says little about a plan that runs for decades, so it isn't here."
 /** How long the money lasts with the returns that are looked at, and with low ones once that's worked out. */
 export const planLasts = (view: PlanView, low: PlanView | undefined, plan: RetirementPlan): string => {
   const lasts = ({ runsOutAt }: PlanView): string => (runsOutAt === undefined ? `it lasts past ${plan.lifeExpectancy}` : `it runs out at ${runsOutAt}`)

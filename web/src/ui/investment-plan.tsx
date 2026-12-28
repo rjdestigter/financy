@@ -1,6 +1,6 @@
 import { useMemo } from "react"
 import { Button } from "react-aria-components"
-import { nextToPlan } from "../application/investments/next-to-plan.ts"
+import { hasNextToPlan, nextToPlan } from "../application/investments/next-to-plan.ts"
 import type { InvestmentReport } from "../application/investments/report.ts"
 import { nextToPlanSays, percent, planLasts, wholeMoney } from "../application/investments/words.ts"
 import { planOf } from "../application/retirement/plan-ahead.ts"
@@ -12,16 +12,16 @@ import { useWorkedOut } from "./use-planner.ts"
 /* The investments next to the retirement plan. Without a plan, or an account it counts, there's nothing to say. */
 
 export const PlanSection = ({ household, onOpenPlan, report, today }: { readonly household: Household; readonly report: InvestmentReport; readonly today: Day; readonly onOpenPlan: () => void }) => {
-  const plan = useMemo(() => planOf(household), [household]), scenario = household.preferences.rateScenario ?? "expected", asked = plan && household
+  const plan = useMemo(() => planOf(household), [household]), scenario = household.preferences.rateScenario ?? "expected", asked = plan && hasNextToPlan(household, report, plan) ? household : undefined
   const its = useWorkedOut("view", asked, today, scenario), low = useWorkedOut("view", scenario === "conservative" ? undefined : asked, today, "conservative"), view = its.latest
   const rows = useMemo(() => (view ? nextToPlan(household, report, view, today) : []), [household, report, today, view])
-  if (!plan || (view && rows.length === 0)) return null
+  if (!plan || !asked || (view && rows.length === 0)) return null
   const isStale = its.now === undefined
   return (
     <Section id="next-to-plan" title="Next to your plan" says="What went into each account, and what your retirement plan counts on." controls={<Button className="button" onPress={onOpenPlan}>Open Plan</Button>}>
       {its.problem !== undefined ? <p className="hint">The plan couldn't be worked out. {its.problem}</p> : !view ? <p className="none" role="status">Working it out…</p> : (
         <div aria-busy={isStale}>
-          <p>{isStale ? "Working it out…" : planLasts(view, low.now, plan)}</p>
+          <p className="plan-lasts">{isStale ? "Working it out…" : planLasts(view, low.now, plan)}</p>
           <div className="wide-table" tabIndex={0} role="region" aria-labelledby="next-to-plan">
             <table className="invested">
               <thead>

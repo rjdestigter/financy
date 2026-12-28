@@ -116,7 +116,8 @@ const savedUntilWorkStops = (f: Forecast, h: Household, plan: RetirementPlan, sc
 const yearAheadOf = (f: Forecast, h: Household, plan: RetirementPlan, scenario: RateScenario): ReadonlyArray<YearAhead> => {
   const end = Days.addMonths(f.today, 12), items = f.items.filter((i) => i.day < end && i.source.kind !== "growth")
   return savedForRetirement(plan, h.ledger.accounts).map((a) => ({
-    account: a.id, rate: rateFor(a, scenario),
+    // The forecast doesn't let savings shrink by themselves.
+    account: a.id, rate: ((rate) => (rate === undefined ? undefined : Math.max(rate, 0)))(rateFor(a, scenario)),
     goesIn: Money.sum(items.flatMap((i) => [...(i.account === a.id ? [i.amount] : []), ...(i.to === a.id ? [Money.negate(i.amount)] : [])]))
   }))
 }

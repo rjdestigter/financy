@@ -2,7 +2,7 @@ import * as fc from "fast-check"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { setCost } from "../src/application/investments/costs.ts"
-import { nextToPlan } from "../src/application/investments/next-to-plan.ts"
+import { hasNextToPlan, nextToPlan } from "../src/application/investments/next-to-plan.ts"
 import { planOf } from "../src/application/retirement/plan-ahead.ts"
 import { planView } from "../src/application/retirement/plan-view.ts"
 import { contributionRoom, incomeYears, investmentIncome, investmentReport, setTfsaRoom } from "../src/application/investments/report.ts"
@@ -345,7 +345,20 @@ describe("the household's investments", () => {
     expect(nextToPlan(h, report, view, on).map((r) => [r.name, r.wentIn, r.countsOn, r.rate])).toEqual([["RRSP", 0, 0, 0.06], ["TFSA", $(6500), $(6000), 0.055], ["Group RRSP", $(7886.84), $(7774.08), 0.055]])
     expect(planLasts(view, planView(h, on, "conservative"), planOf(h)!)).toMatch(/^Your money lasts past 92 with expected returns\. With conservative ones, it runs out at \d+\.$/)
     // One that nothing here is linked to isn't one the plan knows.
-    expect(nextToPlan({ ...h, investments: { ...h.investments, links: [] } }, report, view, on)).toEqual([])
+    const unlinked = { ...h, investments: { ...h.investments, links: [] } }, plan = planOf(h)!
+    expect(nextToPlan(unlinked, report, view, on)).toEqual([])
+    expect([hasNextToPlan(h, report, plan), hasNextToPlan(unlinked, report, plan), hasNextToPlan(h, report, { ...plan, accounts: [] })]).toEqual([true, false, false])
+    // A history that stopped, or never came, doesn't say what went in lately.
+    expect([nextToPlan(h, report, view, d("2027-06-01")), nextToPlan(given({ history: [] }), report, view, on)].map((rows) => rows.map((r) => r.wentIn))).toEqual([[undefined, undefined, undefined], [undefined, undefined, undefined]])
+  }, 60_000)
+  it("tells what a plan takes out once work has stopped, and the growth it goes by", () => {
+    const rrsp = h.ledger.accounts.find((a) => a.name === "RRSP")!, tfsa = h.ledger.accounts.find((a) => a.name === "TFSA")!
+    const { rates: _, ...bare } = tfsa, one = { ...h, ledger: { ...h.ledger, accounts: h.ledger.accounts.map((a) => (a.id === rrsp.id ? { ...a, rates: { expected: -0.02 } } : a.id === tfsa.id ? bare : a)) } } as Household
+    const rates = planView(one, on, "expected")!.yearAhead
+    expect([rates.find((y) => y.account === rrsp.id)!.rate, rates.find((y) => y.account === tfsa.id)!.rate]).toEqual([0, undefined])
+    expect(planView(h, d("2060-06-01"), "expected")!.yearAhead.find((y) => y.account === rrsp.id)!.goesIn).toBeLessThan(0)
+    const low = planView(h, on, "conservative")!
+    expect(planLasts(low, undefined, planOf(h)!)).toMatch(/^Your money runs out at \d+ with conservative returns\.$/)
   }, 60_000)
   it("tells the room that's left (RI-76)", () => {
     const { payroll: _, ...without } = h
