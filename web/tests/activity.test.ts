@@ -10,7 +10,7 @@ import { lookedBack } from "../src/application/activity/looking-back.ts"
 import { inShort, recordActivity } from "../src/application/activity/recording.ts"
 import { ChangedElsewhere } from "../src/application/refusals.ts"
 import { type Session, type SessionEvent, sessionMachine, type SessionPorts, type SessionSnapshot } from "../src/application/session.ts"
-import { type ActivityEntry, difference, isAlike, keptSince, records, stillKept } from "../src/contexts/activity/index.ts"
+import { type ActivityEntry, didWhat, difference, isAlike, isOver, keptSince, records } from "../src/contexts/activity/index.ts"
 import { Household } from "../src/contexts/household/index.ts"
 import { read } from "../src/infrastructure/household-file/codec.ts"
 import { activityIn, readLine, writeLine } from "../src/infrastructure/activity/lines.ts"
@@ -26,12 +26,13 @@ const setKnown = (amount: number) => ({
 const setBalance = (amount: number): SessionEvent => ({ type: "change", says: "Everyday Chequing's balance is set.", command: setKnown(amount) })
 
 const memory = (all: Array<ActivityEntry> = []): ActivityLog & { readonly all: Array<ActivityEntry> } => ({
-  all, read: async () => [...all], add: async (more) => void all.push(...more), keepOnly: async (these) => void all.splice(0, all.length, ...these)
+  all, read: async () => [...all], add: async (more) => void all.push(...more), clear: async () => void all.splice(0),
+  forget: async (isOver) => void all.splice(0, all.length, ...all.filter((e) => !isOver(e)))
 })
 
-const start = async ({ log = memory(), ...ports }: Partial<SessionPorts> & { readonly log?: ActivityLog } = {}) => {
-  let clock = 800_000_000
-  const activity = recordActivity(log, () => ({ now: clock as Moment, id: () => crypto.randomUUID().toUpperCase() }))
+const start = async ({ isShared = false, log = memory(), ...ports }: Partial<SessionPorts> & { readonly log?: ActivityLog; readonly isShared?: boolean } = {}) => {
+  const clock = 800_000_000
+  const activity = recordActivity({ log, isShared, fresh: () => ({ now: clock as Moment, id: () => crypto.randomUUID().toUpperCase() }) })
   const session: Session = createActor(sessionMachine, {
     inspect: (seen) => {
       if (seen.type === "@xstate.snapshot" && seen.actorRef === session) activity.take({ event: seen.event, snapshot: seen.snapshot as SessionSnapshot })
@@ -40,7 +41,7 @@ const start = async ({ log = memory(), ...ports }: Partial<SessionPorts> & { rea
   })
   session.start()
   await vi.advanceTimersByTimeAsync(0)
-  return { session, activity, passes: (seconds: number) => void (clock += seconds), saved: () => vi.advanceTimersByTimeAsync(500) }
+  return { session, activity, saved: () => vi.advanceTimersByTimeAsync(500) }
 }
 
 describe("what's different between two states", () => {
@@ -94,6 +95,16 @@ describe("the records of a household", () => {
     const [first, second] = examples.map((h) => ({ missed: missedIn(h), has: new Set(parts(h).map(({ path }) => path)) }))
     const isShown = (path: string) => [first!, second!].some((e) => e.has.has(path) && !e.missed.includes(path))
     expect([...new Set([...first!.has, ...second!.has])].filter((path) => !isShown(path))).toEqual(untold.assistance.map((key) => `assistance.${key}`))
+  })
+  it("tell which job was taken out, and what a mortgage payment was of", () => {
+    const main = household.payroll.main!, job = (employer: string) => ({ ...main, employer, ruleID: undefined as never, statements: main.statements.slice(0, 1).map((s) => ({ ...s, id: employer as never })) })
+    const withJobs = (...employers: ReadonlyArray<string>): Household => ({ ...household, payroll: { main, others: employers.map(job) } })
+    const told = (a: Household, b: Household) => difference(householdRecords, a, b).filter((c) => !c.isAside).map((c) => [didWhat(c), c.what, c.name])
+    expect(told(withJobs("Second Co", "Third Co"), withJobs("Third Co"))).toEqual([["removed", "pay statement", "Second Co"], ["removed", "job", "Second Co"]])
+    expect(told(withJobs("Second Co"), withJobs("New Name"))).toContainEqual(["changed", "job", "New Name"])
+    const all = difference(householdRecords, { ...household, ledger: { ...household.ledger, entries: [] } }, household).flatMap((c) => c.facts).filter((f) => f.label === "Payment of").map((f) => f.after)
+    expect(all.some((text) => text?.startsWith("Your mortgage payment"))).toBe(true)
+    expect(all.filter((text) => text?.includes("that's gone"))).toEqual([])
   })
   it("have none of what only a sync sees", () => {
     const seen = (value: number): Household => ({ ...household, investments: { ...household.investments, wealthsimple: { ...household.investments.wealthsimple!, lastSync: value as Moment, holdingsAsOf: value as Moment } } })
@@ -165,6 +176,41 @@ describe("the activity", () => {
     await saved()
     expect(log.all).toMatchObject([{ actions: ["session/changedElsewhere"], by: { kind: "elsewhere" }, changes: [{ what: "choices", facts: [{ label: "Days looked ahead", after: "77" }] }] }])
     expect(log.all[0]!.changes).toHaveLength(1)
+  })
+  it("has each change that got into the file, also when the next one didn't", async () => {
+    const log = memory(), saves: Array<{ readonly done: () => void; readonly fail: (e: unknown) => void }> = []
+    const { saved, session } = await start({ log, save: () => new Promise((done, fail) => saves.push({ done: () => done(undefined), fail })) })
+    session.send(setBalance(1))
+    await saved()
+    session.send({ ...setBalance(2), says: "Second." } as SessionEvent)
+    saves[0]!.done()
+    await saved()
+    expect(log.all).toHaveLength(1)
+    saves[1]!.fail(new ChangedElsewhere({ copy: "household (kept)" } as never))
+    await saved()
+    expect(log.all.map((e) => e.says)[0]).toBe("Everyday Chequing's balance is set.")
+    expect(log.all.some((e) => e.says === "Second.")).toBe(false)
+  })
+  it("doesn't tell twice what another tab wrote in it, nor all of another household", async () => {
+    const other: Household = { ...household, preferences: { ...household.preferences, lookAheadDays: 77 } }
+    const elsewhere = async (isShared: boolean, now: Household) => {
+      const log = memory()
+      let opened = household
+      const { saved, session } = await start({ log, isShared, open: async () => opened, fileNow: async () => (opened === household ? "same" : "changed") })
+      opened = now
+      session.send({ type: "look" })
+      await saved()
+      return log.all
+    }
+    expect(await elsewhere(true, other)).toEqual([])
+    expect(await elsewhere(false, other)).toHaveLength(1)
+    expect(await elsewhere(false, { ...household, ledger: { ...household.ledger, accounts: household.ledger.accounts.map((a) => ({ ...a, id: crypto.randomUUID().toUpperCase() as never })) } })).toMatchObject([{ changes: [] }])
+  })
+  it("says it was you when you chose something that needs no Undo", async () => {
+    const log = memory(), { saved, session } = await start({ log })
+    session.send({ type: "keepUp", asked: "Chose the optimistic returns.", command: { domain: "preferences", command: { kind: "chooseReturns", scenario: "optimistic" } } })
+    await saved()
+    expect(log.all).toMatchObject([{ by: { kind: "you" }, says: "Chose the optimistic returns." }])
   })
   it("never stands in a change's way when it can't be written, says so, and writes it with the next", async () => {
     const log = memory()
@@ -249,9 +295,12 @@ describe("the activity's file", () => {
       await writeFile(path, `${await readFile(path, "utf8")}{"id":"cut`)
       await Promise.all([log.add([entry]), log.add([entry])])
       expect(await log.read()).toEqual([entry, entry, entry])
-      await log.keepOnly([entry])
-      expect(await log.read()).toEqual([entry])
-      await log.keepOnly([])
+      await log.add([{ ...entry, at: 2 as Moment }])
+      await log.forget((e) => e.at === 1)
+      expect(await log.read()).toEqual([{ ...entry, at: 2 }])
+      // What it can't read isn't its to throw away.
+      expect(await readFile(path, "utf8")).toContain("{\"id\":\"cut\n")
+      await log.clear()
       await expect(readFile(path)).rejects.toThrow()
     } finally {
       await rm(folder, { recursive: true, force: true })
@@ -260,6 +309,8 @@ describe("the activity's file", () => {
   it("keeps 12 months", () => {
     const now = 800_000_000 as Moment
     expect(now - keptSince(now)).toBe(365 * 86_400)
-    expect(stillKept([entry, { ...entry, at: now }], now)).toHaveLength(1)
+    const recent = { ...entry, at: now }
+    expect([entry, recent].map(isOver([entry, recent], now))).toEqual([true, false])
+    expect(isOver([recent], (now + 400 * 86_400) as Moment)(recent)).toBe(false)
   })
 })

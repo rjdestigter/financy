@@ -15,6 +15,8 @@ export interface Records<State, R = unknown> {
   readonly idOf: (record: R, at: number) => string
   /** Undefined for what's only kept for going back. */
   readonly tell: (record: R, state: State) => Told | undefined
+  /** They have no id of their own. As many as before are the same ones, each in its place; otherwise `idOf` tells them apart as well as it can. */
+  readonly goesByPlace?: boolean
   /** The order they're in was picked by someone. */
   readonly isOrdered?: boolean
 }
@@ -38,10 +40,18 @@ const factsOf = (before: Told | undefined, after: Told | undefined): ReadonlyArr
   })
 }
 
+/** Two that go by the same id are still two. */
+const byId = <R>(all: ReadonlyArray<R>, idOf: (record: R, at: number) => string): ReadonlyMap<string, R> =>
+  all.reduce((so, r, i) => {
+    const id = idOf(r, i)
+    return so.set(so.has(id) ? `${id} (${i + 1})` : id, r)
+  }, new Map<string, R>())
+
 const changesOf = <S>(kind: Records<S>, before: S, after: S): ReadonlyArray<RecordChange> => {
   const were = kind.of(before), are = kind.of(after)
   if (were === are) return []
-  const was = new Map(were.map((r, i) => [kind.idOf(r, i), r])), is = new Map(are.map((r, i) => [kind.idOf(r, i), r]))
+  const idOf = kind.goesByPlace && were.length === are.length ? (_: unknown, at: number) => String(at + 1) : kind.idOf
+  const was = byId(were, idOf), is = byId(are, idOf)
   const { what } = kind
   const each = [...new Set([...is.keys(), ...was.keys()])].flatMap((id): ReadonlyArray<RecordChange> => {
     const from = was.get(id), to = is.get(id)

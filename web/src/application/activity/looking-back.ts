@@ -1,4 +1,4 @@
-import { type ActivityEntry, didWhat, type Doer, type Fact, type RecordChange, toldIn } from "../../contexts/activity/index.ts"
+import { type ActivityEntry, didWhat, type Doer, type Fact, type RecordChange, theOnlyOne, toldIn } from "../../contexts/activity/index.ts"
 import { nameOf } from "../../contexts/assistance/index.ts"
 import type { Day, Moment } from "../../shared-kernel/index.ts"
 import { dayName } from "../relative-day.ts"
@@ -59,7 +59,7 @@ const asLine = ({ facts, name, what }: RecordChange): string =>
 const shownChange = (c: RecordChange, _: number, all: ReadonlyArray<RecordChange>): ShownChange => {
   const did = didWhat(c)
   return {
-    key: `${c.what}/${c.id}`, did: `${didWords[did]} ${c.what}`, name: c.name, isChanged: did === "changed", facts: c.facts,
+    key: `${c.what}/${c.id}`, did: c.id === theOnlyOne ? didWords[did] : `${didWords[did]} ${c.what}`, name: c.name, isChanged: did === "changed", facts: c.facts,
     short: did !== "changed" && all.length > 1 ? asLine({ ...c, facts: c.facts.filter((f) => f.label !== "Payee" && f.label !== "Name") }) : undefined
   }
 }
@@ -99,7 +99,8 @@ const withoutName = (e: ActivityEntry): string => {
 const lineOf = (go: ReadonlyArray<ActivityEntry>): ShownLine => {
   const newest = go[0]!, all = go.flatMap(toldIn), says = go.length === 1 ? withoutName(newest) : `Made ${go.length} changes`
   return {
-    id: newest.id, at: newest.at, who: doerName(newest.by), says, glimpse: glimpseOf(all, says),
+    // By its first: more may be added to it while it's open.
+    id: go.at(-1)!.id, at: newest.at, who: doerName(newest.by), says, glimpse: glimpseOf(all, says),
     parts: go.map((e) => ({ id: e.id, says: go.length === 1 ? undefined : withoutName(e), changes: toldIn(e).map(shownChange) }))
   }
 }

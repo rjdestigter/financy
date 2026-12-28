@@ -6,8 +6,9 @@ import { ActivityEntry } from "../../contexts/activity/index.ts"
 export interface KeptLines {
   readonly read: () => Promise<ReadonlyArray<string>>
   readonly add: (lines: ReadonlyArray<string>) => Promise<void>
-  /** These, in place of all there are. */
-  readonly replace: (lines: ReadonlyArray<string>) => Promise<void>
+  /** Takes these out, and leaves what else is there by then. */
+  readonly remove: (lines: ReadonlyArray<string>) => Promise<void>
+  readonly clear: () => Promise<void>
 }
 
 const decode = Schema.decodeUnknownOption(ActivityEntry)
@@ -25,5 +26,10 @@ export const writeLine = (entry: ActivityEntry): string => JSON.stringify(entry)
 export const activityIn = (kept: KeptLines): ActivityLog => ({
   read: async () => (await kept.read()).flatMap(readLine),
   add: (entries) => kept.add(entries.map(writeLine)),
-  keepOnly: (entries) => kept.replace(entries.map(writeLine))
+  // What it can't read may be a newer app's, and stays.
+  forget: async (isOver) => {
+    const over = (await kept.read()).filter((line) => readLine(line).some(isOver))
+    if (over.length > 0) await kept.remove(over)
+  },
+  clear: kept.clear
 })

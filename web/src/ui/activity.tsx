@@ -24,12 +24,12 @@ const Changed = ({ change: c }: { readonly change: ShownChange }) => (
   </li>
 )
 
-const changesFirst = 50
+const changesAtOnce = 50
 
 const Opened = ({ line }: { readonly line: ShownLine }) => {
-  const [showsAll, setShowsAll] = useState(false), count = line.parts.reduce((n, p) => n + p.changes.length, 0)
+  const [most, setMost] = useState(changesAtOnce), count = line.parts.reduce((n, p) => n + p.changes.length, 0)
   // An import can bring hundreds.
-  const shown = showsAll ? line.parts : line.parts.map((p, i) => ({ ...p, changes: p.changes.slice(0, Math.max(0, changesFirst - line.parts.slice(0, i).reduce((n, q) => n + q.changes.length, 0))) }))
+  const shown = line.parts.map((p, i) => ({ ...p, changes: p.changes.slice(0, Math.max(0, most - line.parts.slice(0, i).reduce((n, q) => n + q.changes.length, 0))) }))
   return (
     <div className="opened">
       {shown.map((p) => (
@@ -38,7 +38,7 @@ const Opened = ({ line }: { readonly line: ShownLine }) => {
           {p.changes.length > 0 && <ul>{p.changes.map((c) => <Changed key={c.key} change={c} />)}</ul>}
         </div>
       ))}
-      {!showsAll && count > changesFirst && <Button className="link" onPress={() => setShowsAll(true)}>Show the other {count - changesFirst}</Button>}
+      {count > most && <Button className="link" onPress={() => setMost(most + changesAtOnce)}>Show more ({(count - most).toLocaleString("en-CA")} left)</Button>}
     </div>
   )
 }
@@ -98,7 +98,7 @@ export const ActivityScreen = () => {
         <SearchField aria-label="Search activity" value={search} onChange={(text) => { setSearch(text); setMost(linesFirst) }}><Input className="input" placeholder="Search payee, item, account…" /></SearchField>
       </div>
       {entries && days.length === 0 && (
-        <p className="none">{entries.length === 0 ? "Nothing yet. What you, an assistant, an import or a sync changes from now on is listed here." : "Nothing here matches that."}</p>
+        <p className="none" role="status">{entries.length === 0 ? "Nothing yet. What you, an assistant, an import or a sync changes from now on is listed here." : "Nothing here matches that."}</p>
       )}
       {days.map((d) => (
         <section key={d.day} aria-label={d.name}>

@@ -17,15 +17,16 @@ export const nodeLines = (path: string): KeptLines => {
     await mkdir(dirname(path), { recursive: true, mode: 0o700 })
     await chmod(dirname(path), 0o700)
   }
+  const all = async (): Promise<ReadonlyArray<string>> => {
+    try {
+      return (await readFile(path, "utf8")).split("\n").filter((line) => line !== "")
+    } catch (e) {
+      if (isCode(e, "ENOENT")) return []
+      throw e
+    }
+  }
   return {
-    read: () => inTurn(async () => {
-      try {
-        return (await readFile(path, "utf8")).split("\n").filter((line) => line !== "")
-      } catch (e) {
-        if (isCode(e, "ENOENT")) return []
-        throw e
-      }
-    }),
+    read: () => inTurn(all),
     add: (lines) => inTurn(async () => {
       if (lines.length === 0) return
       await prepared()
@@ -38,13 +39,12 @@ export const nodeLines = (path: string): KeptLines => {
         await file.close()
       }
     }),
-    replace: (lines) => inTurn(async () => {
-      if (lines.length === 0) return rm(path, { force: true })
-      await prepared()
-      const fresh = `${path}.tmp`
+    remove: (lines) => inTurn(async () => {
+      const gone = new Set(lines), left = (await all()).filter((line) => !gone.has(line)), fresh = `${path}.tmp`
       await rm(fresh, { force: true })
-      await writeNew(fresh, joined(lines))
+      await writeNew(fresh, joined(left))
       await rename(fresh, path)
-    })
+    }),
+    clear: () => inTurn(() => rm(path, { force: true }))
   }
 }

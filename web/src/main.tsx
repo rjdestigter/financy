@@ -39,7 +39,7 @@ const newId = (): string => crypto.randomUUID().toUpperCase()
 const fresh = () => ({ now: momentFromDate(new Date()), id: newId })
 
 /** Sees every change the session makes, as middleware would. */
-const activity = recordActivity(activityIn(desktop ? desktop.activity : browserLines()), fresh)
+const activity = recordActivity({ log: activityIn(desktop ? desktop.activity : browserLines()), fresh, isShared: !desktop })
 
 const session: Session = createActor(sessionMachine, {
   inspect: (seen) => {
@@ -52,13 +52,18 @@ const session: Session = createActor(sessionMachine, {
     fileNow: () => using((r) => r.fileNow),
     whatFollows: (household: Household) => receiptsAfter(household, fresh())?.command
   }
-}).start()
+})
+// On its own: what sees the first step looks for the session by its name, which it only has by now.
+session.start()
+/** What's past its time goes, also when nobody looks at the page. Not while the app is opening. */
+setTimeout(activity.tidy, 20_000)
 
 /** The desktop app waits for this before it closes the window, and asks first when something couldn't be saved. A field keeps what's typed once it's left. */
 desktop?.beforeClosing(async () => {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
   const isSaved = await finishSaving(session)
-  await activity.settled()
+  // The household is what the window waits for. The activity gets a moment.
+  await Promise.race([activity.settled(), new Promise((resolve) => setTimeout(resolve, 1_000))])
   return isSaved
 })
 

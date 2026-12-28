@@ -53,6 +53,8 @@ export const ActivityEntry = Schema.Struct({
 })
 export type ActivityEntry = typeof ActivityEntry.Type
 
+/** The id of what a household has one of, such as its retirement plan. Its name says what it is. */
+export const theOnlyOne = "it"
 export const didWhat = ({ is, was }: Pick<RecordChange, "is" | "was">): "added" | "changed" | "removed" => (was === undefined ? "added" : is === undefined ? "removed" : "changed")
 /** What there is to tell of an entry. */
 export const toldIn = ({ changes }: Pick<ActivityEntry, "changes">): ReadonlyArray<RecordChange> => changes.filter((c) => !c.isAside)

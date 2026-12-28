@@ -84,7 +84,7 @@ export const useWealthsimple = (session: Session, household: Household): AtWealt
   const isThis = isOurs(household, signedIn)
   /** Asked for, so it's done too when the last save didn't work. By itself it isn't worth an Undo. */
   const keep = (command: HouseholdCommand, says: string): void =>
-    session.send(session.getSnapshot().matches({ ready: "unsaved" }) ? { type: "change", command, says } : { type: "keepUp", command })
+    session.send(session.getSnapshot().matches({ ready: "unsaved" }) ? { type: "change", command, says } : { type: "keepUp", command, asked: says })
   useEffect(() => {
     if (!door) return
     let isGone = false

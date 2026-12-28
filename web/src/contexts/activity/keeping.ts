@@ -10,7 +10,11 @@ export const keptSince = (now: Moment): Moment => {
   then.setUTCMonth(then.getUTCMonth() - monthsKept)
   return momentFromDate(then)
 }
-export const stillKept = (entries: ReadonlyArray<ActivityEntry>, now: Moment): ReadonlyArray<ActivityEntry> => {
-  const since = keptSince(now)
-  return entries.every((e) => e.at >= since) ? entries : entries.filter((e) => e.at >= since)
+/**
+ * Whether an entry is over, among all there are. It's counted from the newest when that's earlier than now: a computer
+ * whose clock is a year ahead lets go of nothing before it changed something.
+ */
+export const isOver = (entries: ReadonlyArray<ActivityEntry>, now: Moment): (entry: ActivityEntry) => boolean => {
+  const newest = entries.reduce((so, e) => Math.max(so, e.at), 0), since = keptSince(Math.min(now, newest) as Moment)
+  return (e) => e.at < since
 }

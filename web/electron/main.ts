@@ -70,7 +70,8 @@ const handleActivity = (): void => {
   }
   ipcMain.handle("activity:read", fromPage(kept.read))
   ipcMain.handle("activity:add", fromPage(async (given) => kept.add(lines(given))))
-  ipcMain.handle("activity:replace", fromPage(async (given) => kept.replace(lines(given))))
+  ipcMain.handle("activity:remove", fromPage(async (given) => kept.remove(lines(given))))
+  ipcMain.handle("activity:clear", fromPage(kept.clear))
 }
 
 /** A copy for checks looks only in the folder it's given, never in someone's real one. */

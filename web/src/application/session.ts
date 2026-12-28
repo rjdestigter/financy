@@ -55,8 +55,11 @@ export type SessionEvent =
   | { readonly type: "change"; readonly command: HouseholdCommand; readonly says: string }
   /** What an assistant changed when the person asked it to, in words that follow its name: "marked Telus as paid." */
   | { readonly type: "assisted"; readonly command: HouseholdCommand; readonly by: string | undefined; readonly did: string }
-  /** What the app does by itself, which would only be done again if it were undone. With no words, it isn't worth saying. */
-  | { readonly type: "keepUp"; readonly command: HouseholdCommand; readonly says?: string | undefined }
+  /**
+   * What the app does by itself, which would only be done again if it were undone. With no words, it isn't worth saying.
+   * `asked` is for what the person did that needs no Undo: it's told in the activity, not on the screen.
+   */
+  | { readonly type: "keepUp"; readonly command: HouseholdCommand; readonly says?: string | undefined; readonly asked?: string }
   /** A change to what's planned, to see what it does: it's kept or put back later, with the others tried. */
   | { readonly type: "try"; readonly command: HouseholdCommand; readonly what: string }
   | { readonly type: "keepTrial" }

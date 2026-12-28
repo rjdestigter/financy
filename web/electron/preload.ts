@@ -12,7 +12,8 @@ const desktop: Desktop = {
   activity: {
     read: () => ipcRenderer.invoke("activity:read"),
     add: (lines) => ipcRenderer.invoke("activity:add", lines),
-    replace: (lines) => ipcRenderer.invoke("activity:replace", lines)
+    remove: (lines) => ipcRenderer.invoke("activity:remove", lines),
+    clear: () => ipcRenderer.invoke("activity:clear")
   },
   downloads: {
     list: () => ipcRenderer.invoke("downloads:list"),

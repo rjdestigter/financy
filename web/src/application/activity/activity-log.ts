@@ -5,6 +5,7 @@ export interface ActivityLog {
   /** Oldest first. What can't be read is left out. */
   readonly read: () => Promise<ReadonlyArray<ActivityEntry>>
   readonly add: (entries: ReadonlyArray<ActivityEntry>) => Promise<void>
-  /** These, in place of all there is. */
-  readonly keepOnly: (entries: ReadonlyArray<ActivityEntry>) => Promise<void>
+  /** Lets go of the ones that are over. */
+  readonly forget: (isOver: (entry: ActivityEntry) => boolean) => Promise<void>
+  readonly clear: () => Promise<void>
 }

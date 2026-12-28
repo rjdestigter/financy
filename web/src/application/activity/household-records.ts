@@ -2,11 +2,11 @@ import type { Biller } from "../../contexts/billing/index.ts"
 import { totalOfBill } from "../../contexts/billing/index.ts"
 import type { AdjustmentTarget, CategoryPlan } from "../../contexts/budgeting/index.ts"
 import { provinceNames } from "../../contexts/calendar/index.ts"
-import { type Records, records, type Told } from "../../contexts/activity/index.ts"
+import { type Records, records, theOnlyOne, type Told } from "../../contexts/activity/index.ts"
 import type { Household } from "../../contexts/household/index.ts"
 import type { WealthsimpleLink } from "../../contexts/investments/index.ts"
-import { type Account, type Category, type Entry, findAccount, registerRows, type RowPart } from "../../contexts/ledger/index.ts"
-import type { Job } from "../../contexts/payroll/index.ts"
+import { type Account, type Category, type Entry, findAccount, isCash, registerRows, type RowPart } from "../../contexts/ledger/index.ts"
+import { type Job, jobsIn } from "../../contexts/payroll/index.ts"
 import { type Receipt, totalOf } from "../../contexts/purchases/index.ts"
 import { type Amount, type Flow, type ScheduledItem, scheduleLabel } from "../../contexts/scheduling/index.ts"
 import { type AccountId, type CategoryId, type Cents, type Day, Days, Money, type Owner } from "../../shared-kernel/index.ts"
@@ -26,7 +26,9 @@ const rate = (r: number): string => `${(r * 100).toLocaleString("en-CA", { maxim
 
 const accountName = (h: Household, id: AccountId): string => findAccount(h.ledger, id)?.name ?? "an account that's gone"
 const categoryName = (h: Household, id: CategoryId): string => h.ledger.categories.find((c) => c.id === id)?.name ?? "a category that's gone"
-const itemName = (h: Household, id: ScheduledItem["id"]): string => h.scheduling.items.find((i) => i.id === id)?.name ?? "an item that's gone"
+const itemName = (h: Household, id: ScheduledItem["id"]): string =>
+  h.scheduling.items.find((i) => i.id === id)?.name
+  ?? (h.mortgage?.paymentRuleID === id ? "Your mortgage payment" : h.mortgage?.extras.find((x) => x.id === id)?.name) ?? "an item that's gone"
 const owners: Readonly<Record<Owner, string>> = { you: "You", partner: "Your partner", joint: "Both of you" }
 
 // ── Accounts and what's in them ─────────────────────────────────────────────────────────────────────────────────────
@@ -35,7 +37,7 @@ const tellAccount = (a: Account, h: Household): Told => ({
   name: a.name,
   facts: [
     ["Name", a.name], ["Kind", kindOf(a)], ["Balance", a.waitingForBalance ? "Not known yet" : `${money(a.known.amount)} on ${Days.mediumDate(a.known.day)}`],
-    ["Registered as", maybe(a.registration, (r) => registrations.find((x) => x.id === r)?.name ?? r)], ["Counts as cash", yes(a.includeInCash)],
+    ["Registered as", maybe(a.registration, (r) => registrations.find((x) => x.id === r)?.name ?? r)], ["Counts as cash", isCash(a) ? yes(a.includeInCash) : undefined],
     ["Low balance alert", maybe(a.lowBalanceAlert, money)], ["Owner", owners[a.owner ?? "you"]], ["Rate a year", maybe(a.rates?.expected, rate)],
     ["Rate if it goes badly", maybe(a.rates?.conservative, rate)], ["Rate if it goes well", maybe(a.rates?.optimistic, rate)],
     ["Paid from", maybe(a.paidFrom, (id) => accountName(h, id))],
@@ -91,8 +93,8 @@ const tellScheduled = (i: ScheduledItem, h: Household): Told => ({
   name: i.name,
   facts: [
     ["Name", i.name], ["Kind", flowNames[i.flow.kind]],
-    ["Amount", i.sizing === "asNeeded" ? "As needed" : i.sizing === "wholeBalance" ? "The whole balance" : amountWords(i.amount)], ["Repeats", scheduleLabel(i.schedule)],
-    ["Starts", Days.mediumDate(i.schedule.start)], ["Ends", i.schedule.end.kind === "on" ? Days.mediumDate(i.schedule.end.day) : i.runsForLife ? "Never" : undefined],
+    ["Amount", i.sizing === "asNeeded" ? "As needed" : i.sizing === "wholeBalance" ? "The whole balance" : jobsIn(h.payroll).some((j) => j.ruleID === i.id) ? "From your pay" : amountWords(i.amount)], ["Repeats", scheduleLabel(i.schedule)],
+    ["Starts", Days.mediumDate(i.schedule.start)], ["Ends", i.schedule.end.kind === "on" ? Days.mediumDate(i.schedule.end.day) : i.schedule.end.kind === "after" ? `After ${i.schedule.end.count} payments` : i.runsForLife ? "Never" : undefined],
     ["Account", flowWords(h, i.flow)], ["Category", maybe(i.category, (c) => categoryName(h, c))], ["Paused", yes(!i.isActive)],
     ["Everyday spending", i.isEstimate ? "Yes" : undefined], ["Amount varies", i.amountVaries ? "Yes" : undefined], ["Records itself", yes(i.recordsItselfFrom !== undefined)],
     ["Rises", maybe(i.rises, (r) => `${r.rate === undefined ? "With inflation" : `${rate(r.rate)} a year`} from ${Days.mediumDate(r.from)}`)],
@@ -119,11 +121,13 @@ const targetName = (h: Household, t: AdjustmentTarget): string =>
 
 const billersOf = ({ billing }: Household) => billing.map(({ received: _, ...b }): Omit<Biller, "received"> => b)
 const billsOf = ({ billing }: Household) => billing.flatMap(({ item, received = [] }) => received.map((bill) => ({ item, bill })))
-/** A job has no id of its own: it goes by its place. */
-const jobsOf = ({ payroll: { main, others = [] } }: Household) =>
-  [...(main ? [{ place: "main", job: main }] : []), ...others.map((job, i) => ({ place: `other ${i + 1}`, job }))]
-const jobFactsOf = (h: Household) => jobsOf(h).map(({ job: { statements: _, ...job }, place }): { readonly place: string; readonly job: Omit<Job, "statements"> } => ({ place, job }))
-const paysOf = (h: Household) => jobsOf(h).flatMap(({ job: { employer, statements }, place }) => statements.map((pay) => ({ place, employer, pay })))
+/** A job has no id of its own: what it's deposited by is its nearest. */
+const jobId = ({ employer, ruleID, salary }: Pick<Job, "employer" | "ruleID" | "salary">): string => ruleID ?? `${employer}/${salary[0]?.from ?? ""}`
+const jobFactsOf = ({ payroll }: Household) => jobsIn(payroll).map((of): { readonly isMain: boolean; readonly job: Omit<Job, "statements"> } => {
+  const { statements: _, ...job } = of
+  return { isMain: of === payroll.main, job }
+})
+const paysOf = ({ payroll }: Household) => jobsIn(payroll).flatMap((job) => job.statements.map((pay) => ({ job: jobId(job), employer: job.employer, pay })))
 
 /** What a sync sees is seen again by the next one, so it's no change of the household's. */
 const untoldOfWealthsimple = ["accounts", "tax", "whose", "lastSync", "lastResult", "history", "holdings", "holdingsAsOf", "seen", "olderTax", "signIn"] as const satisfies ReadonlyArray<keyof WealthsimpleLink>
@@ -137,7 +141,7 @@ const wealthsimpleOf = ({ investments: { wealthsimple } }: Household) => {
 const heldName = ({ investments: { wealthsimple } }: Household, id: string): string => wealthsimple?.accounts.find((a) => a.id === id)?.name ?? "An account"
 const receiptTotal = (r: Receipt): string => money(totalOf(r))
 const only = <T>(x: T | undefined): ReadonlyArray<T> => (x === undefined ? [] : [x])
-const single = () => "it"
+const single = () => theOnlyOne
 
 /** All of it, in the order it's told: what a person would call the change first. */
 export const householdRecords: ReadonlyArray<Records<Household>> = [
@@ -150,7 +154,7 @@ export const householdRecords: ReadonlyArray<Records<Household>> = [
     tell: (c) => ({ name: Days.wholeMonthYear(c.month), facts: c.leftover < 0 ? [["Over by", money(Money.negate(c.leftover))], ["Covered by", c.destination]] : [["Left over", money(c.leftover)], ["Went to", some(c.destination)]] })
   }),
   records({
-    what: "money moved in the budget", of: (h: Household) => h.budget.book?.adjustments ?? [], idOf: (a) => a.id,
+    what: "budget move", of: (h: Household) => h.budget.book?.adjustments ?? [], idOf: (a) => a.id,
     tell: (a, h) => ({ name: targetName(h, a.target), facts: [["Month", Days.wholeMonthYear(a.month)], ["Amount", Money.formatMoney(a.amount, { sign: true })]] })
   }),
   records({ what: "category", of: (h: Household) => h.ledger.categories, idOf: (c) => c.id, tell: tellCategory, isOrdered: true }),
@@ -162,15 +166,15 @@ export const householdRecords: ReadonlyArray<Records<Household>> = [
         ["Charges", listed(b.lines.map((l) => `${l.name} ${money(l.amount)}`))], ["Note", some(b.note)], ["File", b.document]]
     })
   }),
-  records({ what: "way a bill is worked out", of: billersOf, idOf: (b) => b.item, tell: (b, h) => ({ name: itemName(h, b.item), facts: [["Charges", listed((b.template?.lines ?? []).map((l) => l.name))]] }) }),
+  records({ what: "bill estimate", of: billersOf, idOf: (b) => b.item, tell: (b, h) => ({ name: itemName(h, b.item), facts: [["Charges", listed((b.template?.lines ?? []).map((l) => l.name))]] }) }),
   records({
-    what: "pay statement", of: paysOf, idOf: ({ pay, place }) => `${place}/${pay.id}`,
+    what: "pay statement", of: paysOf, idOf: ({ pay }) => pay.id,
     tell: ({ employer, pay }) => ({
       name: employer || "Your pay", facts: [["Pay day", Days.mediumDate(pay.payDate)], ["Net", money(pay.net)], ["Lines", listed(pay.items.map((i) => `${i.name} ${money(i.amount)}`))], ["Note", some(pay.note)], ["File", pay.document]]
     })
   }),
   records({
-    what: "job", of: jobFactsOf, idOf: ({ place }) => place,
+    what: "job", of: jobFactsOf, idOf: ({ job }) => jobId(job), goesByPlace: true,
     tell: ({ job: j }, h) => ({
       name: j.employer || "Your job",
       facts: [["Employer", some(j.employer)], ["Gross for one pay", listed(j.salary.map((s) => `${money(s.gross)} from ${Days.mediumDate(s.from)}`))], ["Pays a year", String(j.periodsPerYear)],
@@ -191,7 +195,7 @@ export const householdRecords: ReadonlyArray<Records<Household>> = [
   records({
     what: "retirement plan", of: (h: Household) => only(h.retirement), idOf: single,
     tell: (p, h) => ({
-      name: "Your plan",
+      name: "your retirement plan",
       facts: [["Born", Days.mediumDate(p.birth)], ["Retire at", String(p.retireAge)], ["Retire on", maybe(p.retireDate, Days.mediumDate)], ["Plan to age", String(p.lifeExpectancy)],
         ["CPP from", String(p.cppStartAge)], ["OAS from", String(p.oasStartAge)], ["CPP at 65", maybe(p.cppAt65, money)], ["Years in Canada", String(p.yearsInCanada)], ["Goal a year", maybe(p.goal, money)],
         ["Inflation", rate(p.inflation)], ["Return once retired", rate(p.retirementReturn)], ["Pensions and other income", listed(p.pensions.map((x) => `${x.name} ${money(x.annual)} a year`))],
@@ -209,7 +213,7 @@ export const householdRecords: ReadonlyArray<Records<Household>> = [
   }),
   records({ what: "Wealthsimple account", of: (h: Household) => h.investments.links, idOf: (l) => l.wealthsimple, tell: (l, h) => ({ name: heldName(h, l.wealthsimple), facts: [["Kept in", accountName(h, l.account)]] }) }),
   records({
-    what: "cost of an investment", of: (h: Household) => h.investments.costs ?? [], idOf: (c) => `${c.of}/${c.id}`,
+    what: "fund cost", of: (h: Household) => h.investments.costs ?? [], idOf: (c) => `${c.of}/${c.id}`,
     tell: (c, h) => ({
       name: c.of === "account" ? heldName(h, c.id) : h.investments.wealthsimple?.holdings?.find((x) => x.securityID === c.id)?.name ?? "A fund",
       facts: [["A year", rate(c.rate)], ["Typed on", Days.mediumDate(c.on)]]
@@ -224,7 +228,7 @@ export const householdRecords: ReadonlyArray<Records<Household>> = [
     })
   }),
   records({
-    what: "payee rule", of: (h: Household) => h.importing.payeeRules, idOf: (r) => r.id,
+    what: "payee rule", of: (h: Household) => h.importing.payeeRules, idOf: (r) => r.id, isOrdered: true,
     tell: (r, h) => ({
       name: r.contains.join(" or "),
       facts: [[r.whole ? "The description is" : "The description has", r.contains.join(" or ")], ["Files it under", r.isTransfer ? "Transfer" : maybe(r.categoryID, (id) => categoryName(h, id))], ["Calls it", r.renameTo], ["Only in", maybe(r.accountID, (id) => accountName(h, id))]]
@@ -244,19 +248,19 @@ export const householdRecords: ReadonlyArray<Records<Household>> = [
   }),
   records({
     what: "assistant switches", of: ({ assistance: { activity: _, ...switches } }: Household) => [switches], idOf: single,
-    tell: (s) => ({ name: "AI assistants", facts: [["May look", yes(s.mayRead)], ["May change things", yes(s.mayChange)]] })
+    tell: (s) => ({ name: "what AI assistants may do", facts: [["May look", yes(s.mayRead)], ["May change things", yes(s.mayChange)]] })
   }),
   records({
     what: "days off", of: (h: Household) => [h.daysOff], idOf: single,
     tell: (d) => ({
-      name: "Days off", facts: [["Province or territory", provinceNames[d.province]], ["Extra days off", listed(d.extraDaysOff.map((x: Day) => Days.mediumDate(x)))],
+      name: "your days off", facts: [["Province or territory", provinceNames[d.province]], ["Extra days off", listed(d.extraDaysOff.map((x: Day) => Days.mediumDate(x)))],
         ["Changed holidays", listed(Object.entries(d.holidayOverrides).map(([id, { bank, payroll }]) => `${id.replaceAll("-", " ")}${bank === undefined ? "" : `, banks ${bank ? "closed" : "open"}`}${payroll === undefined ? "" : `, pay ${payroll ? "waits" : "goes on"}`}`))]]
     })
   }),
   records({
     what: "choices", of: (h: Household) => [h.preferences], idOf: single,
     tell: (p, h) => ({
-      name: "Your choices",
+      name: "your choices",
       facts: [["Days looked ahead", String(p.lookAheadDays)], ["Months forecast", String(p.projectionMonths)], ["Returns", maybe(p.rateScenario, (s) => ({ expected: "Expected", conservative: "Conservative", optimistic: "Optimistic" })[s])],
         ["Everyday account", maybe(p.budgetAccount, (id) => accountName(h, id))], ["Imports from Downloads", yes(p.importFromDownloads)]]
     })

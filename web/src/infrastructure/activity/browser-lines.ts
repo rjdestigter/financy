@@ -35,9 +35,16 @@ export const browserLines = (name = "financy-activity"): KeptLines => {
       return found.filter((line) => typeof line === "string")
     },
     add: (lines) => write((all) => lines.forEach((line) => all.add(line))),
-    replace: (lines) => write((all) => {
-      all.clear()
-      lines.forEach((line) => all.add(line))
-    })
+    // In one go, so what another tab adds meanwhile stays.
+    remove: (lines) => write((all) => {
+      const gone = new Set<unknown>(lines), request = all.openCursor()
+      request.onsuccess = () => {
+        const at = request.result
+        if (!at) return
+        if (gone.has(at.value)) at.delete()
+        at.continue()
+      }
+    }),
+    clear: () => write((all) => void all.clear())
   }
 }
