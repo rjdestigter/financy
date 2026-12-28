@@ -1,6 +1,6 @@
 import type { Household } from "../../contexts/household/index.ts"
 import {
-  type ActivityRow, type CombinedHolding, fundsPaying, type HeldAccount, type HistoryPoint, type Holdings, holdingsOf, inOnePlace, type InOnePlace, isListed, type Performance, performances, taxFiguresOf, typeName, type WealthsimpleLink, wholeHistory, withLastWorth, yearlyFeeRate, yearsIncome, type YearsIncome
+  type ActivityRow, type CombinedHolding, fundsPaying, type HeldAccount, type HistoryPoint, type Holdings, holdingsOf, inOnePlace, type InOnePlace, isGroup, isListed, type Performance, performances, taxFiguresOf, typeName, type WealthsimpleLink, wholeHistory, withLastWorth, yearlyFeeRate, yearsIncome, type YearsIncome
 } from "../../contexts/investments/index.ts"
 import { findAccount, register, type RegisterRow } from "../../contexts/ledger/index.ts"
 import { jobsIn } from "../../contexts/payroll/index.ts"
@@ -23,6 +23,7 @@ export interface PerformanceRow {
   readonly name: string
   readonly note?: string
   readonly performance: Performance
+  /** Zero when its activity has no such fee. Missing when that can't be told: without enough of its activity, and for a group plan, which can be charged elsewhere. */
   readonly fees?: number | undefined
 }
 
@@ -45,13 +46,17 @@ export interface InvestmentReport {
 const reportOf = (h: Household, given: WealthsimpleLink, today: Day, syncedOn: Day | undefined): InvestmentReport => {
   const { asOf, link } = withLastWorth(given), { each, together, untold, withoutHistory } = performances(link, today, syncedOn), holdings = holdingsOf(link), growthOf = (a: HeldAccount) => each.find((p) => p.account.id === a.id)?.growth, named = new Map(link.accounts.map((a) => [a.id, nameOf(h, a)]))
   const byAccount = Map.groupBy(register(h.ledger), (r) => r.account), rowsOf = (a: HeldAccount) => { const id = keptBy(h, a); return ((id && byAccount.get(id)) ?? []).filter(isSynced).map(activity) }
+  const feesOf = (a: HeldAccount): number | undefined => {
+    const rate = yearlyFeeRate(a, link.history?.find((x) => x.accountID === a.id), rowsOf(a), today, link.importFrom)
+    return rate === 0 && isGroup(a) ? undefined : rate
+  }
   return {
     whole: together ?? each[0],
     rows: [
       ...(together ? [{ id: "all", name: "All accounts", performance: together }] : []),
       ...each.filter(isListed).map(({ account, ...performance }) => ({
         id: account.id, name: nameOf(h, account), note: [typeName(account.type), ...(asOf.has(account.id) ? [`worth as of ${Days.mediumDate(asOf.get(account.id)!)}`] : [])].join(", "), performance,
-        fees: yearlyFeeRate(account, link.history?.find((x) => x.accountID === account.id), rowsOf(account), today)
+        fees: feesOf(account)
       }))
     ],
     history: wholeHistory(link, syncedOn), untold: untold.map((a) => nameOf(h, a)), withoutHistory: withoutHistory.map((a) => nameOf(h, a)),

@@ -79,7 +79,7 @@ const ByAccount = ({ rows, today }: { readonly rows: ReadonlyArray<PerformanceRo
               <td>{wholeMoney(p.value)}</td><td className="mute">{p.netDeposits === undefined ? <Missing /> : wholeMoney(p.netDeposits)}</td>
               {p.growth === undefined ? <td><Missing /></td> : <td className={toneOf(p.growth)}>{Money.formatMoney(p.growth, { sign: true, decimals: false })}{p.growthRate !== undefined && <span className="hint">{percent(p.growthRate)}</span>}</td>}
               <Rate of={p.thisYear} /><Rate of={p.lastYear} /><Rate of={p.lastYear} isInvestments />
-              <td className="mute">{fees !== undefined ? percent(fees, 2) : id === "all" ? null : <span className="faint" role="img" aria-label="None seen">—</span>}</td>
+              <td className="mute">{fees !== undefined ? (fees === 0 ? "None" : percent(fees, 2)) : id === "all" ? null : <Missing />}</td>
             </tr>
           ))}
         </tbody>
@@ -179,8 +179,8 @@ const ContributionRoom = ({ household, session, today }: Of) => {
 // ── Holdings ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Each kind keeps its colour, whatever else is held. */
-const kindColours: Readonly<Record<string, string>> = { "Funds (ETFs)": "var(--play-1)", Stocks: "var(--play-2)", Bonds: "var(--play-3)", Crypto: "var(--play-4)", Options: "var(--play-5)", [managedKind]: "var(--play-7)", [groupKind]: "var(--play-6)", [cashKind]: "var(--play-0)" }
-const colourOf = (kind: string): string => kindColours[kind] ?? "var(--play-0)"
+const kindColours: Readonly<Record<string, string>> = { "Funds (ETFs)": "var(--play-1)", Stocks: "var(--play-2)", Bonds: "var(--play-3)", Crypto: "var(--play-4)", Options: "var(--play-5)", [managedKind]: "var(--play-7)", [groupKind]: "var(--play-8)", [cashKind]: "var(--play-0)" }
+const colourOf = (kind: string): string => kindColours[kind] ?? "var(--play-6)"
 const units = new Intl.NumberFormat("en-CA", { maximumFractionDigits: 4 })
 
 const Gain = ({ of }: { readonly of: Cents | undefined }) => (of === undefined ? <Missing /> : <span className={toneOf(of)}>{Money.formatMoney(of, { sign: true, decimals: false })}</span>)

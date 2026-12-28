@@ -143,7 +143,8 @@ describe("what was paid and charged", () => {
   it("tells a year's fees against the average value (RI-75)", () => {
     const one = account("managed", "MANAGED_TFSA", 10_000), points = history("managed", at("2025-11-07", 9000, 9000), at("2026-03-06", 9500, 9000), at("2026-12-04", 10_500, 9000))
     expect(yearlyFeeRate(one, points, [row("2026-03-31", "Management fee", -30), row("2026-04-30", "Reimbursement: fee", 6), row("2026-05-01", "Fee", -100), row("2025-12-05", "Management fee", -50)], today)).toBeCloseTo(0.0024, 10)
-    expect(yearlyFeeRate(one, points, [row("2026-05-01", "Fee", -100)], today)).toBeUndefined()
+    expect(yearlyFeeRate(one, points, [row("2026-05-01", "Fee", -100)], today)).toBe(0)
+    expect(yearlyFeeRate(one, points, [], today)).toBeUndefined()
     // What moving the account here cost isn't a yearly fee, and nor is getting it back.
     expect(yearlyFeeRate(one, points, [row("2025-12-06", "Management fee", -24), row("2026-02-20", "Reimbursement: account transfer fee", 100)], today)).toBeCloseTo(0.0024, 10)
   })
@@ -151,6 +152,18 @@ describe("what was paid and charged", () => {
     const fees = ["2026-06-30", "2026-07-31", "2026-08-31", "2026-09-30", "2026-10-30", "2026-11-30"].map((on) => row(on, "Management fee", -4))
     const rate = yearlyFeeRate(account("new", "MANAGED_NON_REGISTERED", 10_500), history("new", at("2026-06-05", 10_000, 10_000), at("2026-09-04", 10_300, 10_000), at("2026-12-04", 10_500, 10_000)), fees, today)
     expect(rate).toBeCloseTo((24 / (30_800 / 3)) * (365 / 183), 10)
+  })
+  it("doesn't take the months before its activity is known for months without fees", () => {
+    const one = account("managed", "MANAGED_TFSA", 12_000), points = history("managed", at("2024-01-05", 6000, 6000), at("2026-06-05", 10_000, 9000), at("2026-12-04", 12_000, 9000))
+    const fees = ["2026-07-31", "2026-08-31", "2026-09-30", "2026-10-30", "2026-11-30"].map((on) => row(on, "Management fee", -5))
+    // Brought in from June 1: 187 days' fees, against what it was worth in them.
+    expect(yearlyFeeRate(one, points, fees, today, d("2026-06-01"))).toBeCloseTo((25 / 11_000) * (365 / 187), 10)
+    // Brought in from November 1, that's too short to tell, with a fee in it or without.
+    expect([fees.slice(-1), [row("2026-11-20", "Interest", 1)]].map((rows) => yearlyFeeRate(one, points, rows, today, d("2026-11-01")))).toEqual([undefined, undefined])
+    // From before the year, or for an account opened since, nothing is missing.
+    expect(yearlyFeeRate(one, points, fees, today, d("2020-01-01"))).toBe(yearlyFeeRate(one, points, fees, today))
+    const young = history("managed", at("2026-10-02", 10_000, 10_000), at("2026-12-04", 10_000, 10_000))
+    expect(yearlyFeeRate(one, young, fees.slice(-1), today, d("2026-06-01"))).toBe(yearlyFeeRate(one, young, fees.slice(-1), today))
   })
 })
 
@@ -213,7 +226,7 @@ describe("the household's investments", () => {
     expect([Money.sum(r.holdings.mix.map((m) => m.value)), Money.sum([...r.holdings.each.map((x) => x.value), ...[...r.holdings.managed, ...r.holdings.group].map((m) => m.account.value!), r.holdings.cash])]).toEqual([r.holdings.total, r.holdings.total])
     expect(r.holdings.managed.map((m) => [m.name, m.funds, m.growth])).toEqual([["TFSA", ["VCN", "VEQT", "ZAG"], $(5893.73)]])
     expect([r.holdings.group.map((m) => [m.name, m.growth]), r.holdings.cash]).toEqual([[["Group RRSP", Money.subtract($(27_056.79), $(30_367))]], $(2542.49)])
-    expect(r.rows.map((x) => x.fees && percent(x.fees, 2))).toEqual([undefined, undefined, "0.48%", undefined, undefined])
+    expect(r.rows.map((x) => x.fees && percent(x.fees, 2))).toEqual([undefined, 0, "0.48%", undefined, 0])
     expect([r.whole!.thisYear!.gain, percent(r.whole!.thisYear!.rate!)].join()).toMatch(/^5642\d\d,5\.1%$/)
     expect(investmentReport({ ...h, investments: { links: [] } }, on, dayOf)).toBeUndefined()
   })
