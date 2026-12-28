@@ -120,3 +120,24 @@ test("each account is next to what the plan counts on, and the plan is a press a
   await plan.getByRole("button", { name: "Open Plan" }).click()
   await expect(page.getByRole("heading", { name: "Plan", exact: true })).toBeVisible()
 })
+
+test("how much is in stocks and in bonds, and what the guideline makes of it", async ({ page }) => {
+  await open(page)
+  const made = page.getByRole("region", { name: "Stocks and bonds" }), row = (name: string) => made.getByRole("row", { name }), field = (name: string) => page.getByRole("textbox", { name: `${name}: stocks/bonds (%)` })
+  await expect(row("RRSP Without VFV, ZAG, CASH")).toContainText("At least 58%")
+  await expect(field("XEQT")).toHaveAttribute("placeholder", "100/0")
+  await field("VFV").fill("100")
+  await page.keyboard.press("Enter")
+  await expect(page.getByText("Type stocks and bonds as two percentages, such as 60/40.")).toBeVisible()
+  await field("VFV").fill("80/40")
+  await page.keyboard.press("Enter")
+  await expect(page.getByText("Stocks and bonds together can be 100% at most, such as 60/40.")).toBeVisible()
+  for (const [name, split] of [["VFV", "100/0"], ["ZAG", "0/100"], ["CASH", "0/0"], ["TFSA", "60/37.1"], ["Group RRSP", "75/25"]] as const) {
+    await field(name).fill(split)
+    await page.keyboard.press("Enter")
+  }
+  await expect(row("All of these")).toContainText("72%26%2%")
+  await expect(field("TFSA")).toHaveValue("60/37.1")
+  const plan = page.getByRole("region", { name: "Next to your plan" }).first()
+  await expect(plan.getByRole("row", { name: /^TFSA/ })).toContainText("5.5%At most 4.6%", { timeout: 30_000 })
+})

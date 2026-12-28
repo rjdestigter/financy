@@ -1,4 +1,4 @@
-import { type InOnePlace, otherKind, type PeriodReturn } from "../../contexts/investments/index.ts"
+import { guideline, type InOnePlace, otherKind, type PeriodReturn, type Split } from "../../contexts/investments/index.ts"
 import type { RetirementPlan } from "../../contexts/retirement/index.ts"
 import { type Cents, Days, Money } from "../../shared-kernel/index.ts"
 import type { PlanView } from "../retirement/plan-view.ts"
@@ -20,6 +20,12 @@ export const costsMean = "Both are already in the value and the returns on this 
 /** "At least", when there's more to it that isn't known. */
 export const atLeast = (says: string, isAtLeast: boolean): string => (isAtLeast ? `At least ${says}` : says)
 export const nextToPlanSays = "What went in is less what was taken out, and so is what the plan counts on, from your scheduled items, your pay, and what the plan itself takes out, such as tax. One year's return says little about a plan that runs for decades, so it isn't here."
+export const guidelineSays = `The guideline is what financial planners in Canada are told to use for ${guideline.year}, as an average over the long run: ${percent(guideline.stocks)} a year for stocks, ${percent(guideline.bonds)} for bonds and ${percent(guideline.cash)} for cash, less what the account costs. It isn't a prediction. An account's growth is changed in Settings, under Accounts.`
+export const atMost = (says: string, isAtMost: boolean): string => (isAtMost ? `At most ${says}` : says)
+export const madeOfSays = "What your investments are made of, looking inside the funds and added up across accounts. Savings accounts aren't counted."
+export const madeOfMeans = "More in stocks has meant more growth over long stretches, and deeper drops along the way. All-in-one funds from Vanguard and iShares, such as VBAL and VEQT, count as the split they aim for. The rest you type from a fund's page or a statement: 60/40 is 60% stocks and 40% bonds, and with 60/37 the rest is cash or something else."
+/** "60/40", or "60/37.1". */
+export const splitWords = ({ bonds, stocks }: Split): string => [stocks, bonds].map((s) => String(Number((s * 100).toFixed(3)))).join("/")
 /** How long the money lasts with the returns that are looked at, and with low ones once that's worked out. */
 export const planLasts = (view: PlanView, low: PlanView | undefined, plan: RetirementPlan): string => {
   const lasts = ({ runsOutAt }: PlanView): string => (runsOutAt === undefined ? `it lasts past ${plan.lifeExpectancy}` : `it runs out at ${runsOutAt}`)

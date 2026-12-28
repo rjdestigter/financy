@@ -4,7 +4,7 @@ import type { AdjustmentTarget, CategoryPlan } from "../../contexts/budgeting/in
 import { provinceNames } from "../../contexts/calendar/index.ts"
 import { type Records, records, theOnlyOne, type Told } from "../../contexts/activity/index.ts"
 import type { Household } from "../../contexts/household/index.ts"
-import type { WealthsimpleLink } from "../../contexts/investments/index.ts"
+import type { TypedCost, WealthsimpleLink } from "../../contexts/investments/index.ts"
 import { type Account, type Category, type Entry, findAccount, isCash, registerRows, type RowPart } from "../../contexts/ledger/index.ts"
 import { type Job, jobsIn } from "../../contexts/payroll/index.ts"
 import { type Receipt, totalOf } from "../../contexts/purchases/index.ts"
@@ -139,6 +139,7 @@ const wealthsimpleOf = ({ investments: { wealthsimple } }: Household) => {
   return [{ ...choices, isSignedIn: signIn !== undefined }]
 }
 const heldName = ({ investments: { wealthsimple } }: Household, id: string): string => wealthsimple?.accounts.find((a) => a.id === id)?.name ?? "An account"
+const heldThing = (h: Household, { id, of }: Pick<TypedCost, "id" | "of">): string => (of === "account" ? heldName(h, id) : h.investments.wealthsimple?.holdings?.find((x) => x.securityID === id)?.name ?? "A fund")
 const receiptTotal = (r: Receipt): string => money(totalOf(r))
 const only = <T>(x: T | undefined): ReadonlyArray<T> => (x === undefined ? [] : [x])
 const single = () => theOnlyOne
@@ -215,9 +216,13 @@ export const householdRecords: ReadonlyArray<Records<Household>> = [
   records({
     what: "fund cost", of: (h: Household) => h.investments.costs ?? [], idOf: (c) => `${c.of}/${c.id}`,
     tell: (c, h) => ({
-      name: c.of === "account" ? heldName(h, c.id) : h.investments.wealthsimple?.holdings?.find((x) => x.securityID === c.id)?.name ?? "A fund",
+      name: heldThing(h, c),
       facts: [["A year", rate(c.rate)], ["Typed on", Days.mediumDate(c.on)]]
     })
+  }),
+  records({
+    what: "stocks and bonds", of: (h: Household) => h.investments.splits ?? [], idOf: (s) => `${s.of}/${s.id}`,
+    tell: (s, h) => ({ name: heldThing(h, s), facts: [["Stocks", rate(s.stocks)], ["Bonds", rate(s.bonds)], ["Typed on", Days.mediumDate(s.on)]] })
   }),
   records({
     what: "file", of: (h: Household) => h.importing.history, idOf: (r) => r.id,
