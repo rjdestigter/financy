@@ -17,7 +17,7 @@ undone as one, and each part of it belongs to one domain.
 | **Purchases** | What was on a receipt, and which payment it is of | catalogue item, receipt |
 | **Payroll** | What a job's pays come to, before and after they're paid, and the year's tax on them | job, main job, pay, payday, pay statement, regular pay, one-time pay, salary, raise, recorded raise, withholding, pension contribution, insurance, what if, tax step, year end |
 | **Retirement** | What life after work is meant to be like, and the government's rules on it | retirement plan, stop age, life expectancy, CPP, OAS, pension, partner, supplement, clawback, room, home sale, comfortable amount, drawdown |
-| **Investments** | How what's at Wealthsimple has done, what it paid and cost, and what's held | held account, holding, history, put in, growth, your return, time-weighted return, managed portfolio, mix, in one place, typed cost, at least, tax figures, sign-in, sync, feed, linked, through payroll |
+| **Investments** | How what's at Wealthsimple has done, what it paid and cost, and what's held | held account, holding, history, put in, growth, your return, time-weighted return, managed portfolio, mix, in one place, typed cost, at least, split, aim, made of, guideline, uncharted (without a guideline), tax figures, sign-in, sync, feed, linked, through payroll |
 | **Assistance** | What an AI assistant may do, and has done | may read, may change, activity |
 | **Activity** | What became of a household's records, change by change | activity entry, action, doer, record, difference, fact, told, aside |
 
@@ -52,6 +52,8 @@ Every domain may use the shared kernel. A domain uses another only through its `
   what was paid for it.
 - **Fee / cost.** A fee is charged to an account, and the sync sees it. A cost is all of what holding something takes: the fees, and what
   a fund takes out of its own price, which someone types. One that isn't whole is "at least" so much, never less than it is.
+- **Mix / made of.** The mix is what's held by kind, where a fund is a fund. What it's made of looks inside: a split says how much of
+  something is in stocks and in bonds, typed by someone or, for an all-in-one fund, what the fund aims for.
 - **Sync / import.** An import reads a file someone gives. A sync asks Wealthsimple itself: it reads what the accounts there are
   worth, and what has happened in them (the feed). Both bring rows in the same way, so nothing comes in twice.
 - **Linked.** An account at Wealthsimple is linked to one here when it keeps that one up to date. Those that aren't linked are

@@ -1,5 +1,5 @@
 import type { Household } from "../../contexts/household/index.ts"
-import { goneInSince, reportYear } from "../../contexts/investments/index.ts"
+import { goneInSince, type GuidelineGrowth, reportYear } from "../../contexts/investments/index.ts"
 import { type RetirementPlan, savedForRetirement } from "../../contexts/retirement/index.ts"
 import { type Cents, type Day, Days } from "../../shared-kernel/index.ts"
 import type { PlanView } from "../retirement/plan-view.ts"
@@ -18,6 +18,8 @@ export interface NextToPlan {
   readonly countsOn: Cents
   /** What the plan has it grow by, as a yearly share. Missing when no rate is set, and then it doesn't grow. */
   readonly rate: number | undefined
+  /** What planners would have what's in it grow by, after its costs. Missing while that can't be told. */
+  readonly guideline: GuidelineGrowth | undefined
 }
 
 const accountOf = (h: Household, wealthsimple: string) => h.investments.links.find((l) => l.wealthsimple === wealthsimple)?.account
@@ -31,8 +33,8 @@ export const hasNextToPlan = (h: Household, { rows }: Pick<InvestmentReport, "ro
 const daysStillFresh = 45
 
 /** Each account at Wealthsimple that the plan counts as saved for retirement, in the order of the report. */
-export const nextToPlan = (h: Household, { rows }: Pick<InvestmentReport, "rows">, { yearAhead }: Pick<PlanView, "yearAhead">, today: Day): ReadonlyArray<NextToPlan> => rows.flatMap(({ id, name, note, performance }) => {
+export const nextToPlan = (h: Household, { madeOf, rows }: Pick<InvestmentReport, "madeOf" | "rows">, { yearAhead }: Pick<PlanView, "yearAhead">, today: Day): ReadonlyArray<NextToPlan> => rows.flatMap(({ id, name, note, performance }) => {
   const account = accountOf(h, id), planned = yearAhead.find((y) => y.account === account)
   const points = h.investments.wealthsimple?.history?.find((x) => x.accountID === id)?.points ?? [], isFresh = points.some((p) => p.date >= Days.addDays(today, -daysStillFresh))
-  return planned ? [{ id, name, note, worth: performance.value, wentIn: isFresh ? goneInSince(points, Days.addDays(today, -reportYear)) : undefined, countsOn: planned.goesIn, rate: planned.rate }] : []
+  return planned ? [{ id, name, note, worth: performance.value, wentIn: isFresh ? goneInSince(points, Days.addDays(today, -reportYear)) : undefined, countsOn: planned.goesIn, rate: planned.rate, guideline: madeOf.each.find((a) => a.account.id === id)?.guideline }] : []
 })

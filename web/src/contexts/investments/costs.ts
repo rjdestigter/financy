@@ -43,13 +43,20 @@ export interface Costs {
   readonly isAtLeast: boolean
 }
 
+/** Whether the holdings were read with the last sync. If they weren't, they're from before. */
+export const isHeldRead = ({ holdings, holdingsAsOf, lastSync }: WealthsimpleLink): boolean => holdings !== undefined && (lastSync === undefined || holdingsAsOf === lastSync)
+/** Whether an account's holdings haven't come in. One that's without any has only cash in it, if they were read with the last sync. */
+export const isUnreadIn = (link: WealthsimpleLink): ((a: HeldAccount) => boolean) => {
+  const held = new Set((link.holdings ?? []).map((h) => h.accountID)), isRead = isHeldRead(link)
+  return (a) => !isRead && !held.has(a.id) && !isSavings(a.type)
+}
+
 /** `chargedTo` is an account's management fees, as a yearly share. */
 export const costsOf = (link: WealthsimpleLink, { group, managed }: Pick<Holdings, "group" | "managed">, costs: ReadonlyArray<TypedCost>, chargedTo: (a: HeldAccount) => number | undefined): Costs => {
   const heldIn = Map.groupBy(link.holdings ?? [], (h) => h.accountID), groups = new Set(group.map((a) => a.id)), asOne = new Set([...managed.map((a) => a.id), ...groups])
-  // One that's without holdings has only cash in it, if they were read with the last sync.
-  const isRead = link.holdings !== undefined && (link.lastSync === undefined || link.holdingsAsOf === link.lastSync)
+  const unread = isUnreadIn(link)
   const each = link.accounts.flatMap((account): ReadonlyArray<AccountCost> => {
-    const value = account.value ?? Money.zero, charged = chargedTo(account), funds = (heldIn.get(account.id) ?? []).filter((h) => isFund(h) && h.value > 0), isOne = asOne.has(account.id), isUnread = !isOne && !isRead && !heldIn.has(account.id) && !isSavings(account.type)
+    const value = account.value ?? Money.zero, charged = chargedTo(account), funds = (heldIn.get(account.id) ?? []).filter((h) => isFund(h) && h.value > 0), isOne = asOne.has(account.id), isUnread = !isOne && unread(account)
     if (!isInvested(account) || !isListed({ value }) || (!isOne && funds.length === 0 && charged === 0 && !isUnread)) return []
     const parts = isOne ? [{ of: { of: "account", id: account.id } as const, value }] : funds.map((h) => ({ of: { of: "security", id: h.securityID } as const, value: h.value }))
     const told = parts.map((p) => ({ ...p, cost: costOf(costs, p.of) })), untyped = told.filter((p) => !p.cost).map((p) => p.of)

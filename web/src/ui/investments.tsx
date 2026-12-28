@@ -10,6 +10,7 @@ import { ContributionRoom } from "./contribution-room.tsx"
 import { Info } from "./icons.tsx"
 import { IncomeChart, ValueChart } from "./investment-charts.tsx"
 import { CostsSection } from "./investment-costs.tsx"
+import { MadeOfSection } from "./investment-made-of.tsx"
 import { Missing, Section } from "./investment-parts.tsx"
 import { PlanSection } from "./investment-plan.tsx"
 import { MoneyText } from "./money.tsx"
@@ -177,6 +178,7 @@ export const InvestmentsScreen = ({ household, onOpenPlan, session, today }: Of 
           {report.untold.length > 0 && <p className="hint">{untoldSays(report.untold)}</p>}
           <OverTime history={report.history} withoutHistory={report.withoutHistory} today={today} />
           <PlanSection household={household} report={report} today={today} onOpenPlan={onOpenPlan} />
+          <MadeOfSection madeOf={report.madeOf} household={household} session={session} today={today} />
           <CostsSection costs={report.costs} household={household} session={session} today={today} />
           <ByAccount rows={report.rows} today={today} />
           <PaidAndCharged household={household} today={today} />

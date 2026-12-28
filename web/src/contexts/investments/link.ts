@@ -101,12 +101,26 @@ export const TypedCost = Schema.Struct({
 })
 export type TypedCost = typeof TypedCost.Type
 
+/** How much of something is in stocks and in bonds, which Wealthsimple doesn't say: typed from its fact sheet or statement. */
+export const TypedSplit = Schema.Struct({
+  /** As for a cost. */
+  of: Schema.Literals(["security", "account"]),
+  id: Schema.String,
+  /** As shares of it: 0.6 is 60%. What's in neither is cash or something else. */
+  stocks: Schema.Finite,
+  bonds: Schema.Finite,
+  /** The day it was typed. */
+  on: Day
+})
+export type TypedSplit = typeof TypedSplit.Type
+
 export const Investments = Schema.Struct({
   wealthsimple: opt(WealthsimpleLink),
   /** Which of the household's accounts each Wealthsimple one keeps up to date. */
   links: Schema.Array(Schema.Struct({ account: AccountId, wealthsimple: Schema.String })),
   /** Also of what isn't held any more: it may come back. */
-  costs: opt(Schema.Array(TypedCost))
+  costs: opt(Schema.Array(TypedCost)),
+  splits: opt(Schema.Array(TypedSplit))
 })
 export type Investments = typeof Investments.Type
 
