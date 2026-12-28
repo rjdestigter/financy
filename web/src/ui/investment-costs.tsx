@@ -2,6 +2,7 @@ import { type CostToType, setCost } from "../application/investments/costs.ts"
 import type { CostRow, InvestmentReport } from "../application/investments/report.ts"
 import { atLeast, costsMean, costsSay, percent, wholeMoney } from "../application/investments/words.ts"
 import type { Household } from "../contexts/household/index.ts"
+import { mostCost } from "../contexts/investments/index.ts"
 import { type Day, Days } from "../shared-kernel/index.ts"
 import { send } from "./dealing.tsx"
 import { PercentOrNone } from "./in-place.tsx"
@@ -11,16 +12,16 @@ import type { Session } from "./services.ts"
 /* What it costs: the fees Wealthsimple charges, and what the funds take, which someone types. */
 
 const Charged = ({ of: { charged, isAllInOne, untyped } }: { readonly of: CostRow }) =>
-  charged !== undefined && charged > 0 ? percent(charged, 2) : isAllInOne && untyped.length === 0 ? <span className="faint">In the plan's cost</span> : charged === 0 ? "None" : <Missing />
-const Inside = ({ of: { inside, untyped } }: { readonly of: CostRow }) =>
-  untyped.length > 0 && inside === 0 ? <span className="faint">Not typed yet</span> : <>{atLeast(percent(inside, 2), untyped.length > 0)}</>
+  isAllInOne && untyped.length === 0 ? <span className="faint">In the plan's cost</span> : charged === undefined ? <Missing /> : charged === 0 ? "None" : percent(charged, 2)
+const Inside = ({ of: { inside, isUnread, made, untyped } }: { readonly of: CostRow }) =>
+  isUnread ? <Missing /> : made.length === 0 ? "None" : untyped.length === made.length ? <span className="faint">Not typed yet</span> : <>{atLeast(percent(inside, 2), untyped.length > 0)}</>
 /** Nothing known isn't "at least nothing". */
 const Known = ({ isAtLeast, says, yearly }: { readonly isAtLeast: boolean; readonly yearly: number; readonly says: string }) => (isAtLeast && yearly === 0 ? <Missing /> : <>{atLeast(says, isAtLeast)}</>)
 
 const Typed = ({ household, of, session, today }: { readonly household: Household; readonly session: Session; readonly today: Day; readonly of: CostToType }) => (
   <div>
     <PercentOrNone
-      label={`${of.name}: cost a year (%)`} value={of.typed?.rate} placeholder="Not known" onSave={(rate) => send(session, setCost(household, of, rate, today))}
+      label={`${of.name}: cost a year (%)`} value={of.typed?.rate} placeholder="Not known" most={mostCost * 100} onSave={(rate) => send(session, setCost(household, of, rate, today))}
       hint={[of.about, ...(of.typed ? [`typed ${Days.mediumDate(of.typed.on)}`] : [])].filter((s) => s !== "").join(" · ")}
     />
   </div>
@@ -40,7 +41,7 @@ export const CostsSection = ({ costs: { each, isAtLeast, rate, toType, yearly },
           )}
           {each.map((c) => (
             <tr key={c.account.id}>
-              <th scope="row">{c.name}{c.without.length > 0 && !(c.without.length === 1 && c.without[0] === c.name) && <span className="hint">Without {c.without.join(", ")}</span>}</th>
+              <th scope="row">{c.name}{c.isUnread && <span className="hint">What's in it hasn't come in</span>}{c.without.length > 0 && !(c.without.length === 1 && c.without[0] === c.name) && <span className="hint">Without {c.without.join(", ")}</span>}</th>
               <td className="mute"><Charged of={c} /></td><td className="mute"><Inside of={c} /></td>
               <td><Known isAtLeast={c.isAtLeast} yearly={c.yearly} says={percent(c.rate, 2)} /></td><td><Known isAtLeast={c.isAtLeast} yearly={c.yearly} says={wholeMoney(c.yearly)} /></td>
             </tr>

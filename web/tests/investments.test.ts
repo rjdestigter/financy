@@ -232,12 +232,21 @@ describe("what it costs", () => {
     // A fund that's typed as costing nothing is known.
     expect(costs(linkOf([account("own", "SELF_DIRECTED_RRSP", 10_000)], { holdings: [fund("own", "A", 6000)] }), [typed("security", "A", 0)], { own: 0 })).toMatchObject({ yearly: 0, isAtLeast: false })
   })
+  it("doesn't take an account for free whose holdings haven't come in", () => {
+    const own = [account("own", "SELF_DIRECTED_RRSP", 80_000), account("m", "MANAGED_TFSA", 20_000), account("cash", "CASH", 5000)], free = { own: 0, m: 0.005, cash: 0 }, all = [typed("account", "m", 0.002)]
+    expect(costs(linkOf(own), all, free)).toMatchObject({ yearly: $(140), isAtLeast: true, each: [{ account: { id: "own" }, isUnread: true }, { account: { id: "m" }, isAtLeast: false }] })
+    // Nor one that's new since they were last read. Read with the last sync, it has only cash.
+    const held = { holdings: [], holdingsAsOf: 100 as Moment }
+    expect([costs(linkOf(own, { ...held, lastSync: 200 as Moment }), all, free), costs(linkOf(own, { ...held, lastSync: 100 as Moment }), all, free)].map((c) => [c.each.length, c.isAtLeast])).toEqual([[2, true], [1, false]])
+  })
   it("takes a group plan's cost for all of it, and leaves out what costs nothing or isn't counted", () => {
     const link = linkOf([
       account("group-1", "GROUP_RRSP", 10_000), account("cash", "CASH", 5000), account("tiny", "MANAGED_TFSA", 99), account("usd", "MANAGED_RRSP", 5000, 1, { currency: "USD" }), account("stocks", "SELF_DIRECTED_TFSA", 5000)
     ], { holdings: [fund("stocks", "S", 5000, { securityType: "EQUITY" })] })
     expect(costs(link, [], { cash: 0, stocks: 0 }).each.map((x) => [x.account.id, x.isAtLeast, x.yearly])).toEqual([["group-1", true, 0]])
     expect(costs(link, [typed("account", "group-1", 0.007)], { cash: 0, stocks: 0 }).each.map((x) => [x.isAllInOne, x.isAtLeast, x.yearly])).toEqual([[true, false, $(70)]])
+    // One that's neither the person's own choice nor known to be free isn't taken for free.
+    expect(costs(link, [], { cash: 0 }).each.map((x) => [x.account.id, x.made.length, x.isAtLeast])).toEqual([["group-1", 1, true], ["stocks", 0, true]])
     // The fee that was seen is in the plan's own figure.
     expect(costs(link, [typed("account", "group-1", 0.007)], { "group-1": 0.004 }).yearly).toBe($(70))
   })

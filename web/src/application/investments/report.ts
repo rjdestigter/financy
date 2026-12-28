@@ -54,7 +54,8 @@ const reportOf = (h: Household, given: WealthsimpleLink, today: Day, syncedOn: D
     const rate = yearlyFeeRate(a, link.history?.find((x) => x.accountID === a.id), rowsOf(a), today, link.importFrom)
     return isGroup(a) ? rate || undefined : rate ?? (isOwnChoice(a.type) ? 0 : undefined)
   }
-  const costs = costsOf(link, holdings, h.investments.costs ?? [], feesOf), toType = costsToType(h, holdings, (a) => nameOf(h, a))
+  const costs = costsOf(link, holdings, h.investments.costs ?? [], feesOf), made = costs.each.flatMap((c) => c.made)
+  const toType = costsToType(h, holdings, (a) => nameOf(h, a)).filter((t) => made.some((m) => m.of === t.of && m.id === t.id))
   return {
     whole: together ?? each[0],
     rows: [

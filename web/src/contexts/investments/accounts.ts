@@ -19,8 +19,10 @@ export const isInvested = (a: HeldAccount): boolean => a.currency === "CAD" && !
 /** Wealthsimple picks its funds, and doesn't say how much is in each. */
 export const isManaged = ({ type }: Pick<HeldAccount, "type">): boolean => isAnyOf(["MANAGED", "PORTFOLIO"])(type) && !isAnyOf(["HISA", "CREDIT"])(type)
 
+/** It holds money, not investments. */
+export const isSavings = isAnyOf(["HISA", "CASH"])
 /** Wealthsimple charges a fee for managing only what it manages. */
-export const isOwnChoice = isAnyOf(["SELF_DIRECTED", "HISA", "CASH"])
+export const isOwnChoice = (type: string): boolean => type.includes("SELF_DIRECTED") || isSavings(type)
 
 const typeNames: Readonly<Record<string, string>> = {
   SELF_DIRECTED_RRSP: "RRSP: self-directed", MANAGED_RRSP: "RRSP: managed", SELF_DIRECTED_SPOUSAL_RRSP: "RRSP: self-directed spousal", MANAGED_SPOUSAL_RRSP: "RRSP: managed spousal",

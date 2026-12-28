@@ -80,7 +80,7 @@ test("what it costs is at least what's known, until every fund's cost is typed",
   await expect(row("TFSA")).toContainText("At least 0.48%")
   await field("XEQT").fill("25")
   await page.keyboard.press("Enter")
-  await expect(page.getByText("Type a percentage from 0 to 10, such as 0.25.")).toBeVisible()
+  await expect(page.getByText("Type a percentage of 10 or less.")).toBeVisible()
   for (const [name, cost] of [["XEQT", "0.19"], ["VFV", "0.09"], ["ZAG", "0.09"], ["CASH", "0.11"], ["TFSA", "0.18"], ["Group RRSP", "0.7"]] as const) {
     await field(name).fill(cost)
     await page.keyboard.press("Enter")

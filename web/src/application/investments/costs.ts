@@ -23,5 +23,6 @@ export const costsToType = (h: Household, { each, group, managed }: Pick<Holding
   ]
 }
 
+/** Kept as exactly as it's shown: to a thousandth of a percent. */
 export const setCost = (h: Household, { id, name, of }: Pick<CostToType, "id" | "name" | "of">, rate: number | undefined, on: Day): Dealing =>
-  doing(h, { domain: "investments", command: { kind: "setCost", of, id, rate, on } }, `${rate === undefined ? "Removed" : "Changed"} the yearly cost of ${name}.`)
+  doing(h, { domain: "investments", command: { kind: "setCost", of, id, rate: rate === undefined ? undefined : Math.round(rate * 1e5) / 1e5, on } }, `${rate === undefined ? "Removed" : "Changed"} the yearly cost of ${name}.`)

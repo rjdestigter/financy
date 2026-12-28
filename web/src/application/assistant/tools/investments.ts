@@ -16,11 +16,11 @@ const done = (name: string, p: Performance) => ({
   name, worth: dollars(p.value), putIn: orNone(p.netDeposits), growth: orNone(p.growth), growthOnWhatWasPutInPercent: percent(p.growthRate), thisYear: over(p.thisYear), last12Months: over(p.lastYear)
 })
 
-const costOf = ({ isAtLeast, rate, yearly }: Pick<Costs, "isAtLeast" | "rate" | "yearly">) => ({ percentAYear: percent(rate, 2), dollarsAYear: dollars(yearly), atLeast: isAtLeast })
+const costOf = ({ isAtLeast, rate, yearly }: Pick<Costs, "isAtLeast" | "rate" | "yearly">) => isAtLeast && yearly === 0 ? { percentAYear: null, dollarsAYear: null, atLeast: true } : { percentAYear: percent(rate, 2), dollarsAYear: dollars(yearly), atLeast: isAtLeast }
 
 const notes = [
   "Amounts in Canadian dollars. Growth is worth less what was put in, over the life of each account. yourReturnPercent counts when money went in or came out; investmentsReturnPercent leaves that out: how the investments themselves did. Both are about the past and don't say what comes next.",
-  "`total` is the screen's summary: all accounts together, or the only one. `accounts` starts with \"All accounts\" when there's more than one. Accounts under $100 aren't listed but count in it. managementFeesAYearPercent: management fees less rebates over the last 12 months, against the account's average value; 0 when its activity has none, null when that isn't known. What funds cost inside (their MER) isn't in it: see yearlyCosts. That adds management fees and the fund costs the person typed, as a share of today's value; atLeast is true when part isn't known, and notTyped names what the person hasn't typed. They're already in the value and the returns.",
+  "`total` is the screen's summary: all accounts together, or the only one. `accounts` starts with \"All accounts\" when there's more than one. Accounts under $100 aren't listed but count in it. managementFeesAYearPercent: management fees less rebates over the last 12 months, against the account's average value; 0 when there's none, null when that isn't known. What funds cost inside (their MER) isn't in it: see yearlyCosts. That adds management fees and the fund costs the person typed, as a share of today's value; atLeast is true when part isn't known, and notTyped names what the person hasn't typed. A group plan's planCostPercent has its fees in it. They're already in the value and the returns.",
   "Holdings are added up across accounts. What a group plan through work holds isn't listed by Wealthsimple, but it's invested, not cash; its gain is its growth. A managed portfolio's funds aren't listed by Wealthsimple: they're named from the dividends they paid, and its gain is its growth. `aLotInOnePlace` is null when nothing is over its share.",
   "These are facts about the past from the latest sync, not advice: the person sees them on Financy's Investments screen."
 ]
@@ -43,7 +43,9 @@ const investments = ({ dayOf, household: h, today }: Asked) => {
       cashAndSavings: holdings.cash > 0 ? part(holdings.cash) : undefined
     },
     yearlyCosts: costs.each.length === 0 ? null : {
-      ...costOf(costs), accounts: costs.each.map((c) => ({ in: c.name, managementFeesPercent: percent(c.charged, 2), insideFundsPercent: percent(c.inside, 3), ...costOf(c), notTyped: c.without.length > 0 ? c.without : undefined })),
+      ...costOf(costs), accounts: costs.each.map((c) => ({ in: c.name, 
+        ...(c.isAllInOne ? { planCostPercent: c.untyped.length > 0 ? null : percent(c.inside, 3) } : { managementFeesPercent: percent(c.charged, 2), insideFundsPercent: c.isUnread || (c.made.length > 0 && c.untyped.length === c.made.length) ? null : percent(c.inside, 3) }),
+        ...costOf(c), holdingsNotRead: c.isUnread || undefined, notTyped: c.without.length > 0 ? c.without : undefined })),
       typed: costs.toType.flatMap(({ name, typed }) => (typed ? [{ of: name, percentAYear: percent(typed.rate, 3), typedOn: iso(typed.on) }] : []))
     },
     aLotInOnePlace: inOnePlace.length === 0 ? null : { lines: inOnePlace.map(inOnePlaceSays), whatItMeans: aLot.means, whatItCantSee: aLot.limits },
