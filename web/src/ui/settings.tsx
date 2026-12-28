@@ -67,7 +67,7 @@ const sections: Readonly<Record<SettingsPlace, { readonly about?: string | ((h: 
   appearance: { about: "Match your computer, or keep Financy light or dark.", content: () => <LightOrDark /> },
   menuBar: { about: "What's yours to spend until payday, at the edge of your screen. It's the same figure Budget shows. Anyone nearby can see it.", content: ({ menuBar }) => <InTheMenuBar menuBar={menuBar} /> },
   sidebar: {
-    about: "Drag a screen up or down the sidebar to move it, or right-click it to move or hide it. Hidden screens are listed here. Drag a group of accounts by its heading to move it, or click the heading to fold it.",
+    about: "Drag a screen up or down the sidebar to move it, or right-click it to move or hide it. Hidden screens are listed here. Drag a group of accounts by its heading to move it, or click the heading to fold it. New section, under them, makes one of your own: drag any account to it. That only changes the sidebar, not what an account counts as.",
     content: ({ sidebar }) => <HiddenScreens sidebar={sidebar} />
   },
   about: { content: () => <About /> }

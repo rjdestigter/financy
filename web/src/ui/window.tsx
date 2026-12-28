@@ -6,6 +6,7 @@ import { hiddenScreens, isUsual, type Screen, shownScreens, usualArrangement, us
 import { downloadsStatements, freshness } from "../application/freshness.ts"
 import { overview } from "../application/overview.ts"
 import { suggestedWith } from "../application/review.ts"
+import { type HeadingId, isSection, sidebarGroups } from "../application/sections.ts"
 import { groupFrom, linksToSettings, type LinkToSettings, placeNamed, type SettingsGroup } from "../application/settings-groups.ts"
 import type { Span } from "../application/period.ts"
 import { isSaving } from "../application/session.ts"
@@ -54,6 +55,7 @@ import { useWealthsimple } from "./use-wealthsimple.ts"
 import { useCheckIn } from "./use-check-in.ts"
 import { useMenuBar } from "./use-menu-bar.ts"
 import { useArrangement } from "./use-arrangement.ts"
+import { useSections } from "./use-sections.ts"
 import { type Command, useCommands } from "./use-commands.ts"
 import { UpdateBalance } from "./update-balance.tsx"
 
@@ -130,7 +132,8 @@ export const Window = ({ household, session, state }: {
   const wealthsimple = useWealthsimple(session, household)
   const [paging, setPaging] = useSheet<AccountId>(session)
   const [keptScreens, arrangeScreens] = useArrangement("screens", usualScreens), screenOrder = withAScreen(keptScreens)
-  const [groupOrder, arrangeGroups] = useArrangement("groups", usualGroups)
+  const [sections, keepSections] = useSections(), usualHeadings: ReadonlyArray<HeadingId> = [...usualGroups, ...sections.map((s) => s.id)]
+  const [groupOrder, arrangeGroups] = useArrangement("groups", usualHeadings)
   const [finding, setFinding] = useSheet<true>(session)
   const isNarrow = useIsNarrow(), [showsSidebar, setShowsSidebar] = useState(false)
   // With room for it beside the page again, it's no longer open over it.
@@ -224,15 +227,16 @@ export const Window = ({ household, session, state }: {
     <div className="window">
       <SidebarPlace isNarrow={isNarrow} isOpen={isNarrow && showsSidebar} onOpenChange={setShowsSidebar}>
       <Sidebar
-        groups={groups} screen={isElsewhere ? undefined : screen === "privacy" ? "settings" : screen} selected={isElsewhere ? selected : undefined} onSelect={leaving(openAccount)} onOpen={leaving(open)}
+        groups={sidebarGroups(groups, sections)} sections={sections} onSections={keepSections} newId={() => services.fresh().id()}
+        screen={isElsewhere ? undefined : screen === "privacy" ? "settings" : screen} selected={isElsewhere ? selected : undefined} onSelect={leaving(openAccount)} onOpen={leaving(open)}
         screenOrder={screenOrder} onArrangeScreens={arrangeScreens} groupOrder={groupOrder} onArrangeGroups={arrangeGroups}
         onUpdate={leaving(setUpdating)} onRecord={leaving(onRecord)} freshness={statements}
         pageOf={(id) => {
           const account = findAccount(household.ledger, id)
           return account && downloadsStatements(household, account) ? pageChoices(household.importing.links.find((l) => l.account === id)?.downloadPage, leaving(() => setPaging(id))) : []
         }}
-        onMove={(id, to) => {
-          const dealt = moveAccount(household, id, to)
+        onMove={(id, onto) => {
+          const dealt = moveAccount(household, id, onto)
           if (dealt) dealNow(session, Result.succeed(dealt))
         }}
       />
@@ -288,12 +292,12 @@ export const Window = ({ household, session, state }: {
             ? (
               <SettingsScreen
                 household={household} session={session} today={today} at={wealthsimple} group={settings.group} landing={settings.landing} onGroup={(group) => settings.go(group)}
-                order={groupOrder.order} onPage={setPaging} menuBar={menuBar}
+                order={groupOrder.order.filter((id) => !isSection(id))} onPage={setPaging} menuBar={menuBar}
                 sidebar={{
-                  screenOrder, onArrange: arrangeScreens, isUsual: isUsual(screenOrder, usualScreens) && isUsual(groupOrder, usualGroups),
+                  screenOrder, onArrange: arrangeScreens, isUsual: isUsual(screenOrder, usualScreens) && isUsual(groupOrder, usualHeadings),
                   onReset: () => {
                     arrangeScreens(usualArrangement(usualScreens))
-                    arrangeGroups(usualArrangement(usualGroups))
+                    arrangeGroups(usualArrangement(usualHeadings))
                   }
                 }}
               />

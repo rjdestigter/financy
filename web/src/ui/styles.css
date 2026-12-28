@@ -122,6 +122,7 @@ h2 { font-size: 15px; font-weight: 600; }
 .group h2 button { display: flex; align-items: center; gap: 4px; width: 100%; height: 22px; padding: 0 8px 0 4px; color: var(--mute); border-radius: 6px; }
 .group h2 svg { transition: transform 0.15s; }
 .group[data-expanded] h2 svg { transform: rotate(90deg); }
+.group h2 .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .group .total { margin-left: auto; font-variant-numeric: tabular-nums; }
 .account { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 28px; padding: 0 8px; margin-bottom: 1px; border-radius: 7px; }
 .account .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -139,6 +140,9 @@ h2 { font-size: 15px; font-weight: 600; }
 }
 .place.over { border-radius: 7px; background: var(--accSoft); outline: 1.5px solid var(--acc); outline-offset: -1.5px; }
 .account[data-focus-visible] { outline-offset: -2px; }
+.empty-section { padding: 6px 8px; border: 1px dashed var(--line); border-radius: 7px; font-size: 12px; color: var(--mute); }
+.empty-section.over { border-color: var(--acc); background: var(--accSoft); }
+.new-section { margin: 18px 0 0 6px; font-size: 12px; }
 
 /* Rows */
 .when { width: 96px; color: var(--mute); font-variant-numeric: tabular-nums; }
@@ -622,7 +626,7 @@ main:focus { outline: none; }
   .window > main > .toolbar { position: sticky; top: 0; z-index: 4; height: var(--toolbar); padding: 0 8px; background: var(--bg); border-bottom: 1px solid var(--line); }
   .to-sidebar { margin-right: auto; }
   .toolbar .button.icon { width: 40px; height: 40px; }
-  .sidebar-over { height: 100%; }
+  .sidebar-over { height: 100%; max-height: 100dvh; }
   .sidebar-over .react-aria-Dialog { height: 100%; }
   .sidebar-over .sidebar { width: min(320px, 100vw - 56px); height: 100%; box-shadow: 0 0 24px rgb(0 0 0 / 0.2); }
   .react-aria-ModalOverlay:has(> .sidebar-over) { place-items: stretch start; }
