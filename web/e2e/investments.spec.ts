@@ -1,7 +1,7 @@
-import { expect, type Page, test } from "./support/test.ts"
+import { expect, type Locator, type Page, test } from "./support/test.ts"
 
-const open = async (page: Page) => {
-  await page.goto("/?today=2026-12-09")
+const open = async (page: Page, today = "2026-12-09") => {
+  await page.goto(`/?today=${today}`)
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Open a Financy file…" }).click()])
   await chooser.setFiles("src/sample/household.json")
   await page.locator(".screens").getByRole("button", { name: "Investments", exact: true }).click()
@@ -45,10 +45,29 @@ test("contribution room is what's typed less what's used, and can be undone", as
   await expect(tfsa).toContainText("$5,500 over")
   await tfsa.getByRole("textbox").fill("")
   await page.keyboard.press("Enter")
-  await expect(tfsa).toContainText("Enter your TFSA room for 2026")
+  await expect(tfsa).toContainText("Enter your TFSA room as it was on January 1, 2026")
   await tfsa.getByRole("textbox").fill("31500")
   await page.keyboard.press("Enter")
   await expect(tfsa).toContainText("$26,000 left")
+})
+
+test("a new year starts from what the year before left", async ({ page }) => {
+  await open(page, "2027-01-04")
+  const [rrsp, tfsa] = ["RRSP", "TFSA"].map((name) => page.locator(".room").filter({ has: page.getByRole("heading", { name, exact: true }) })) as [Locator, Locator]
+  await expect(rrsp).toContainText("left from 2026")
+  await expect(rrsp).toContainText("Put in by Mar 1, 2027, it can still come off your 2026 taxes.")
+  await expect(tfsa).toContainText("$33,500 left")
+  // The sample was last read in December, so what came after that has to come in first.
+  await expect(tfsa).toContainText("Sync Wealthsimple first")
+  await expect(tfsa.getByRole("button", { name: /^Use/ })).toHaveCount(0)
+  await tfsa.getByRole("button", { name: "Enter another amount" }).click()
+  await tfsa.getByRole("button", { name: "Show what Financy worked out" }).click()
+  await tfsa.getByRole("button", { name: "Enter another amount" }).click()
+  const typed = tfsa.getByRole("textbox", { name: "TFSA room on January 1, 2027" })
+  await expect(typed).toBeFocused()
+  await typed.fill("30000")
+  await page.keyboard.press("Enter")
+  await expect(tfsa).toContainText("$30,000 left")
 })
 
 test("which account first opens and folds", async ({ page }) => {

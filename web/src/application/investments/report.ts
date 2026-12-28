@@ -1,13 +1,10 @@
 import type { Household } from "../../contexts/household/index.ts"
 import {
-  type AccountCost, type ActivityRow, type CombinedHolding, type Costs, costsOf, fundsPaying, type HeldAccount, type HistoryPoint, type Holdings, holdingsOf, inOnePlace, type InOnePlace, isGroup, isListed, isOwnChoice, type Performance, performances, taxFiguresOf, typeName, type WealthsimpleLink, wholeHistory, withLastWorth, yearlyFeeRate, yearsIncome, type YearsIncome
+  type AccountCost, type ActivityRow, type CombinedHolding, type Costs, costsOf, fundsPaying, type HeldAccount, type HistoryPoint, type Holdings, holdingsOf, inOnePlace, type InOnePlace, isGroup, isListed, isOwnChoice, type Performance, performances, typeName, type WealthsimpleLink, wholeHistory, withLastWorth, yearlyFeeRate, yearsIncome, type YearsIncome
 } from "../../contexts/investments/index.ts"
 import { findAccount, register, type RegisterRow } from "../../contexts/ledger/index.ts"
-import { jobsIn } from "../../contexts/payroll/index.ts"
-import { type AccountId, type Cents, type Day, Days, type Moment, Money } from "../../shared-kernel/index.ts"
-import { type Dealing, doing } from "../dealing.ts"
+import { type AccountId, type Cents, type Day, Days, type Moment } from "../../shared-kernel/index.ts"
 import { costsToType, type CostToType } from "./costs.ts"
-import { rrspUsed } from "../pay/year-tax.ts"
 
 /* The Investments screen: Wealthsimple's figures, by the names the household uses. */
 
@@ -97,20 +94,3 @@ export const activitySince = (h: Household, year: number): Day | undefined => {
   const from = h.investments.wealthsimple?.importFrom
   return from !== undefined && from > Days.day(year, 1, 1) ? from : undefined
 }
-
-export interface Room { readonly room: Cents | undefined; readonly used: Cents; readonly left: Cents | undefined }
-export interface ContributionRoom { readonly rrsp: Room; readonly tfsa: Room; readonly takenOut: Cents; readonly hasPay: boolean }
-
-/** A limit of $0 for an RRSP is one that isn't known, as on Pay. */
-const roomOf = (room: Cents | undefined, used: Cents): Room => ({ room, used, left: room === undefined ? undefined : Money.subtract(room, used) })
-export const contributionRoom = (h: Household, year: number): ContributionRoom => {
-  const [main] = jobsIn(h.payroll), link = h.investments.wealthsimple, figures = taxFiguresOf(link, year)
-  return {
-    rrsp: roomOf(main?.rrspRoomYear === year ? main.rrspRoom || undefined : undefined, rrspUsed(h, year)),
-    tfsa: roomOf(link?.tfsaRoomYear === year ? link.tfsaRoom : undefined, figures?.tfsaContributions ?? Money.zero),
-    takenOut: figures?.tfsaWithdrawals ?? Money.zero, hasPay: main !== undefined
-  }
-}
-
-export const setTfsaRoom = (h: Household, year: number, room: Cents | undefined): Dealing =>
-  doing(h, { domain: "investments", command: { kind: "setTfsaRoom", year, room } }, room === undefined ? "Removed your TFSA room." : "Changed your TFSA room.")

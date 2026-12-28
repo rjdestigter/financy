@@ -1,16 +1,13 @@
-import { type ReactNode, useMemo, useState } from "react"
-import { Button, Tooltip, TooltipTrigger } from "react-aria-components"
-import { activitySince, contributionRoom, incomeYears, investmentIncome, investmentReport, type InvestmentReport, type PerformanceRow, type Room, setTfsaRoom } from "../application/investments/report.ts"
-import { whichAccountFirst } from "../application/investments/which-account-first.ts"
+import { useMemo, useState } from "react"
+import { Button } from "react-aria-components"
+import { activitySince, incomeYears, investmentIncome, investmentReport, type InvestmentReport, type PerformanceRow } from "../application/investments/report.ts"
 import { aLot, byAccountSays, feesSay, gainSays, inOnePlaceSays, percent, returnSays, untaxedSays, untoldSays, wholeMoney, withoutHistorySays } from "../application/investments/words.ts"
-import { setYearEnd } from "../application/pay/job-changes.ts"
 import { howLongAgo } from "../application/relative-day.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { cashKind, groupKind, managedKind, type Performance, type PeriodReturn, shareOf, weeksOf } from "../contexts/investments/index.ts"
 import { type Cents, type Day, Days, Money } from "../shared-kernel/index.ts"
-import { dealNow, send } from "./dealing.tsx"
-import { Chevron, Info } from "./icons.tsx"
-import { AmountInPlace, AmountOrNone } from "./in-place.tsx"
+import { ContributionRoom } from "./contribution-room.tsx"
+import { Info } from "./icons.tsx"
 import { IncomeChart, ValueChart } from "./investment-charts.tsx"
 import { CostsSection } from "./investment-costs.tsx"
 import { Missing, Section } from "./investment-parts.tsx"
@@ -24,6 +21,7 @@ import { type Session, useServices } from "./services.ts"
 interface Of { readonly household: Household; readonly session: Session; readonly today: Day }
 
 const toneOf = (n: number): string => (n >= 0 ? "in" : "warn")
+
 // ── At the top ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const Figures = ({ household, today, whole: { growth, growthRate, netDeposits, thisYear, value } }: Pick<Of, "household" | "today"> & { readonly whole: Performance }) => {
@@ -104,68 +102,6 @@ const PaidAndCharged = ({ household, today }: Pick<Of, "household" | "today">) =
         </table>
       </div>
       <p className="hint">{untaxedSays}</p>
-    </Section>
-  )
-}
-
-// ── Contribution room ───────────────────────────────────────────────────────────────────────────────────────────────
-
-const RoomCard = ({ children, missing, name, of: { left, room, used }, usedSays }: { readonly name: string; readonly of: Room; readonly usedSays: string; readonly missing: string; readonly children: ReactNode }) => (
-  <div className="room">
-    <h3>{name}</h3>
-    {room !== undefined && left !== undefined ? (
-      <>
-        <p className={left < 0 ? "left warn" : "left"}><strong>{wholeMoney(Money.cents(Math.abs(left)))}</strong> {left < 0 ? "over" : "left"}</p>
-        <div className="limit-bar" aria-hidden="true"><span className={left < 0 ? "over" : ""} style={{ width: `${room > 0 ? Math.min(1, Math.max(0, used / room)) * 100 : used > 0 ? 100 : 0}%` }} /></div>
-        <p className="detail">{wholeMoney(used)} of {wholeMoney(room)} used · {usedSays}</p>
-      </>
-    ) : <><p>{wholeMoney(used)} · {usedSays}</p><p className="hint">{missing}</p></>}
-    {children}
-  </div>
-)
-
-const WhichFirst = () => {
-  const [isOpen, setIsOpen] = useState(false), w = whichAccountFirst
-  return (
-    <div className="which-first">
-      <TooltipTrigger delay={500}>
-        <Button aria-expanded={isOpen} aria-controls="which-first" onPress={() => setIsOpen(!isOpen)}>
-          <span className={isOpen ? "turned" : ""}><Chevron /></span><strong>{w.title}</strong><span className="detail">{w.summary}</span>
-        </Button>
-        <Tooltip className="tooltip" placement="top start">{isOpen ? w.folds : w.opens}</Tooltip>
-      </TooltipTrigger>
-      {isOpen && (
-        <div id="which-first" className="which-says">
-          {w.accounts.map((a) => <p key={a.name}><strong>{a.name}</strong> <span className="detail">{a.fullName}</span><br />{a.purpose}</p>)}
-          <h4>{w.rulesTitle}</h4>
-          <p>{w.rulesLead}</p>
-          <ul>{w.rules.map((r) => <li key={r}>{r}</li>)}</ul>
-          <p className="detail">{w.notAdvice}</p>
-        </div>
-      )}
-    </div>
-  )
-}
-
-const ContributionRoom = ({ household, session, today }: Of) => {
-  const { year } = Days.civil(today), r = useMemo(() => contributionRoom(household, year), [household, year])
-  return (
-    <Section id="room" title={`Contribution room in ${year}`} says="The limits are the ones you enter from CRA; what's used comes from your pay statements and Wealthsimple activity.">
-      <div className="rooms">
-        <RoomCard name="RRSP" of={r.rrsp} usedSays="Through payroll and at Wealthsimple" missing={`Enter your RRSP deduction limit for ${year} below. It's on your notice of assessment, and in CRA My Account.`}>
-          {r.hasPay ? (
-            <AmountInPlace
-              label={`RRSP deduction limit for ${year}`} hint="From your notice of assessment for last year" value={r.rrsp.room ?? Money.zero}
-              onSave={(rrspRoom) => send(session, setYearEnd(household, rrspRoom > 0 ? { rrspRoom, rrspRoomYear: year } : { rrspRoom: undefined, rrspRoomYear: undefined }))}
-            />
-          ) : <p className="hint">Set up Pay to keep your RRSP limit; it's counted against your payroll contributions.</p>}
-        </RoomCard>
-        <RoomCard name="TFSA" of={r.tfsa} usedSays="Put into your TFSAs this year" missing={`Enter your TFSA room for ${year} from CRA My Account (it's on your TFSA room statement).`}>
-          <AmountOrNone showsLabel label={`TFSA room on January 1, ${year}`} value={r.tfsa.room} placeholder="Not known" onSave={(room) => dealNow(session, setTfsaRoom(household, year, room))} />
-          {r.takenOut > 0 && <p className="detail">{Money.formatMoney(r.takenOut)} taken out this year comes back as room on January 1.</p>}
-        </RoomCard>
-      </div>
-      <WhichFirst />
     </Section>
   )
 }
