@@ -18,10 +18,10 @@ export class FileNewer extends Schema.TaggedError<FileNewer>()("FileNewer", {
   }
 }
 
-/** Made by a Mac app that hasn't been opened since it learned version 5. */
+/** Made by the old Mac app before it learned version 5. Its last release, 0.7, brings such a file up to date. */
 export class FileTooOld extends Schema.TaggedError<FileTooOld>()("FileTooOld", { version: Schema.Int }) {
   override get message(): string {
-    return `This data file is from an older Financy (file version ${this.version}). Open it once in the latest Mac app, which brings it up to date, then open it here.`
+    return `This data file is from an older Financy (file version ${this.version}). Open it once in Financy 0.7 for the Mac, which brings it up to date, then open it here.`
   }
 }
 

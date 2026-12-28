@@ -1,6 +1,6 @@
 # Financy
 
-Budgeting, forecasting and retirement planning for one household, on its own Mac.
+Budgeting, forecasting and retirement planning for one household, on its own computer. [web/docs/domains.md](web/docs/domains.md) has the words of each part of the code.
 
 ## Language
 

@@ -1,7 +1,7 @@
 # Financy for the web and the desktop
 
-The rebuild of Financy in TypeScript: one app that runs in a browser and, unchanged, in Electron. The Mac
-app beside it doesn't depend on it, and it doesn't touch that app's files.
+Financy in TypeScript: one app that runs in a browser and, unchanged, in Electron. It took the place of an app for the Mac,
+whose files it opens.
 
 **What it does:** everything in the [specification](https://claude.ai/artifact/TANEKvY7HHHvQWFbovHgjR) but what's listed under
 "Not there yet": accounts and statements, the forecast, scheduled items, the budget, bills, pay, the mortgage, receipts,
@@ -30,7 +30,7 @@ neither. `FINANCY_MENU_BAR=1` shows what's safe to spend in the menu bar for a t
 one), an installer on Windows, and a package (deb) and an AppImage on Linux. `npm run e2e:packed` then tries the packed app. Publishing a release
 does both on all three and attaches them ([desktop.yml](../.github/workflows/desktop.yml)), with the release's version.
 
-It's called **Financy Desktop**, so that it doesn't take the place of the Mac app, and keeps its household somewhere else. It
+It's called **Financy Desktop**, so that installing it doesn't replace the old Mac app, and keeps its household somewhere else. It
 isn't signed with a bought certificate:
 
 - **Mac:** after the first open is refused, choose **Open Anyway** in System Settings › Privacy & Security.
@@ -43,14 +43,14 @@ folder. Everyone's household stays in their own browser.
 
 ## Your file
 
-Opening a Mac app's `finances.json` only reads it. The household is then kept, as file version 6, in this browser's own
+Opening the old Mac app's `finances.json` only reads it. The household is then kept, as file version 6, in this browser's own
 storage or in the desktop app's folder. **The Mac app can't open a version 6 file.** Changes made there after
 that don't come across by themselves. A browser can clear a site's storage, so use **Export a copy…** to keep one.
 
 **Kept copies…**, in the menu, has what Financy put aside: the household as it was when its file changed in another tab, or
 before another one was opened.
 
-A file from before version 5 is refused: open it once in the latest Mac app first. So is one with a retirement plan where an
+A file from before version 5 is refused: open it once in Financy 0.7 for the Mac first. So is one with a retirement plan where an
 item still has the old "stops at retirement" mark. The Mac app takes that mark away when it next saves, after any change.
 
 ## How it's made
@@ -73,7 +73,6 @@ item still has the old "stops at retirement" mark. The Mac app takes that mark a
 saving service. **XState** runs the open household, where the order of things matters. **React Aria** gives the controls:
 of it, Base UI and Radix, it's the only one with date fields, a calendar and drag and drop that work from the keyboard.
 
-`tests/golden` holds answers from the Swift engine for made-up schedules, every province's holidays from 2024 to 2040 and
-the sample household, so the two can be compared. Checks are named by the specification's criterion ids (DM-22). Made-up
-data only. [tools/mac-engine](tools/mac-engine/README.md) says how
-forecasts are compared with the Mac app's, and where they differ on purpose.
+Checks are named by the specification's criterion ids (DM-22). `tests/golden` holds recorded answers from the old Mac app's
+engine for made-up schedules, holidays and households; [docs/differences.md](docs/differences.md) says what's in it, and where
+this version differs on purpose. Made-up data only.

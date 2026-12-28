@@ -1,23 +1,22 @@
-# Comparing with the Mac app's engine
+# Compared with the old Mac app
 
-`tests/golden/forecast-*.json` holds what the Swift engine forecasts for made-up households. This is how it's made, and how
-to find out where the two differ. It needs Swift, so the checks don't run it.
+Financy began as an app for the Mac, written in Swift. Its code is gone from here: its last version is in the repository's
+history, and its last release is 0.7. What its engine made of made-up households and schedules was recorded first, and the
+checks compare this version with that:
 
-```bash
-cd web
-mkdir -p /tmp/households
-python3 tools/mac-engine/households.py 1 1500 /tmp/households src/sample/household.json   # seed, how many, where, categories from
-swift run --package-path tools/mac-engine MacForecast /tmp/households/jobs.json /tmp/households/out.json
-node tools/mac-engine/compare.ts /tmp/households/jobs.json /tmp/households/out.json
-node tools/mac-engine/compare.ts /tmp/households/jobs.json /tmp/households/out.json --keep 60   # writes the golden file
-```
+| In `tests/golden` | Holds |
+|---|---|
+| `engine.json` | 420 schedules' days, every province's holidays from 2024 to 2040, and how amounts read |
+| `demo-balances.json`, `forecast-demo.json` | The sample household's balances and forecast |
+| `forecast-made-up.json` | The forecasts of made-up households |
+| `json-layout.json` | How it lays out a file |
 
-`MacForecast` leaves out what later phases bring: worked-out pay, bills that came, budget plans and the retirement plan.
+They can't be made again. In the code and the checks, "the Mac app" is that one.
 
 ## Where they differ on purpose
 
-The Mac engine has these wrong, by the specification or by its own schedule. Of 1,500 households about 1 in 6 has one, and
-the golden file leaves those out. `tests/forecast.test.ts` checks each by example.
+The Mac app's engine has these wrong, by the specification or by its own schedule. Of 1,500 made-up households about 1 in 6 had
+one, and `forecast-made-up.json` holds 60 of the others. `tests/forecast.test.ts` checks each by example.
 
 | | Here | Mac |
 |---|---|---|

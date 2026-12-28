@@ -1,10 +1,10 @@
 # Financy
 
-A personal finance app for the Mac, for households in Canada. It keeps your accounts, bills and pay in one place
+A personal finance app for households in Canada, for Mac, Windows and Linux. It keeps your accounts, bills and pay in one place
 and forecasts every account's balance day by day, so you can see a tight week coming, what the mortgage costs
 you, and whether your money lasts through retirement.
 
-Your data stays on your Mac. Financy doesn't connect to your bank, and it never moves money: it only forecasts.
+Your data stays on your computer. Financy doesn't connect to your bank, and it never moves money: it only forecasts.
 
 [Take the tour](https://rjdestigter.github.io/financy/): every screen, with a made-up household.
 
@@ -54,21 +54,25 @@ split between you. Not built: TFSA or RRSP contribution room.
 
 ## Get it
 
-Financy needs macOS 15 or later, on an Apple silicon or Intel Mac.
+**Download.** Each release after 0.7 has a file for Mac, Windows and Linux on the
+[Releases page](../../releases): get the one whose name starts with `Financy-Desktop`. None is signed with a bought
+certificate, so your computer asks before it opens one;
+[Getting started](https://rjdestigter.github.io/financy/getting-started/#install-financy) says what to choose. A release
+can be some way behind the code here.
 
-**Download.** Get the disk image from the [latest release](../../releases/latest), open it, and drag Financy onto
-Applications. The app isn't signed with an Apple Developer ID yet, so the first time you open it macOS says it
-can't check it: open System Settings › Privacy & Security, scroll down and choose **Open Anyway**. A release can
-be some way behind the code here.
-
-**Or build it yourself**, for the newest version. You need Apple's Command Line Tools (`xcode-select --install`)
-or Xcode:
+**Or build it yourself**, for the newest version. You need [Node](https://nodejs.org) 22.18 or later:
 
 ```bash
-scripts/build-app.sh --install
+cd web
+npm ci
+npm run pack:desktop   # makes the app to install, in web/dist/packed
 ```
 
-That builds the app, copies it to Applications and opens it.
+It also runs in a browser, where it keeps your household in that browser: `npm run dev`, or put the files that
+`npm run build` makes in `web/dist/web` on any web server.
+
+Release 0.7 and earlier hold the Mac app Financy began as. It's no longer developed and its code is gone from here. Its file
+opens in this version: see [Coming from the old Mac app](https://rjdestigter.github.io/financy/web-and-desktop/#coming-from-the-old-mac-app).
 
 ## Getting started
 
@@ -82,12 +86,12 @@ Nothing is kept until you choose **Open Financy** at the end.
 
 Overview then lists the next steps, picked from what your downloads showed.
 
-Or choose **Try a sample household** to open a made-up one with a couple of years of activity. You can come back to
-it any time with Profile › New Demo Profile.
+Or choose **Try a sample household** to look around in a made-up one with a couple of years of activity. **Reset to starting
+data…**, under Settings › Privacy and data, takes you out of it again.
 
 ## Using an AI assistant
 
-Financy can work with an AI assistant you already use: Claude, or any other app that supports MCP. This is
+The desktop app can work with an AI assistant you already use: Claude, or any other app that supports MCP. This is
 optional. Choose **Let an AI assistant set it up** on the welcome screen, or Settings › AI assistants later.
 
 An assistant can read what Financy can't read on its own, such as a PDF statement, a pay statement, a utility bill,
@@ -110,23 +114,23 @@ a mortgage statement or a photo of a receipt, and add it for you. Each thing it 
 
 ## Your data
 
-- Your finances are in one file on your Mac, `~/Library/Application Support/Finances/finances.json`, with the
-  previous version kept beside it as `finances.backup.json`. The PDFs and photos of the bills and pay statements
-  you've added are kept beside it too, in a `Documents` folder.
-- Settings › Privacy and data shows the file in Finder and saves a copy of it. That copy, like Profile › Export a Copy,
-  is the data file alone, without those documents. To back up everything or move to another Mac, copy the whole
-  folder the file is in.
+- Your finances are in one file on your computer, `household.json` in the app's own folder, with the version from before
+  your last change beside it as `household.backup.json`. The PDFs and photos of the bills and pay statements you've added are
+  beside it too, in a `Documents` folder. In a browser, the household is in that browser's storage for
+  the site, and documents aren't kept.
+- Settings › Privacy and data shows where the file is, keeps it in another folder if you like, such as one that Google
+  Drive keeps in step, and saves a copy. That copy is the household alone, without the documents. To back up everything,
+  copy the app's whole folder, and the file too when you keep it in another one.
 - Financy doesn't connect to a bank. You download statements and import them.
 - The one exception is Wealthsimple, if you choose to sign in under Settings: Financy then reads your account
   values, holdings and activity, read-only. It uses the same private interface Wealthsimple's website does, which isn't an
   official one and can stop working without notice.
-- The Profile menu keeps separate sets of finances, each in its own file.
 
 ## Contributing
 
 Bug reports and changes are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers building, the checks, the rules
 for what goes in the repository, and how the yearly tax tables are updated.
-[docs/how-it-works.md](docs/how-it-works.md) describes the code.
+[web/README.md](web/README.md) describes the code.
 
 ## Licence
 

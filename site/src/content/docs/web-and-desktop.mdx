@@ -1,56 +1,55 @@
 ---
-title: Web and desktop version
-description: Financy for Windows, Linux and the browser, how it differs from the Mac app, and what it can open.
+title: Desktop, browser and the old Mac app
+description: What the browser version leaves out, and how to bring your household over from the old Mac app.
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+import { Aside, Steps } from '@astrojs/starlight/components';
 
-<p class="tldr">Financy Desktop is a new version of Financy that runs on Windows, Linux and Macs, and in a browser. It has the same screens as the Mac app, but keeps its own copy of your money.</p>
-
-<Aside type="caution" title="It's new">
-	Keep using the Mac app for your real household until you've compared the two. Changes in one don't come across to the other.
-</Aside>
-
-## Get the desktop version
-
-From the first release after 0.7, each one on the [Releases page](https://github.com/rjdestigter/financy/releases) has a file
-for each system. None is signed with a bought certificate, so your computer asks before it opens one.
-
-| System | File | The first time |
-| --- | --- | --- |
-| Mac, Apple silicon or Intel | `Financy-Desktop-…-mac.dmg` | After it's refused, open System Settings › Privacy & Security and choose **Open Anyway** |
-| Windows | `Financy-Desktop-…-windows.exe` | Choose **More info**, then **Run anyway** |
-| Ubuntu or Debian | `Financy-Desktop-…-linux.deb` | Open it with your software installer |
-| Other Linux | `Financy-Desktop-…-linux.AppImage` | Allow the file to run as a program |
-
-The AppImage doesn't start on Ubuntu 24.04 or later. It also has no fixed place while it runs, so an
-[AI assistant](../ai-assistants/) can't be connected to it.
-
-On a Mac, drag it to your Applications folder before you open it. It's a separate app, **Financy Desktop**, and doesn't
-replace the Mac app.
-
-## Bring your household
-
-On the first screen, choose **Open a Financy file…** and pick the file that **Profile › Export a Copy…** in the Mac app made. The file
-is only read. From then on the household is kept in a newer format, which the Mac app can't open.
-
-You can also start from your bank downloads, as in [Getting started](../getting-started/), or look around in a sample
-household.
+<p class="tldr">Financy is one app that runs on Mac, Windows and Linux, and in a browser. It opens the file of the Mac app that came before it.</p>
 
 ## In a browser
 
 The browser version keeps your household in that browser, on that computer or phone. Nothing is sent anywhere. A browser can
 clear what a site keeps, so use **Export a copy…** now and then.
 
+Nobody hosts it for you yet: see [Build and run](https://github.com/rjdestigter/financy/blob/main/CONTRIBUTING.md#build-and-run)
+to run it yourself.
+
 These need the desktop version:
 
 - AI assistants
 - signing in to Wealthsimple
 - statements picked up from your Downloads folder
-- copies of your bills, receipts and pay statements
+- copies of your bills and pay statements
 - the household's file in a folder you choose
 
-## Not in it yet
+## Coming from the old Mac app
 
-- More than one household.
-- Files the Mac app saved before version 5. Open them once in the latest Mac app, then export a copy.
+Financy began as an app for the Mac only. Its last release is 0.7, and it isn't developed any more. **Financy Desktop** is a
+separate app, so installing it doesn't replace the old one.
+
+<Steps>
+
+1. In the old app, choose **Profile › Export a Copy…**.
+2. On the first screen of Financy Desktop, choose **Open a Financy file…** and pick that copy.
+
+</Steps>
+
+The copy is only read. From then on your household is kept in a newer format, which the old app can't open. Changes you make
+in one don't come across to the other.
+
+<Aside type="tip" title="Compare the two before you switch">
+	Look at the same day's balances in both. Then use only the new one.
+</Aside>
+
+### What doesn't come over
+
+- The PDFs and photos kept with your bills and pay statements. They stay in the old app's folder.
+- More than one household. The new app holds one at a time, so export each profile, and open the one you want.
+- Files saved by an app older than 0.7. If yours is refused, open it once in
+  [Financy 0.7](https://github.com/rjdestigter/financy/releases/tag/v0.7) for the Mac, then export a copy.
+
+## On Linux
+
+The AppImage doesn't start on Ubuntu 24.04 or later: use the `.deb` file there. An AppImage also has no fixed place while it
+runs, so an [AI assistant](/financy/ai-assistants/) can't be connected to it.

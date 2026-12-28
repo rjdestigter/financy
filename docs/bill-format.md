@@ -18,7 +18,7 @@ template line with the same name, and the template's estimate is refitted from t
 | `lines` | yes | This bill's charges and credits, in dollars (below). |
 | `total` | yes | The new charges on this bill. The lines must add up to it to the cent. Not a balance carried forward. |
 | `source`, `note` | no | Where it came from, and anything worth keeping. |
-| `document` | no | Through Claude only: the full path of the bill's PDF on this Mac; the app keeps a copy you can open from the bill. |
+| `document` | no | Through an assistant only: the full path of the bill's PDF on this computer; the app keeps a copy you can open from the bill. |
 
 A line:
 
