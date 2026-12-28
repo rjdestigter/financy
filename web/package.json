@@ -40,6 +40,7 @@
     "desktop": "npm run build:desktop && electron .",
     "pack:desktop": "npm run build:desktop && electron-builder --publish never",
     "e2e:packed": "playwright test -c playwright.packed.config.ts",
+    "guide-screens": "node tools/guide-screens.ts",
     "preview": "vite preview --port 4173",
     "e2e": "npm run build:desktop && playwright test"
   },

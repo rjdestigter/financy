@@ -84,8 +84,9 @@ npm ci --ignore-scripts
 npm run dev
 ```
 
-Then open the address it prints (it ends in `/financy/`). Take new screens from the sample household and save them as JPEGs
-about 1600 pixels wide. The developer documents stay in `docs/` and `web/`; the guide links to them on GitHub.
+Then open the address it prints (it ends in `/financy/`). `npm run guide-screens` in `web/`, after `npm run build:desktop`,
+takes all of the guide's screens again, from made-up households (`web/tools/guide-screens.ts`). The developer documents stay
+in `docs/` and `web/`; the guide links to them on GitHub.
 
 ## Rules for what goes in
 
