@@ -139,7 +139,7 @@ const wealthsimpleOf = ({ investments: { wealthsimple } }: Household) => {
   return [{ ...choices, isSignedIn: signIn !== undefined }]
 }
 const heldName = ({ investments: { wealthsimple } }: Household, id: string): string => wealthsimple?.accounts.find((a) => a.id === id)?.name ?? "An account"
-const heldThing = (h: Household, { id, of }: Pick<TypedCost, "id" | "of">): string => (of === "account" ? heldName(h, id) : h.investments.wealthsimple?.holdings?.find((x) => x.securityID === id)?.name ?? "A fund")
+const heldThing = (h: Household, { id, of }: Pick<TypedCost, "id" | "of">): string => (of === "account" ? heldName(h, id) : h.investments.wealthsimple?.holdings?.find((x) => x.securityID === id)?.name ?? "A holding")
 const receiptTotal = (r: Receipt): string => money(totalOf(r))
 const only = <T>(x: T | undefined): ReadonlyArray<T> => (x === undefined ? [] : [x])
 const single = () => theOnlyOne

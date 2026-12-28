@@ -39,7 +39,7 @@ const Typed = ({ household, of, session, today }: { readonly household: Househol
   <div>
     <TextInPlace
       label={`${of.name}: stocks/bonds (%)`} className="input amount" value={of.typed ? splitWords(of.typed) : ""} placeholder={of.aim ? splitWords(of.aim) : "Not known"}
-      hint={[of.about, ...(of.typed ? [`typed ${Days.mediumDate(of.typed.on)}`] : of.aim ? ["what it aims for, filled in"] : [])].filter((s) => s !== "").join(" · ")}
+      hint={[of.about, ...(of.typed ? [`typed ${Days.mediumDate(of.typed.on)}`] : of.aim ? [`aims for ${splitWords(of.aim)}, which counts until you type`] : [])].filter((s) => s !== "").join(" · ")}
       onSave={(typed) => { const split = readSplit(typed); return typed.trim() !== "" && !split ? howToType : send(session, setSplit(household, of, split, today)) }}
     />
   </div>
@@ -56,7 +56,7 @@ export const MadeOfSection = ({ household, madeOf: { each, made, toType, worth }
           {each.map((a) => (
             <Row
               key={a.account.id} name={a.name} worth={a.worth} made={a.made}
-              hints={[...(a.isUnread ? ["What's in it hasn't come in"] : []), ...(a.without.length > 0 && !(a.without.length === 1 && a.without[0] === a.name) ? [`Without ${a.without.join(", ")}`] : [])]}
+              hints={[...(a.isUnread ? ["What's in it now hasn't come in"] : []), ...(a.without.length > 0 && !(a.without.length === 1 && a.without[0] === a.name) ? [`Without ${a.without.join(", ")}`] : [])]}
             />
           ))}
         </tbody>

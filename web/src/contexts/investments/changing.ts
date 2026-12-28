@@ -60,7 +60,8 @@ export const handleInvestments = (investments: Investments, command: Investments
       return Result.succeed({ ...others, ...(now.length > 0 ? { costs: now } : {}) })
     },
     setSplit: ({ id, of, on, split }): Result.Result<Investments, InvestmentsRefusal> => {
-      if (split && !(split.stocks >= 0 && split.bonds >= 0 && split.stocks + split.bonds <= 1.00001)) return refuse("badFigure", "Stocks and bonds together can be 100% at most, such as 60/40.")
+      if (split && !(split.stocks >= 0 && split.bonds >= 0)) return refuse("badFigure", "Stocks and bonds are zero or more each, such as 60/40.")
+      if (split && split.stocks + split.bonds > 1 + 1e-9) return refuse("badFigure", "Stocks and bonds together can be 100% at most, such as 60/40.")
       const { splits = [], ...others } = investments, kept = splits.filter((s) => s.of !== of || s.id !== id), now = split ? [...kept, { of, id, ...split, on }] : kept
       return Result.succeed({ ...others, ...(now.length > 0 ? { splits: now } : {}) })
     },

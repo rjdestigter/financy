@@ -43,9 +43,11 @@ export interface Costs {
   readonly isAtLeast: boolean
 }
 
+/** Whether the holdings were read with the last sync. If they weren't, they're from before. */
+export const isHeldRead = ({ holdings, holdingsAsOf, lastSync }: WealthsimpleLink): boolean => holdings !== undefined && (lastSync === undefined || holdingsAsOf === lastSync)
 /** Whether an account's holdings haven't come in. One that's without any has only cash in it, if they were read with the last sync. */
 export const isUnreadIn = (link: WealthsimpleLink): ((a: HeldAccount) => boolean) => {
-  const held = new Set((link.holdings ?? []).map((h) => h.accountID)), isRead = link.holdings !== undefined && (link.lastSync === undefined || link.holdingsAsOf === link.lastSync)
+  const held = new Set((link.holdings ?? []).map((h) => h.accountID)), isRead = isHeldRead(link)
   return (a) => !isRead && !held.has(a.id) && !isSavings(a.type)
 }
 

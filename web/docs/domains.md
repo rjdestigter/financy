@@ -17,7 +17,7 @@ undone as one, and each part of it belongs to one domain.
 | **Purchases** | What was on a receipt, and which payment it is of | catalogue item, receipt |
 | **Payroll** | What a job's pays come to, before and after they're paid, and the year's tax on them | job, main job, pay, payday, pay statement, regular pay, one-time pay, salary, raise, recorded raise, withholding, pension contribution, insurance, what if, tax step, year end |
 | **Retirement** | What life after work is meant to be like, and the government's rules on it | retirement plan, stop age, life expectancy, CPP, OAS, pension, partner, supplement, clawback, room, home sale, comfortable amount, drawdown |
-| **Investments** | How what's at Wealthsimple has done, what it paid and cost, and what's held | held account, holding, history, put in, growth, your return, time-weighted return, managed portfolio, mix, in one place, typed cost, at least, split, aim, made of, guideline, tax figures, sign-in, sync, feed, linked, through payroll |
+| **Investments** | How what's at Wealthsimple has done, what it paid and cost, and what's held | held account, holding, history, put in, growth, your return, time-weighted return, managed portfolio, mix, in one place, typed cost, at least, split, aim, made of, guideline, uncharted (without a guideline), tax figures, sign-in, sync, feed, linked, through payroll |
 | **Assistance** | What an AI assistant may do, and has done | may read, may change, activity |
 | **Activity** | What became of a household's records, change by change | activity entry, action, doer, record, difference, fact, told, aside |
 

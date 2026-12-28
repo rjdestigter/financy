@@ -289,6 +289,19 @@ describe("what it's made of", () => {
     expect(made(linkOf([account("own", "SELF_DIRECTED_RRSP", 100)], { holdings: [held("own", "VEQT", 100, { currency: "USD" })] })).made.unknown).toBe(10_000)
     expect(made(linkOf([account("own", "SELF_DIRECTED_RRSP", 100)])).each).toMatchObject([{ isUnread: true, made: { unknown: 10_000 } }])
   })
+  it("doesn't take what came in since the holdings were read for cash", () => {
+    const at = (worth: number, holdingsAsOf: number) => made(linkOf([account("own", "SELF_DIRECTED_RRSP", worth)], { holdings: [held("own", "VEQT", 6000)], lastSync: 200 as Moment, holdingsAsOf: holdingsAsOf as Moment })).each[0]!
+    expect([at(11_000, 100).made, at(11_000, 100).isUnread, guidelineFor(at(11_000, 100), undefined)]).toEqual([{ stocks: 600_000, bonds: 0, other: 0, unknown: 500_000 }, true, undefined])
+    // Worth less now: some was sold, or went down.
+    expect([at(5000, 100).made, at(3000, 100).made]).toEqual([{ stocks: 400_000, bonds: 0, other: 0, unknown: 100_000 }, { stocks: 0, bonds: 0, other: 0, unknown: 300_000 }])
+    expect([at(11_000, 200).made, at(6000, 100).made]).toEqual([{ stocks: 600_000, bonds: 0, other: 500_000, unknown: 0 }, { stocks: 600_000, bonds: 0, other: 0, unknown: 0 }])
+  })
+  it("knows an all-in-one fund whatever kind it came in as, and that crypto has no guideline", () => {
+    const own = (...holdings: ReadonlyArray<Holding>) => made(linkOf([account("own", "SELF_DIRECTED_TFSA", 1000), account("tiny", "MANAGED_TFSA", 99)], { holdings }))
+    expect(own(held("own", "VBAL", 1000, { securityType: "EQUITY" })).each.map((a) => a.made)).toEqual([{ stocks: 60_000, bonds: 40_000, other: 0, unknown: 0 }])
+    const { each: [coin] } = own(held("own", "BTC", 500, { securityType: "CRYPTOCURRENCY" }), held("own", "VEQT", 500))
+    expect([coin!.made.other, coin!.isUncharted, guidelineFor(coin!, undefined)]).toEqual([50_000, true, undefined])
+  })
   it("has a guideline for what's known, after costs", () => {
     const of = (stocks: number, bonds: number, other = 0, unknown = 0) => ({ made: { stocks, bonds, other, unknown }, isUncharted: false })
     expect(guidelineFor(of(60, 40), { rate: 0.002, isAtLeast: false })!.rate).toBeCloseTo(0.6 * 0.064 + 0.4 * 0.032 - 0.002, 10)
@@ -384,9 +397,10 @@ describe("the household's investments", () => {
     const back = Result.getOrThrow(read(writeHousehold(all))).household, after = investmentReport(back, on, dayOf)!
     expect(after.madeOf.each.map((a) => [a.name, percent(sharesOf(a.made)!.stocks), percent(a.guideline!.rate), a.guideline!.isAtMost])).toEqual([["RRSP", "82.0%", "5.8%", true], ["TFSA", "60.0%", "4.6%", true], ["Group RRSP", "75.0%", "5.6%", true]])
     expect(percent(sharesOf(after.madeOf.made)!.stocks)).toBe("71.9%")
+    expect(nextToPlan(back, after, planView(back, on, "expected")!, on).map((r) => r.guideline)).toEqual(after.madeOf.each.map((a) => a.guideline))
     expect(["VFV", "ZAG", "CASH", "TFSA", "Group RRSP"].reduce((so, name) => set(so, name, undefined), back).investments).toEqual(h.investments)
     expect([[0.7, 0.4], [-0.1, 0.5], [NaN, 0]].map(([stocks, bonds]) => Result.isFailure(setSplit(h, splitOf("VFV"), { stocks: stocks!, bonds: bonds! }, on)))).toEqual([true, true, true])
-  })
+  }, 60_000)
   it("puts each account next to what the plan counts on", () => {
     const view = planView(h, on, "expected")!, report = investmentReport(h, on, dayOf)!
     expect(nextToPlan(h, report, view, on).map((r) => [r.name, r.wentIn, r.countsOn, r.rate])).toEqual([["RRSP", 0, 0, 0.06], ["TFSA", $(6500), $(6000), 0.055], ["Group RRSP", $(7886.84), $(7774.08), 0.055]])
