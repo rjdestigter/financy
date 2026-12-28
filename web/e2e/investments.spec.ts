@@ -111,3 +111,12 @@ test("what it costs is at least what's known, until every fund's cost is typed",
   await page.keyboard.press("Enter")
   await expect(row("RRSP Without XEQT")).toContainText("At least")
 })
+
+test("each account is next to what the plan counts on, and the plan is a press away", async ({ page }) => {
+  await open(page)
+  const plan = page.getByRole("region", { name: "Next to your plan" }).first()
+  await expect(plan).toContainText("Your money lasts past 92 with expected returns. With conservative ones, it runs out at 80.", { timeout: 30_000 })
+  await expect(plan.getByRole("row", { name: /^TFSA/ })).toContainText("$6,000")
+  await plan.getByRole("button", { name: "Open Plan" }).click()
+  await expect(page.getByRole("heading", { name: "Plan", exact: true })).toBeVisible()
+})

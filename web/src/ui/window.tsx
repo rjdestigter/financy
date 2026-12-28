@@ -283,7 +283,7 @@ export const Window = ({ household, session, state }: {
               />
             )
             : screen === "investments"
-            ? <InvestmentsScreen household={household} session={session} today={today} />
+            ? <InvestmentsScreen household={household} session={session} today={today} onOpenPlan={() => open("plan")} />
             : screen === "plan"
             ? <PlanScreen household={household} session={session} today={today} onOpen={open} />
             : screen === "items"

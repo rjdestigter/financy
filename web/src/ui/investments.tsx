@@ -11,6 +11,7 @@ import { Info } from "./icons.tsx"
 import { IncomeChart, ValueChart } from "./investment-charts.tsx"
 import { CostsSection } from "./investment-costs.tsx"
 import { Missing, Section } from "./investment-parts.tsx"
+import { PlanSection } from "./investment-plan.tsx"
 import { MoneyText } from "./money.tsx"
 import { useOpenSettings } from "./open-settings.ts"
 import { Segments } from "./plan-parts.tsx"
@@ -159,7 +160,7 @@ const HoldingsSection = ({ holdings: { cash, each, group, managed, mix, total },
   )
 }
 
-export const InvestmentsScreen = ({ household, session, today }: Of) => {
+export const InvestmentsScreen = ({ household, onOpenPlan, session, today }: Of & { readonly onOpenPlan: () => void }) => {
   const { dayOf } = useServices(), report = useMemo(() => investmentReport(household, today, dayOf), [household, today, dayOf]), openSettings = useOpenSettings()
   return (
     <div className="investments">
@@ -175,6 +176,7 @@ export const InvestmentsScreen = ({ household, session, today }: Of) => {
           {report.whole && <Figures household={household} today={today} whole={report.whole} />}
           {report.untold.length > 0 && <p className="hint">{untoldSays(report.untold)}</p>}
           <OverTime history={report.history} withoutHistory={report.withoutHistory} today={today} />
+          <PlanSection household={household} report={report} today={today} onOpenPlan={onOpenPlan} />
           <CostsSection costs={report.costs} household={household} session={session} today={today} />
           <ByAccount rows={report.rows} today={today} />
           <PaidAndCharged household={household} today={today} />

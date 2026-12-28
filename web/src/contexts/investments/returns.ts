@@ -42,6 +42,12 @@ export const returnOver = (points: ReadonlyArray<HistoryPoint>, from: Day, to: D
   return { from: start.date, to: end.date, ...growthBetween(start, end), timeWeighted: timeWeighted(weeks.filter((p) => p.date >= start.date && p.date <= end.date)) }
 }
 
+/** What went in since a day, less what was taken out. Everything, for an account that began later. Undefined when nothing is known of it. */
+export const goneInSince = (points: ReadonlyArray<HistoryPoint>, from: Day): Cents | undefined => {
+  const weeks = inOrder(points), last = weeks.at(-1)
+  return last && Money.subtract(last.netDeposits, weeks.findLast((p) => p.date <= from)?.netDeposits ?? Money.zero)
+}
+
 /** Several accounts as one: on each day any has a point, every one counts as it last was. */
 export const addedUp = (histories: ReadonlyArray<ReadonlyArray<HistoryPoint>>): ReadonlyArray<HistoryPoint> => {
   const each = histories.map(inOrder), days = [...new Set(each.flatMap((h) => h.map((p) => p.date)))].toSorted((a, b) => a - b)
