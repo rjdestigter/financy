@@ -41,6 +41,14 @@ export interface SavedAccount {
   readonly thenInTodays: Cents
 }
 
+/** What goes into an account saved for retirement over the next 12 months, less what comes out, and what it grows by. */
+export interface YearAhead {
+  readonly account: AccountId
+  readonly goesIn: Cents
+  /** As a share a year. Missing when none is set. */
+  readonly rate: number | undefined
+}
+
 export interface PlanView extends Lasting {
   readonly scenario: RateScenario
   readonly runsOutAt?: number
@@ -60,6 +68,8 @@ export interface PlanView extends Lasting {
   readonly flows: ReadonlyArray<SavingFlow>
   /** None once work has stopped. */
   readonly saved: ReadonlyArray<SavedAccount>
+  /** Also once work has stopped. */
+  readonly yearAhead: ReadonlyArray<YearAhead>
 }
 
 /** Everyday money and savings together, as a year starts. */
@@ -103,6 +113,14 @@ const savedUntilWorkStops = (f: Forecast, h: Household, plan: RetirementPlan, sc
   })
 }
 
+const yearAheadOf = (f: Forecast, h: Household, plan: RetirementPlan, scenario: RateScenario): ReadonlyArray<YearAhead> => {
+  const end = Days.addMonths(f.today, 12), items = f.items.filter((i) => i.day < end && i.source.kind !== "growth")
+  return savedForRetirement(plan, h.ledger.accounts).map((a) => ({
+    account: a.id, rate: rateFor(a, scenario),
+    goesIn: Money.sum(items.flatMap((i) => [...(i.account === a.id ? [i.amount] : []), ...(i.to === a.id ? [Money.negate(i.amount)] : [])]))
+  }))
+}
+
 /** Undefined without a plan. */
 export const planView = (h: Household, today: Day, scenario: RateScenario): PlanView | undefined => {
   const ahead = planAhead(h, today), f = ahead && planForecast(h, today, scenario)
@@ -121,6 +139,7 @@ export const planView = (h: Household, today: Day, scenario: RateScenario): Plan
     byAge: balancesByAge(f, plan, accounts),
     worth: worthAhead(f, plan, accounts, mostYearsOfWorth),
     flows: flowsUntilWorkStops(f, h, plan),
-    saved: savedUntilWorkStops(f, h, plan, scenario)
+    saved: savedUntilWorkStops(f, h, plan, scenario),
+    yearAhead: yearAheadOf(f, h, plan, scenario)
   }
 }

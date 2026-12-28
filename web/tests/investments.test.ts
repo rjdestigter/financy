@@ -2,14 +2,17 @@ import * as fc from "fast-check"
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { setCost } from "../src/application/investments/costs.ts"
+import { nextToPlan } from "../src/application/investments/next-to-plan.ts"
+import { planOf } from "../src/application/retirement/plan-ahead.ts"
+import { planView } from "../src/application/retirement/plan-view.ts"
 import { contributionRoom, incomeYears, investmentIncome, investmentReport, setTfsaRoom } from "../src/application/investments/report.ts"
 import { whichAccountFirst } from "../src/application/investments/which-account-first.ts"
-import { inOnePlaceSays, percent } from "../src/application/investments/words.ts"
+import { inOnePlaceSays, percent, planLasts } from "../src/application/investments/words.ts"
 import { rrspUsed, yearsTax } from "../src/application/pay/year-tax.ts"
 import { howLongAgo } from "../src/application/relative-day.ts"
 import { change, type Household } from "../src/contexts/household/index.ts"
 import {
-  type ActivityRow, addedUp, costsOf, type HeldAccount, histories, type HistoryPoint, type Holding, holdingsOf, inOnePlace, performances, readWords, returnOver, timeWeighted, type WealthsimpleLink, wholeHistory, wordsOf,
+  type ActivityRow, addedUp, costsOf, goneInSince, type HeldAccount, histories, type HistoryPoint, type Holding, holdingsOf, inOnePlace, performances, readWords, returnOver, timeWeighted, type WealthsimpleLink, wholeHistory, wordsOf,
   yearlyFeeRate, yearsIncome
 } from "../src/contexts/investments/index.ts"
 import { read, writeHousehold } from "../src/infrastructure/household-file/codec.ts"
@@ -211,6 +214,14 @@ describe("what's held", () => {
   it("counts no fund as one thing (RI-80)", () => expect(place(holding("a", "VEQT", 9000), holding("a", "VAB", 500, { securityType: "BOND_ETF" }))).toEqual([]))
 })
 
+describe("what went in", () => {
+  it("counts from the last week by a day, or from nothing for an account that began later", () => {
+    expect(goneInSince(rrsp.points, d("2025-12-05"))).toBe($(2000))
+    expect(goneInSince(rrsp.points, d("2025-12-20"))).toBe($(2000))
+    expect([goneInSince(cash.points, d("2025-01-01")), goneInSince([], today)]).toEqual([$(5000), undefined])
+  })
+})
+
 describe("what it costs", () => {
   const fund = (accountID: string, symbol: string, value: number, more: Partial<Holding> = {}): Holding => ({ accountID, securityID: symbol, symbol, name: symbol, securityType: "EXCHANGE_TRADED_FUND", quantity: 1, value: $(value), currency: "CAD", ...more })
   const typed = (of: "security" | "account", id: string, rate: number) => ({ of, id, rate, on: today })
@@ -329,6 +340,13 @@ describe("the household's investments", () => {
     expect(none.investments).toEqual(h.investments)
     expect([-0.001, 0.1001, NaN].map((rate) => Result.isFailure(setCost(h, first!, rate, on)))).toEqual([true, true, true])
   })
+  it("puts each account next to what the plan counts on", () => {
+    const view = planView(h, on, "expected")!, report = investmentReport(h, on, dayOf)!
+    expect(nextToPlan(h, report, view, on).map((r) => [r.name, r.wentIn, r.countsOn, r.rate])).toEqual([["RRSP", 0, 0, 0.06], ["TFSA", $(6500), $(6000), 0.055], ["Group RRSP", $(7886.84), $(7774.08), 0.055]])
+    expect(planLasts(view, planView(h, on, "conservative"), planOf(h)!)).toMatch(/^Your money lasts past 92 with expected returns\. With conservative ones, it runs out at \d+\.$/)
+    // One that nothing here is linked to isn't one the plan knows.
+    expect(nextToPlan({ ...h, investments: { ...h.investments, links: [] } }, report, view, on)).toEqual([])
+  }, 60_000)
   it("tells the room that's left (RI-76)", () => {
     const { payroll: _, ...without } = h
     const figures = { year: 2026, rrspContributions: $(1500), interest: Money.zero, dividends: Money.zero, tfsaContributions: $(3500), tfsaWithdrawals: $(500) }
