@@ -62,16 +62,24 @@ export const yearsIncome = (rows: ReadonlyArray<ActivityRow>, year: number): Yea
   }
 }
 
+/** With fewer days of an account's activity than this, a fee that comes once a month or a quarter may not have shown up yet. */
+const daysToTell = 100
 /**
  * Management fees less what was paid back of them over the last year, against what the account was worth on average: a yearly
- * rate, also for one that hasn't been open that long. Other fees don't count. Missing when nothing was charged.
+ * rate, also for one that hasn't been open that long, or whose activity is only known from a later day. Other fees don't
+ * count. Zero when it was charged none. Missing when there's too little activity to tell.
  */
-export const yearlyFeeRate = (account: HeldAccount, history: AccountHistory | undefined, rows: ReadonlyArray<ActivityRow>, today: Day): number | undefined => {
-  const from = Days.addDays(today, -reportYear), points = history?.points ?? [], lately = points.filter((p) => p.date > from)
+export const yearlyFeeRate = (account: HeldAccount, history: AccountHistory | undefined, rows: ReadonlyArray<ActivityRow>, today: Day, activityFrom?: Day): number | undefined => {
+  const yearAgo = Days.addDays(today, -reportYear), points = history?.points ?? []
+  const opened = [...points.map((p) => p.date), ...rows.map((r) => r.day)].reduce<Day | undefined>((so, d) => (so === undefined ? d : Days.earliest(so, d)), undefined) ?? yearAgo
+  // It was open before its activity is known: the fees from then aren't here, so neither do those weeks count.
+  const isCutShort = activityFrom !== undefined && activityFrom > Days.latest(opened, yearAgo), start = isCutShort ? activityFrom : opened
+  const isTooSoon = Days.daysBetween(start, today) < daysToTell
+  if (rows.length === 0 || (isCutShort && isTooSoon)) return undefined
+  const after = isCutShort ? Days.addDays(start, -1) : yearAgo, lately = points.filter((p) => p.date > after)
   const counts = ({ amount, words }: ActivityRow): boolean => { const was = readWords(words); return was?.kind === "managementFee" || (was?.kind === "reimbursement" && was.of !== transferFee && amount > 0) }
-  const net = Money.sum(rows.filter((r) => r.day > from && r.day <= today && counts(r)).map((r) => r.amount))
+  const net = Money.sum(rows.filter((r) => r.day > after && r.day <= today && counts(r)).map((r) => r.amount))
   const average = lately.length === 0 ? account.value ?? 0 : Money.sum(lately.map((p) => p.value)) / lately.length
-  if (net >= 0 || average <= 0) return undefined
-  const opened = [...points.map((p) => p.date), ...rows.map((r) => r.day)].reduce<Day | undefined>((so, d) => (so === undefined ? d : Days.earliest(so, d)), undefined) ?? from
-  return (-net / average) * (reportYear / Math.max(1, Math.min(reportYear, Days.daysBetween(opened, today))))
+  if (net >= 0) return isTooSoon ? undefined : 0
+  return average <= 0 ? undefined : (-net / average) * (reportYear / Math.max(1, Math.min(reportYear, Days.daysBetween(start, today))))
 }

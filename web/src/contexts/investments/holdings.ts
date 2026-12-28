@@ -1,11 +1,12 @@
 import { type Cents, Money } from "../../shared-kernel/index.ts"
-import { isInvested, isManaged, typeName } from "./accounts.ts"
+import { isGroup, isInvested, isManaged, typeName } from "./accounts.ts"
 import type { HeldAccount, Holding, WealthsimpleLink } from "./link.ts"
 
 /* What's held, across accounts. */
 
 export const cashKind = "Cash and savings"
 export const managedKind = "Managed portfolios"
+export const groupKind = "Group plans"
 export const otherKind = "Other"
 
 const says = ({ securityType }: Pick<Holding, "securityType">, ...words: ReadonlyArray<string>): boolean => words.some((w) => securityType.toUpperCase().includes(w))
@@ -28,6 +29,8 @@ export interface Holdings {
   readonly each: ReadonlyArray<CombinedHolding>
   /** Accounts whose funds Wealthsimple doesn't list. */
   readonly managed: ReadonlyArray<HeldAccount>
+  /** Plans through work with nothing listed in them. They're invested, so they aren't cash. */
+  readonly group: ReadonlyArray<HeldAccount>
   /** What no holding accounts for: savings, and what hasn't been invested. */
   readonly cash: Cents
   readonly total: Cents
@@ -50,14 +53,16 @@ const combined = (held: ReadonlyArray<Holding>): CombinedHolding => {
 export const holdingsOf = ({ accounts, holdings = [] }: WealthsimpleLink): Holdings => {
   const each = [...Map.groupBy(holdings, (h) => h.securityID).values()].map(combined).toSorted((a, b) => b.value - a.value)
   const heldIn = Map.groupBy(holdings, (h) => h.accountID)
-  const managed = accounts.filter((a) => (a.value ?? 0) > 0 && !heldIn.has(a.id) && isInvested(a) && isManaged(a)).toSorted((a, b) => (b.value ?? 0) - (a.value ?? 0))
-  const cash = Money.sum(accounts.filter((a) => isInvested(a) && !managed.includes(a)).map((a) => Money.cents(Math.max(0, (a.value ?? 0) - Money.sum((heldIn.get(a.id) ?? []).map((h) => h.value))))))
-  const worth = Money.sum(managed.map((a) => a.value ?? Money.zero)), sumOf = (all: ReadonlyArray<{ readonly value: Cents }>) => Money.sum(all.map((h) => h.value))
+  const whole = accounts.filter((a) => (a.value ?? 0) > 0 && !heldIn.has(a.id) && isInvested(a)).toSorted((a, b) => (b.value ?? 0) - (a.value ?? 0))
+  const managed = whole.filter(isManaged), group = whole.filter((a) => isGroup(a) && !isManaged(a))
+  const cash = Money.sum(accounts.filter((a) => isInvested(a) && !managed.includes(a) && !group.includes(a)).map((a) => Money.cents(Math.max(0, (a.value ?? 0) - Money.sum((heldIn.get(a.id) ?? []).map((h) => h.value))))))
+  const worthOf = (all: ReadonlyArray<HeldAccount>) => Money.sum(all.map((a) => a.value ?? Money.zero)), inManaged = worthOf(managed), inGroup = worthOf(group), sumOf = (all: ReadonlyArray<{ readonly value: Cents }>) => Money.sum(all.map((h) => h.value))
   return {
-    each, managed, cash, total: Money.sum([sumOf(each), worth, cash]),
+    each, managed, group, cash, total: Money.sum([sumOf(each), inManaged, inGroup, cash]),
     mix: [
       ...[...Map.groupBy(each, (h) => h.kind)].map(([kind, all]) => ({ kind, value: sumOf(all) })),
-      ...(cash > 0 ? [{ kind: cashKind, value: cash }] : []), ...(worth > 0 ? [{ kind: managedKind, value: worth }] : [])
+      ...(cash > 0 ? [{ kind: cashKind, value: cash }] : []), ...(inManaged > 0 ? [{ kind: managedKind, value: inManaged }] : []),
+      ...(inGroup > 0 ? [{ kind: groupKind, value: inGroup }] : [])
     ].toSorted((a, b) => b.value - a.value || (a.kind < b.kind ? -1 : 1))
   }
 }
