@@ -67,6 +67,8 @@ Every domain may use the shared kernel. A domain uses another only through its `
 - **Carried.** What was dealt with (recorded, skipped, moved) goes along to the new dates when an item's schedule changes.
 - **Group.** Accounts are listed in five groups, by kind. An account is moved within its group; the order is the household's, while the order
   of the groups and screens is a preference of the computer.
+- **Group / section.** A section is one someone made in the sidebar and put accounts in. It's a preference of the computer too: the account's kind still
+  says which group it's in, which is what totals elsewhere, Settings and assistants go by.
 - **File row / entry.** A file row is a line of a bank's file. It becomes an entry only when it's new: its fingerprint (account, day, amount, words, and which
   one of its like it is) says whether it's here already.
 - **Doubt.** What a file leaves open, such as which way its amounts go. A doubt is asked or refused, never guessed.

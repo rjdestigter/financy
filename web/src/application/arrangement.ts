@@ -22,6 +22,10 @@ export const usualArrangement = <Id extends string>(usual: ReadonlyArray<Id>): A
 export const isUsual = <Id extends string>(a: Arrangement<Id>, usual: ReadonlyArray<Id>): boolean =>
   a.put.size === 0 && a.order.every((id, i) => id === usual[i])
 
+/** The same, for what there is now: without what's gone, and with what's new. */
+export const fitted = <Id extends string>(a: Arrangement<Id>, usual: ReadonlyArray<Id>): Arrangement<Id> =>
+  ({ order: complete(usual, a.order), put: new Set(usual.filter((id) => a.put.has(id))) })
+
 /** What was saved, fitted to what the app has now. */
 export const readArrangement = <Id extends string>(usual: ReadonlyArray<Id>, text: string | undefined): Arrangement<Id> => {
   const list = (x: unknown): ReadonlyArray<string> => (Array.isArray(x) ? x.filter((v) => typeof v === "string") : [])
