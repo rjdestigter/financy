@@ -70,11 +70,9 @@ export const householdForecast = (h: Household, today: Day, { scenario, through:
   })
 }
 
-/** Payments from before what a forecast still expects, that each account's statements don't reach: whether they were made isn't known. */
-export const paymentsNotInYet = (h: Household, today: Day, statementsThrough: ReadonlyMap<AccountId, Day>): ReadonlyArray<ForecastItem> => notInYet({
-  today, through: today, ledger: h.ledger, items: h.scheduling.items, mortgage: h.mortgage, calendar: businessCalendar(h.daysOff), inflation: inflationOf(h),
-  scenario: "expected", sizeOf: sizeOf(h, today)
-}, statementsThrough)
+/** Payments up to today that each account's statements don't reach: whether they were made isn't known. */
+export const paymentsNotInYet = (h: Household, today: Day, statementsThrough: ReadonlyMap<AccountId, Day>): ReadonlyArray<ForecastItem> =>
+  notInYet({ today, ledger: h.ledger, items: h.scheduling.items, mortgage: h.mortgage, calendar: businessCalendar(h.daysOff), inflation: inflationOf(h), sizeOf: sizeOf(h, today) }, statementsThrough)
 
 const looked = new WeakMap<Household, { readonly today: Day; readonly forecast: Forecast }>()
 

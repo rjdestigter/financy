@@ -11,11 +11,6 @@ import type { Dealt } from "./dealing.ts"
 export interface AccountFreshness extends Freshness {
   readonly account: AccountId
   readonly name: string
-  readonly kindOfAccount: Account["kind"]
-  /** The last day a file of it was imported. */
-  readonly importedOn: Day | undefined
-  /** Nothing is on it or to come on it, whether or not its statements are old. */
-  readonly isUnused: boolean
   /** Where its next one is downloaded. */
   readonly page: ReturnType<typeof downloadPage>
   /** "through Dec 4", "updated Dec 7", "no statements yet" */
@@ -36,7 +31,7 @@ const hasPaymentToCome = (h: Household, item: ScheduledItem, today: Day): boolea
 }
 
 /** A card with nothing owing and nothing to come on it, that day-to-day spending doesn't go on. No money moves through it, so an older statement can't change the forecast. */
-const isUnused = (h: Household, { id, kind, waitingForBalance }: Account, today: Day): boolean =>
+export const isUnused = (h: Household, { id, kind, waitingForBalance }: Account, today: Day): boolean =>
   kind === "creditCard" && waitingForBalance !== true && h.preferences.budgetAccount !== id && balanceOn(h.ledger, id, today) === 0
   && !h.scheduling.items.some((i) => i.isActive && (i.flow.kind === "transfer" ? [i.flow.from, i.flow.to] : [i.flow.account]).includes(id) && hasPaymentToCome(h, i, today))
 
@@ -59,12 +54,20 @@ const newestImported = (h: Household, today: Day): ReadonlyMap<AccountId, Day> =
   return newest
 }
 
-/** The last day that's known of each account whose files come from a bank, by hand. One that never had any isn't here: what's in it was typed in. */
+/** Rows typed in for this long after the last file say the account is kept by hand now. */
+const keptByHandAfter = 38
+
+/**
+ * The last day the files of each account reach, for those whose files come from a bank by hand. A balance counts when a file brought it: one
+ * that was typed in says nothing of what happened before it. An account that's kept by hand isn't here: what isn't in it wasn't made.
+ */
 export const statementsThrough = (h: Household, today: Day): ReadonlyMap<AccountId, Day> => {
-  const newest = newestImported(h, today)
+  const newest = newestImported(h, today), typed = new Map<AccountId, Day>()
+  for (const r of register(h.ledger)) if (!isImported(r.posting) && r.posting.settles === undefined && r.day <= today) typed.set(r.account, Days.latest(typed.get(r.account) ?? r.day, r.day))
   return new Map(h.ledger.accounts.filter((a) => downloadsStatements(h, a)).flatMap((a) => {
-    const { through } = freshnessOf({ isSynced: false, newest: newest.get(a.id), balanceDay: a.waitingForBalance ? undefined : a.known.day, importedOn: [], isUnused: false }, today)
-    return through === undefined ? [] : [[a.id, through] as const]
+    const { known: { day, setAt } } = a, brought = setAt !== undefined && day <= today && h.importing.history.some((r) => r.date === setAt && wasIn(r, a)) ? day : undefined
+    const rows = newest.get(a.id), through = rows === undefined ? brought : Days.latest(rows, brought ?? rows)
+    return through === undefined || (typed.get(a.id) ?? through) - through > keptByHandAfter ? [] : [[a.id, through] as const]
   }))
 }
 
@@ -72,11 +75,13 @@ export const statementsThrough = (h: Household, today: Day): ReadonlyMap<Account
 export const freshness = (h: Household, today: Day, dayOf: (at: Moment) => Day): ReadonlyArray<AccountFreshness> => {
   const newest = newestImported(h, today)
   return h.ledger.accounts.filter(getsStatements).map((a): AccountFreshness => {
-    const importedOn = h.importing.history.filter((r) => wasIn(r, a)).map((r) => dayOf(r.date)), unused = isUnused(h, a, today)
-    const of = freshnessOf({ isSynced: isSynced(h, a), newest: newest.get(a.id), balanceDay: a.waitingForBalance ? undefined : a.known.day, importedOn, isUnused: unused }, today)
+    const of = freshnessOf({
+      isSynced: isSynced(h, a), newest: newest.get(a.id), balanceDay: a.waitingForBalance ? undefined : a.known.day,
+      importedOn: h.importing.history.filter((r) => wasIn(r, a)).map((r) => dayOf(r.date)), isUnused: isUnused(h, a, today)
+    }, today)
     const on = of.through === undefined ? undefined : dayIn(of.through, today), page = downloadPage(h.importing.links.find((l) => l.account === a.id)?.downloadPage)
     return {
-      ...of, account: a.id, name: a.name, kindOfAccount: a.kind, importedOn: importedOn.length === 0 ? undefined : importedOn.reduce(Days.latest), isUnused: unused, page,
+      ...of, account: a.id, name: a.name, page,
       says: on === undefined ? "no statements yet" : of.kind === "synced" ? `updated ${on}` : `through ${on}`,
       explains: on === undefined ? "No statements yet" : of.kind === "synced" ? `Updated ${on}` : `Statements through ${on}${of.isLate ? ", out of date" : of.isQuiet ? `. ${quietReason}` : ""}`
     }

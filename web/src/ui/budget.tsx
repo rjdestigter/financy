@@ -4,12 +4,11 @@ import { mainAccount } from "../application/account-view.ts"
 import type { Screen } from "../application/arrangement.ts"
 import { budgetFor } from "../application/budget/budget.ts"
 import { cutsFor, fitOf, spendsFrom } from "../application/budget/fits.ts"
-import { behindIn, notInWords } from "../application/budget/not-in-yet.ts"
+import { behindIn } from "../application/budget/not-in-yet.ts"
 import { untilPayday } from "../application/budget/payday.ts"
 import { canBeSpentFrom, dayToDayPlans, monthToClose, planLess, spendFrom } from "../application/budget/planning.ts"
 import { unfiledIn } from "../application/budget/unfiled.ts"
-import { canChange, closeWords, fitWords, monthHeadline, ownPlan, paydayHeadline, plannedWords, type Said, sumOf } from "../application/budget/words.ts"
-import type { AccountFreshness } from "../application/freshness.ts"
+import { canChange, closeWords, fitWords, monthHeadline, notInWords, ownPlan, paydayHeadline, plannedWords, type Said, sumOf } from "../application/budget/words.ts"
 import { fileUnder } from "../application/review.ts"
 import { daysIn, lastDayOf, monthOf, nextMonth, notInBudget, pace, type Pace, planRows } from "../contexts/budgeting/index.ts"
 import { type AccountId, type Cents, type Day, Days, Money, type RowId } from "../shared-kernel/index.ts"
@@ -183,9 +182,8 @@ const Unfiled = ({ b, household, onEdit, onOpen, session }: RowProps & Going) =>
 
 // ── The screen ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export const BudgetScreen = ({ freshness, household, onEdit, session, startsBuilding = false, today, ...going }: Omit<Budgeting, "b"> & Going & {
+export const BudgetScreen = ({ household, onEdit, session, startsBuilding = false, today, ...going }: Omit<Budgeting, "b"> & Going & {
   readonly onEdit: (row: RowId) => void
-  readonly freshness: ReadonlyArray<AccountFreshness>
   /** Opens with building one, for someone who was sent here to. */
   readonly startsBuilding?: boolean
 }) => {
@@ -193,7 +191,7 @@ export const BudgetScreen = ({ freshness, household, onEdit, session, startsBuil
   const [sheet, setSheet] = useSheet<BudgetSheet>(session)
   const b = useMemo(() => budgetFor(household, today)(month), [household, today, month]), p = pace(b, today), last = useMemo(() => monthToClose(household, today), [household, today])
   const payday = useMemo(() => untilPayday(household, today), [household, today]), props = { household, session, today, b }, rows: RowProps = { ...props, onEdit }, close = () => setSheet(undefined)
-  const showsPayday = isUntilPayday && payday !== undefined && month === now, notInOf = (m: Day) => notInWords(m, behindIn(m, freshness, today), today)
+  const showsPayday = isUntilPayday && payday !== undefined && month === now, notInOf = (m: Day) => notInWords(m, behindIn(household, m, today), today)
   const waits = last && notInOf(last.month), prompt = last && (waits ?? closeWords(last)), notIn = month === now && waits ? undefined : notInOf(month)
   return (
     <div className="budget">

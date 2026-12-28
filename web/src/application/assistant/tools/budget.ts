@@ -4,6 +4,7 @@ import { isPaidForATerm } from "../../../contexts/billing/index.ts"
 import { itemOccurrences, monthsApart, scheduledAmount } from "../../../contexts/scheduling/index.ts"
 import { type Cents, type Day, Days, Money } from "../../../shared-kernel/index.ts"
 import { budgetFor } from "../../budget/budget.ts"
+import { behindIn } from "../../budget/not-in-yet.ts"
 import { estimatedAMonth } from "../../budget/forecast-lines.ts"
 import { potsOf } from "../../budget/planning.ts"
 import { outlook, sizeOf } from "../../household-forecast.ts"
@@ -69,11 +70,12 @@ const notes = [
   "`forecastSpending` says what the cash flow forecast spends day to day: the budget's plans (what's left of this month's, then each month's), or the spending estimates on Scheduled when nothing is planned day to day. `notPlannedYetPerMonth` is what the plans don't cover of the estimates they replace, a month, which it still spends (`notPlannedYetLeftThisMonth` of it in the rest of this month). `estimateFrom` is the first later month with no plan of its own, which spends the estimates themselves. `moreAtYourPace` is what it adds when spending is ahead of pace.",
   "`yoursToSpend` is income less bills and fixed costs less what's set aside, plus what came from other months. `dayToDay.left` is that less day-to-day spending and what's still scheduled, both including what has no category yet.",
   "Each category's `section` says where the Budget screen shows it. A category's `left` is what's budgeted less spent less still to come.",
+  "`statementsMissing`, when it's there, lists accounts whose imported statements stop before this month is all in. Payments due since then count as still expected or to come, and spending since then isn't known, so the month can't be called over or under plan yet.",
   "Pots hold money set aside for irregular costs: `balance` is what's in one now, and `next` is the next scheduled payment from it."
 ]
 
 const budget = ({ household: h, today }: Asked, shown: Day) => {
-  const b = budgetFor(h, today)(shown), closed = closing(h.budget, shown), terms = termBills(h, shown), tops = b.tops.map(totals)
+  const b = budgetFor(h, today)(shown), behind = closing(h.budget, shown) ? [] : behindIn(h, shown, today), closed = closing(h.budget, shown), terms = termBills(h, shown), tops = b.tops.map(totals)
   const all = (of: "planned" | "scheduled" | "spent"): number => dollars(Money.sum(tops.map((t) => t[of])))
   return shows({
     month: isoMonth(shown), today: iso(today),
@@ -91,6 +93,7 @@ const budget = ({ household: h, today }: Asked, shown: Day) => {
     budgeted: all("planned"), spent: all("spent"), stillToCome: all("scheduled"), categories: b.tops.flatMap(nodeOf), termBills: terms.length > 0 ? terms : undefined,
     fromOtherMonths: b.carried === 0 ? undefined : dollars(b.carried), changedSinceClosing: b.sinceClosing === 0 ? undefined : dollars(b.sinceClosing),
     spentWithNoCategory: b.unfiledSpent === 0 ? undefined : dollars(b.unfiledSpent), stillToComeWithNoCategory: b.unfiledScheduled === 0 ? undefined : dollars(b.unfiledScheduled),
+    statementsMissing: behind.length === 0 ? undefined : behind.map(({ account, through }) => ({ account: account.name, through: iso(through) })),
     closed: closed && { leftover: dollars(closed.leftover), wentTo: closed.destination }, pace: paceOf(b, pace(b, today), shown <= today), forecastSpending: forecastSpending(h, today), notes
   })
 }

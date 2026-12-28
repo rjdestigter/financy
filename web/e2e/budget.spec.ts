@@ -70,7 +70,7 @@ test("closing last month moves its leftover, once", async ({ page }) => {
 test("a month whose statements aren't all in isn't called over, and can still be closed", async ({ page }) => {
   await open(page, "2027-01-02")
   const waits = page.locator(".to-close")
-  await expect(waits).toContainText("December isn't all in yet: Everyday Chequing's")
+  await expect(waits).toContainText("December isn't all in yet: Everyday Chequing, Rewards Visa")
   await expect(page.getByRole("button", { name: "Close December" })).toHaveCount(0)
   await page.getByRole("button", { name: "Previous month" }).click()
   await expect(left(page)).toHaveText("$2,257 left so far")

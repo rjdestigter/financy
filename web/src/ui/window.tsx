@@ -264,7 +264,7 @@ export const Window = ({ household, session, state }: {
             : screen === "scheduled"
             ? <ScheduledScreen household={household} session={session} today={today} picked={scheduled} onPick={setScheduled} />
             : screen === "budget"
-            ? <BudgetScreen household={household} freshness={statements} session={session} today={today} startsBuilding={builds} onEdit={onEdit} onOpen={open} onOpenAccount={openAccount} />
+            ? <BudgetScreen household={household} session={session} today={today} startsBuilding={builds} onEdit={onEdit} onOpen={open} onOpenAccount={openAccount} />
             : screen === "whereItWent"
             ? <WhereItWentScreen groups={groups} household={household} session={session} today={today} onEdit={onEdit} />
             : screen === "pay"

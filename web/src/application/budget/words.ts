@@ -3,7 +3,9 @@ import type { Household } from "../../contexts/household/index.ts"
 import type { Account } from "../../contexts/ledger/index.ts"
 import { type AccountId, type Cents, type Day, Days, Money } from "../../shared-kernel/index.ts"
 import { relativeDayInline } from "../relative-day.ts"
+import { dayIn } from "../freshness.ts"
 import type { FitCheck, PlanEffect } from "./fits.ts"
+import type { Behind } from "./not-in-yet.ts"
 import type { CloseChoice } from "./planning.ts"
 import { alreadyCounted, type UntilPayday } from "./payday.ts"
 
@@ -83,6 +85,17 @@ export const closeWords = ({ left, month }: BudgetMonth): Said => {
   return left > 0 ? said(`${name}you finished ${whole(left)} under plan. Decide where it goes.`) : said(`${name}it went ${whole(less(left))} over plan. Decide what covers it.`, true)
 }
 
+/** "Chequing only has statements up to Dec 7 and Visa up to Dec 5" */
+export const upToWords = (behind: ReadonlyArray<Behind>, today: Day): string => {
+  const list = new Intl.ListFormat("en"), days = [...Map.groupBy(behind, (b) => b.through)]
+  return list.format(days.map(([day, of], i) => `${list.format(of.map((b) => b.account.name))}${i > 0 ? "" : ` only ${of.length === 1 ? "has" : "have"} statements`} up to ${dayIn(day, today)}`))
+}
+
+/** What a month that isn't all in says of that. Undefined when everything is. */
+export const notInWords = (month: Day, behind: ReadonlyArray<Behind>, today: Day): Said | undefined =>
+  behind.length === 0 ? undefined : said(today > lastDayOf(month) ? `${Days.monthName(month)} isn't all in yet: ${upToWords(behind, today)}. Import the rest before you close it.`
+    : `${upToWords(behind, today)}, so what you spent since isn't counted.`)
+
 /** Under a choice in closing a month: "$400 → $540 to spend" */
 export const closeNote = ({ after, before, short, to }: CloseChoice, left: Cents, into: string): string => {
   const moves = `${whole(before)} → ${whole(after)}`
@@ -135,10 +148,10 @@ export interface Part {
 
 /** Coming in, less bills and what's set aside, is yours to spend. */
 export const sumOf = (b: BudgetMonth, today: Day): ReadonlyArray<Part> => {
-  const isDone = today > lastDayOf(b.month), toCome = isDone ? Money.zero : Money.subtract(b.fixed, b.fixedPaid)
+  const isDone = today > lastDayOf(b.month), billsDue = Money.sum(b.nodes.filter((n) => n.section === "fixed").map((n) => n.scheduled)), toCome = isDone ? billsDue : Money.subtract(b.fixed, b.fixedPaid), later = isDone ? "not in yet" : "to come"
   return [
-    { label: "Coming in", value: b.income, note: `${whole(b.received)} in · ${whole(b.expected)} ${isDone && b.expected > 0 ? "not in yet" : "to come"}` },
-    { label: "− Bills and fixed", value: b.fixed, note: toCome > 0 ? `${whole(b.fixedPaid)} paid · ${whole(toCome)} to come` : b.fixedPaid > 0 ? `${whole(b.fixedPaid)} paid` : "Planned by your schedule" },
+    { label: "Coming in", value: b.income, note: `${whole(b.received)} in · ${whole(b.expected)} ${b.expected > 0 ? later : "to come"}` },
+    { label: "− Bills and fixed", value: b.fixed, note: toCome > 0 ? `${whole(b.fixedPaid)} paid · ${whole(toCome)} ${later}` : b.fixedPaid > 0 ? `${whole(b.fixedPaid)} paid` : "Planned by your schedule" },
     { label: "− Set aside", value: b.setAside, note: `${whole(b.savings)} savings · ${whole(b.forLater)} for later` },
     { label: "= Yours to spend", value: b.yoursToSpend, note: b.carried === 0 ? `${whole(b.spent)} spent so far` : `${Money.formatMoney(b.carried, { sign: true, decimals: false })} from other months` }
   ]
