@@ -36,15 +36,27 @@ describe("a TFSA's room as a year begins", () => {
 })
 
 describe("what the year before left", () => {
-  const h = demo(), today = d("2027-01-04"), synced = (iso: string): Household => ({ ...h, investments: { ...h.investments, wealthsimple: { ...h.investments.wealthsimple!, lastSync: on(iso) } } })
+  const h = demo(), today = d("2027-01-04")
+
+  /** Brought in from a day on, and last read on another. */
+  const read = (lastSync: string | undefined, from = "2025-01-01", more: Partial<WealthsimpleLink> = {}): Household => {
+    const { lastSync: _, ...link } = h.investments.wealthsimple!
+    return { ...h, investments: { ...h.investments, wealthsimple: { ...link, importFrom: d(from), ...(lastSync ? { lastSync: on(lastSync) } : {}), ...more } } }
+  }
+  const told = (home: Household, day = "2027-01-04") => { const { rrsp, tfsa } = carriedOver(home, d(day), dayOf); return [rrsp?.told, tfsa?.told] }
 
   it("waits for a sync from this year before it's whole", () => {
-    expect(carriedOver(synced("2026-12-31"), today, dayOf)).toMatchObject({ isAllIn: false, readOn: d("2026-12-31") })
-    expect(carriedOver(synced("2027-01-01"), today, dayOf)).toMatchObject({ isAllIn: true, tfsa: { room: $(33_500) } })
+    expect([told(read("2026-12-31")), told(read(undefined)), told(read("2027-01-01"))]).toEqual([["syncFirst", "syncFirst"], ["syncFirst", "syncFirst"], ["all", "all"]])
+    expect(carriedOver(read("2027-01-01"), today, dayOf).tfsa?.room).toBe($(33_500))
   })
-  it("isn't whole either when nobody knows when it was last read", () => {
-    const { lastSync: _, ...link } = h.investments.wealthsimple!
-    expect(carriedOver({ ...h, investments: { ...h.investments, wealthsimple: link } }, today, dayOf).isAllIn).toBe(false)
+  it("isn't sure of it when no sync reads the end of last year any more", () => {
+    // Connected in September, a sync from May on only reads this year.
+    expect([told(read("2027-04-30", "2026-09-01"), "2027-05-10"), told(read("2027-05-10", "2026-09-01"), "2027-05-10"), told(read("2026-12-10", "2026-09-01"), "2027-05-10")]).toEqual([["all", "all"], ["unsure", "unsure"], ["unsure", "unsure"]])
+    expect(told(read("2027-05-10"), "2027-05-10")).toEqual(["all", "all"])
+  })
+  it("isn't sure of a room from two years ago unless every year since is still read", () => {
+    const older = { tfsaRoom: $(10_000), tfsaRoomYear: 2025 }
+    expect([told(read("2027-01-02", "2026-01-01", older))[1], told(read("2027-01-02", "2025-01-01", older))[1]]).toEqual(["unsure", "all"])
   })
   it("takes what's put in this year off the RRSP room that was left, up to today", () => {
     const left = Money.subtract(h.payroll.main!.rrspRoom!, rrspUsed(h, 2026)), first = carriedOver(h, d("2027-01-01"), dayOf).rrsp!, later = carriedOver(h, d("2027-02-20"), dayOf).rrsp!

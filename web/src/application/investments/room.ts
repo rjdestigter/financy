@@ -1,5 +1,5 @@
 import { type Household, jobsOf } from "../../contexts/household/index.ts"
-import { taxFiguresOf, tfsaRoomCarried, type TfsaRoomCarried } from "../../contexts/investments/index.ts"
+import { readFrom, taxFiguresOf, tfsaRoomCarried, type TfsaRoomCarried } from "../../contexts/investments/index.ts"
 import { employerRRSPOf, jobsIn, totalOf, yearOf } from "../../contexts/payroll/index.ts"
 import { type Cents, type Day, Days, type Moment, Money } from "../../shared-kernel/index.ts"
 import { type Dealing, doing } from "../dealing.ts"
@@ -27,8 +27,15 @@ export const setTfsaRoom = (h: Household, year: number, room: Cents | undefined)
 
 // ── From the year before ────────────────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * Whether Wealthsimple told all of the years a figure rests on. A sync after a year is over still reads it for some months. One from
+ * before then can have missed the end of it, and so can one that no longer reads it.
+ */
+export type Told = "all" | "syncFirst" | "unsure"
+
 /** RRSP room that was left when the year began. */
 export interface RrspCarried {
+  readonly told: Told
   readonly leftOver: Cents
   /** Put in since, as far as Financy knows. */
   readonly since: Cents
@@ -38,9 +45,8 @@ export interface RrspCarried {
 }
 export interface Carried {
   readonly rrsp: RrspCarried | undefined
-  readonly tfsa: TfsaRoomCarried | undefined
-  /** Whether Wealthsimple was read after the year was over. Until then more can have gone in. */
-  readonly isAllIn: boolean
+  readonly tfsa: (TfsaRoomCarried & { readonly told: Told }) | undefined
+  /** The last day Wealthsimple was read. */
   readonly readOn: Day | undefined
 }
 
@@ -48,6 +54,12 @@ export interface Carried {
 export const rrspDeadline = (year: number): Day => {
   const day = Days.addDays(Days.day(year, 1, 1), 59), after = 8 - Days.weekday(day)
   return Days.isWeekend(day) ? Days.addDays(day, after) : day
+}
+
+/** What Wealthsimple told of the years from one on, through the end of last year. */
+const toldFrom = (h: Household, first: number, readOn: Day | undefined, today: Day): Told => {
+  const isRead = (on: Day): boolean => readFrom(h.investments.wealthsimple?.importFrom, on) <= Days.day(first, 1, 1), isOver = readOn !== undefined && readOn >= Days.day(Days.civil(today).year, 1, 1)
+  return isOver && isRead(readOn) ? "all" : !isOver && isRead(today) ? "syncFirst" : "unsure"
 }
 
 /** What the pays so far this year and Wealthsimple put into RRSPs. What was typed as put in besides has no day, so it isn't in it. */
@@ -60,9 +72,10 @@ const rrspSoFar = (h: Household, today: Day): Cents => {
 export const carriedOver = (h: Household, today: Day, dayOf: (at: Moment) => Day): Carried => {
   const { year } = Days.civil(today), [main] = jobsIn(h.payroll), link = h.investments.wealthsimple
   const readOn = link?.lastSync === undefined ? undefined : dayOf(link.lastSync), leftOver = main?.rrspRoom ? roomLeft(h, year - 1) : undefined, since = rrspSoFar(h, today), deadline = rrspDeadline(year)
+  const tfsa = tfsaRoomCarried(link, year)
   return {
-    rrsp: leftOver === undefined ? undefined : { leftOver, since, left: Money.subtract(leftOver, since), deadline: today <= deadline ? deadline : undefined },
-    tfsa: tfsaRoomCarried(link, year),
-    isAllIn: readOn !== undefined && readOn >= Days.day(year, 1, 1), readOn
+    readOn,
+    rrsp: leftOver === undefined ? undefined : { told: toldFrom(h, year - 1, readOn, today), leftOver, since, left: Money.subtract(leftOver, since), deadline: today <= deadline ? deadline : undefined },
+    tfsa: tfsa && { ...tfsa, told: toldFrom(h, link?.tfsaRoomYear ?? year - 1, readOn, today) }
   }
 }

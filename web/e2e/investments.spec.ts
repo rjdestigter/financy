@@ -55,8 +55,10 @@ test("a new year starts from what the year before left", async ({ page }) => {
   await expect(rrsp).toContainText("Put in by Mar 1, 2027, it can still come off your 2026 taxes.")
   await expect(tfsa).toContainText("$33,500 left")
   // The sample was last read in December, so what came after that has to come in first.
-  await expect(tfsa).toContainText("Sync Wealthsimple before you use this")
+  await expect(tfsa).toContainText("Sync Wealthsimple first")
   await expect(tfsa.getByRole("button", { name: /^Use/ })).toHaveCount(0)
+  await tfsa.getByRole("button", { name: "Enter another amount" }).click()
+  await tfsa.getByRole("button", { name: "Show what Financy worked out" }).click()
   await tfsa.getByRole("button", { name: "Enter another amount" }).click()
   const typed = tfsa.getByRole("textbox", { name: "TFSA room on January 1, 2027" })
   await expect(typed).toBeFocused()

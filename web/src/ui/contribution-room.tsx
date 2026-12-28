@@ -1,11 +1,10 @@
 import { type ReactNode, useMemo, useRef, useState } from "react"
 import { Button, Tooltip, TooltipTrigger } from "react-aria-components"
-import { carriedOver, contributionRoom, type Room, type RrspCarried, setTfsaRoom } from "../application/investments/room.ts"
+import { type Carried, carriedOver, contributionRoom, type Room, type RrspCarried, setTfsaRoom, type Told } from "../application/investments/room.ts"
 import { whichAccountFirst } from "../application/investments/which-account-first.ts"
 import { wholeMoney } from "../application/investments/words.ts"
 import { setYearEnd } from "../application/pay/job-changes.ts"
 import type { Household } from "../contexts/household/index.ts"
-import type { TfsaRoomCarried } from "../contexts/investments/index.ts"
 import { type Cents, type Day, Days, Money } from "../shared-kernel/index.ts"
 import { dealNow, send } from "./dealing.tsx"
 import { whenFocusIsLost } from "./focus.ts"
@@ -43,27 +42,35 @@ const Sum = ({ rows, total }: { readonly rows: ReadonlyArray<readonly [name: str
 /** Leaves a zero without a sign. */
 const lessMoney = (c: Cents): string => wholeMoney(c === 0 ? c : Money.negate(c))
 
-const RrspFromBefore = ({ carried: { deadline, left, leftOver, since }, stale, year }: { readonly carried: RrspCarried; readonly stale: string | undefined; readonly year: number }) => (
+/** Why a figure from the year before may be off. */
+const MayBeOff = ({ readOn, told, year }: { readonly readOn: Day | undefined; readonly told: Told; readonly year: number }) => told === "all" ? null : (
+  <p className="late">
+    {readOn !== undefined && `Wealthsimple was last read on ${Days.mediumDate(readOn)}. `}
+    {told === "syncFirst" ? `Sync ${readOn === undefined ? "Wealthsimple" : "it"} first: more can have gone in or out by the end of ${year - 1}.` : `Financy may have missed what went in or out before ${year}, so check this with CRA My Account.`}
+  </p>
+)
+
+const RrspFromBefore = ({ carried: { deadline, left, leftOver, since, told }, readOn, year }: { readonly carried: RrspCarried; readonly readOn: Day | undefined; readonly year: number }) => (
   <>
     <Left left={left} says={`left from ${year - 1}`} />
     {deadline !== undefined && left > 0 && <p>Put in by <strong>{Days.mediumDate(deadline)}</strong>, it can still come off your {year - 1} taxes.</p>}
     <Sum rows={[[`Left over from ${year - 1}`, wholeMoney(leftOver)], [`Put in so far in ${year}`, lessMoney(since)], [`New for ${year}`, "On your notice of assessment"]]} />
-    {stale !== undefined && <p className="late">{stale}</p>}
+    <MayBeOff told={told} readOn={readOn} year={year} />
   </>
 )
 
-const TfsaFromBefore = ({ carried: { leftOver, limit, room, takenOut }, onEnter, onUse, stale, used, year }: {
-  readonly carried: TfsaRoomCarried; readonly stale: string | undefined; readonly used: Cents; readonly year: number; readonly onUse: () => void; readonly onEnter: () => void
+const TfsaFromBefore = ({ carried: { leftOver, limit, room, takenOut, told }, onEnter, onUse, readOn, used, year }: {
+  readonly carried: NonNullable<Carried["tfsa"]>; readonly readOn: Day | undefined; readonly used: Cents; readonly year: number; readonly onUse: () => void; readonly onEnter: () => void
 }) => (
   <>
     <Left left={Money.subtract(room, used)} says="left" />
     <p><span className="chip warn">Worked out, not confirmed</span></p>
     <Sum rows={[[`Left over from ${year - 1}`, wholeMoney(leftOver)], [`New for ${year}`, wholeMoney(limit)], [`Taken out in ${year - 1}, back as room`, wholeMoney(takenOut)]]} total={[`Room on January 1, ${year}`, wholeMoney(room)]} />
     {used > 0 && <p className="detail">{wholeMoney(used)} put in since then.</p>}
-    {stale !== undefined && <p className="late">{stale}</p>}
+    <MayBeOff told={told} readOn={readOn} year={year} />
     <p className="hint">Did you use a TFSA somewhere other than Wealthsimple in {year - 1}? Take off what you put in there, and add what you took out.</p>
     <div className="buttons">
-      {stale === undefined && room >= 0 && <Button className="button" onPress={onUse}>Use {wholeMoney(room)}</Button>}
+      {told === "all" && room >= 0 && <Button className="button" onPress={onUse}>Use {wholeMoney(room)}</Button>}
       <Button className="button" onPress={onEnter}>Enter another amount</Button>
     </div>
   </>
@@ -99,8 +106,6 @@ export const ContributionRoom = ({ household, session, today }: { readonly house
   const r = useMemo(() => contributionRoom(household, year), [household, year]), before = useMemo(() => carriedOver(household, today, dayOf), [dayOf, household, today])
   const rrspBefore = r.rrsp.room === undefined ? before.rrsp : undefined, tfsaBefore = r.tfsa.room === undefined ? before.tfsa : undefined
   const setTfsa = (room: Cents | undefined) => dealNow(session, setTfsaRoom(household, year, room)), craIsLate = month <= craKnowsBy ? ` Until about the end of April, it may not have all you did in ${year - 1}.` : ""
-  const syncFirst = `before you use this, as more can have gone in or out by the end of ${year - 1}.`
-  const stale = before.isAllIn ? undefined : before.readOn === undefined ? `Sync Wealthsimple ${syncFirst}` : `Wealthsimple was last read on ${Days.mediumDate(before.readOn)}. Sync it ${syncFirst}`
   const rrspLimit = r.hasPay ? (
     <AmountInPlace
       label={`RRSP deduction limit for ${year}`} hint={`Your notice of assessment for ${year - 1} has it, once your taxes are done.`} value={r.rrsp.room ?? Money.zero}
@@ -110,17 +115,18 @@ export const ContributionRoom = ({ household, session, today }: { readonly house
   return (
     <Section id="room" title={`Contribution room in ${year}`} says={`${rrspBefore || tfsaBefore ? `Carried over from ${year - 1} until you enter this year's limits.` : "The limits are the ones you enter from CRA."} What's used comes from your pay statements and Wealthsimple activity.`}>
       <div className="rooms" ref={rooms}>
-        {rrspBefore ? <div className="room"><h3>RRSP</h3><RrspFromBefore carried={rrspBefore} stale={stale} year={year} />{rrspLimit}</div> : (
+        {rrspBefore ? <div className="room"><h3>RRSP</h3><RrspFromBefore carried={rrspBefore} readOn={before.readOn} year={year} />{rrspLimit}</div> : (
           <RoomCard name="RRSP" of={r.rrsp} usedSays="Through payroll and at Wealthsimple" missing={`Enter your RRSP deduction limit for ${year} below. It's on your notice of assessment, and in CRA My Account.`}>{rrspLimit}</RoomCard>
         )}
         {tfsaBefore && !isEntering ? (
           <div className="room">
             <h3>TFSA</h3>
-            <TfsaFromBefore carried={tfsaBefore} stale={stale} used={r.tfsa.used} year={year} onUse={() => { setTfsa(tfsaBefore.room); toTheAmount() }} onEnter={() => { setIsEntering(true); toTheAmount() }} />
+            <TfsaFromBefore carried={tfsaBefore} readOn={before.readOn} used={r.tfsa.used} year={year} onUse={() => { setTfsa(tfsaBefore.room); toTheAmount() }} onEnter={() => { setIsEntering(true); toTheAmount() }} />
           </div>
         ) : (
           <RoomCard name="TFSA" of={r.tfsa} usedSays="Put into your TFSAs this year" missing={`Enter your TFSA room as it was on January 1, ${year}. CRA My Account has it.${craIsLate}`}>
             <AmountOrNone showsLabel label={`TFSA room on January 1, ${year}`} value={r.tfsa.room} placeholder="Not known" onSave={setTfsa} />
+            {tfsaBefore && <Button className="link" onPress={() => setIsEntering(false)}>Show what Financy worked out</Button>}
             {r.takenOut > 0 && <p className="detail">{Money.formatMoney(r.takenOut)} taken out this year comes back as room on January 1.</p>}
           </RoomCard>
         )}
