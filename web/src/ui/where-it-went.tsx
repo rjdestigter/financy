@@ -185,10 +185,7 @@ export const WhereItWentScreen = ({ groups, household, onEdit, session, today }:
       {shown && (
         <RowList
           {...shown} w={w} household={household} today={today} onClose={() => setShown(undefined)}
-          onEdit={(row) => {
-            setShown(undefined)
-            onEdit(row)
-          }}
+          onEdit={onEdit}
         />
       )}
     </div>

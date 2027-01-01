@@ -44,7 +44,7 @@ const LineEditor = ({ household, line, of, session, today }: Of & { readonly lin
           : basis === "fixed" ? <AmountInPlace label="Each bill" canBeCredit value={line.fixed} hint="Negative for a credit, like a promotion." onSave={(fixed) => edit({ fixed })} />
           : <PercentInPlace label="Rate (%)" value={line.rate} onSave={(rate) => edit({ rate })} />}
         <Picker
-          label="Category" value={line.categoryID ?? nowhere} options={categoryOptions(household, line.categoryID, sameAsItem(household, item))}
+          label="Category" searches value={line.categoryID ?? nowhere} options={categoryOptions(household, line.categoryID, sameAsItem(household, item))}
           onPick={(to) => to !== (line.categoryID ?? nowhere) && now({ categoryID: to === nowhere ? undefined : to as CategoryId })}
         />
         {!isTax && <Picker label="In the history, counts as" value={line.isUsage ? "use" : "fees"} options={counts} onPick={(to) => (to === "use") !== line.isUsage && now({ isUsage: to === "use" })} />}

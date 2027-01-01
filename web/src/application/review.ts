@@ -6,7 +6,7 @@ import {
 import { categoryPath, filedAs, isFiledByRule, isImported, register, type RegisterRow, type ReviewChoice, type Told, toReview, waits } from "../contexts/ledger/index.ts"
 import type { CategoryId, PartId, RowId } from "../shared-kernel/index.ts"
 import { type Dealing, type Dealt, doing, type Fresh, refuse, together } from "./dealing.ts"
-import { fold } from "./find.ts"
+import { isNamed } from "./find.ts"
 
 /*
  * Clearing what an import left to look at, and the rules that file the next one. A choice changes what money is filed under and nothing
@@ -74,10 +74,7 @@ export const placesToFile = (h: Household): ReadonlyArray<Place> => {
 }
 
 /** The ones with every word typed somewhere in their name, whatever the case and accents. */
-export const placesNamed = (places: ReadonlyArray<Place>, typed: string): ReadonlyArray<Place> => {
-  const words = fold(typed).split(/\s+/).filter((w) => w !== "")
-  return places.filter(({ name }) => words.every((w) => fold(name).includes(w)))
-}
+export const placesNamed = (places: ReadonlyArray<Place>, typed: string): ReadonlyArray<Place> => places.filter(({ name }) => isNamed(name, typed))
 
 // ── Rules at work ───────────────────────────────────────────────────────────────────────────────────────────────────
 

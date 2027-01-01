@@ -119,7 +119,7 @@ export const SplitEditor = ({ category, household, lines, onChange, over, proble
           <div key={l.id} className="split-line" role="group" aria-label={`Line ${i + 1}`}>
             <Typed label={`Description ${of}`} placeholder="e.g. Milk 2% 4L" value={l.name} onChange={(name) => set({ name })} autoFocus={added.current === l.id} />
             <Picker
-              label={`Category ${of}`} hidesLabel options={categoryOptions(household, l.was?.category, "As above")} value={l.category ?? nowhere}
+              label={`Category ${of}`} hidesLabel searches options={categoryOptions(household, l.was?.category, "As above")} value={l.category ?? nowhere}
               onPick={(to) => set({ category: to === nowhere ? undefined : to as CategoryId })}
             />
             <Typed label={`Quantity ${of}`} placeholder="Qty" inputMode="decimal" value={l.quantity} onChange={(quantity) => set({ quantity })} problem={at("quantity")} />

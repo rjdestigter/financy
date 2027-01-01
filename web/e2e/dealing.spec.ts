@@ -43,7 +43,7 @@ test("a payment is skipped, put back, and skipped again for good", async ({ page
 test("FC-68: a payment marked as paid moves to the transactions, and Undo takes it back", async ({ page }) => {
   await open(page, "2026-12-07")
   const before = await rows(page)
-  await choose(page, "Enmax", "Mark as paid with changes…")
+  await choose(page, "Enmax", "Mark as paid…")
   const sheet = page.getByRole("dialog")
   await expect(sheet.getByRole("heading")).toHaveText("Mark Enmax as paid")
   await sheet.getByRole("textbox").fill("0")

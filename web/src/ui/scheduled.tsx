@@ -104,7 +104,7 @@ const WhatItIs = ({ edit, household, item }: { readonly household: Household; re
         />
         {flow.kind === "transfer" && <Picker label="To" options={accounts} value={flow.to} onPick={(to) => edit({ flow: { ...flow, to } })} />}
         <Picker
-          label="Category" options={categoryOptions(household, item.category)} value={item.category ?? nowhere}
+          label="Category" searches options={categoryOptions(household, item.category)} value={item.category ?? nowhere}
           onPick={(id) => edit({ category: id === nowhere ? undefined : id as CategoryId })}
         />
         {flow.kind === "income" && partner && (
@@ -181,7 +181,7 @@ const CountedTwice = ({ household, item, onSend, today, why }: { readonly househ
     <div className="problem counted-twice">
       <div>
         <p>{onTopWords(why, today)}</p>
-        {asks && <Picker label="File it under" value={category} options={categoryOptions(household, undefined).filter((o) => daily.has(o.id))} onPick={(id) => setCategory(id as CategoryId)} />}
+        {asks && <Picker label="File it under" searches value={category} options={categoryOptions(household, undefined).filter((o) => daily.has(o.id))} onPick={(id) => setCategory(id as CategoryId)} />}
         <div className="choices">
           <Button className="button" isDisabled={asks && category === undefined} onPress={() => onSend(Result.succeed(letTheBudgetPlan(household, item, why, category, today)))}>Let the Budget Plan This</Button>
           <Button className="button" onPress={() => onSend(keepWithBudget(household, item, true, today))}>Keep Both</Button>

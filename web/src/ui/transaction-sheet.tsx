@@ -90,6 +90,8 @@ const TransactionSheet = ({ account, household, onClose, onDelete, session, toda
     onClose()
   }
 
+  /** Lines the category above doesn't reach. */
+  const ownLines = lines.filter((l) => l.category !== undefined && l.category !== typed.category)
   const other = typed.to === undefined ? undefined : findAccount(household.ledger, typed.to)
   const picks = accounts.map((a) => ({ id: a.id, name: a.name }))
   return (
@@ -132,8 +134,9 @@ const TransactionSheet = ({ account, household, onClose, onDelete, session, toda
       <div className="fields">
         {!isTransfer && (
           <Picker
-            label="Category" options={categoryOptions(household, first.category)} value={typed.category ?? nowhere}
+            label="Category" searches options={categoryOptions(household, first.category)} value={typed.category ?? nowhere}
             onPick={(id) => set({ category: id === nowhere ? undefined : id as CategoryId })}
+            {...(ownLines.length > 0 ? { hint: "For what isn't in a line, and lines set to As above" } : {})}
           />
         )}
         <TextField value={typed.payee} onChange={(payee) => set({ payee })}>
@@ -143,6 +146,12 @@ const TransactionSheet = ({ account, household, onClose, onDelete, session, toda
           <Label>Note</Label><Input className="input" />
         </TextField>
       </div>
+      {!isTransfer && ownLines.length > 0 && typed.category !== first.category && (
+        <p className="hint">
+          {ownLines.length === 1 ? "1 line keeps a category of its own." : `${ownLines.length} lines keep categories of their own.`}{" "}
+          <Button className="link" onPress={() => setLines(lines.map((l) => ({ ...l, category: undefined })))}>Set every line to As above</Button>
+        </p>
+      )}
       {!isTransfer && (
         <SplitEditor
           household={household} lines={lines} onChange={setLines} total={"amount" in read ? read.amount : undefined} category={typed.category}

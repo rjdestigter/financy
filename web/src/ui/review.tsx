@@ -11,6 +11,7 @@ import { dealNow } from "./dealing.tsx"
 import { Check, Magnifier } from "./icons.tsx"
 import { learnsRules } from "./learns-rules.ts"
 import { MoneyText } from "./money.tsx"
+import { noneNamed, Searched } from "./picker.tsx"
 import { type Session, useServices } from "./services.ts"
 import { useSheet } from "./use-sheet.ts"
 
@@ -83,11 +84,13 @@ const PlaceMenu = ({ about, label, leaves, onPick, places }: {
   <MenuTrigger>
     <Button className="link" aria-label={`${label.replace("…", "")}: ${about}`}>{label}</Button>
     <Popover className="popover list">
-      <Menu>
-        {places.map((p) => <MenuItem key={p.id} id={p.id} textValue={p.name} onAction={() => onPick(p.choice)}>{p.name}</MenuItem>)}
-        {leaves !== undefined && <Separator className="separator" />}
-        {leaves !== undefined && <MenuItem id="leave" onAction={() => onPick({ kind: "leaveAsIs" })}>{leaves}</MenuItem>}
-      </Menu>
+      <Searched label="Find a category">
+        <Menu renderEmptyState={noneNamed}>
+          {leaves !== undefined && <MenuItem id="leave" onAction={() => onPick({ kind: "leaveAsIs" })}>{leaves}</MenuItem>}
+          {leaves !== undefined && <Separator className="separator" />}
+          {places.map((p) => <MenuItem key={p.id} id={p.id} textValue={p.name} onAction={() => onPick(p.choice)}>{p.name}</MenuItem>)}
+        </Menu>
+      </Searched>
     </Popover>
   </MenuTrigger>
 )

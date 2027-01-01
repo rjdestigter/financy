@@ -1,14 +1,14 @@
 import type { DateValue } from "@internationalized/date"
 import { Result } from "effect"
 import { useState } from "react"
-import { Button, Menu, MenuItem, MenuTrigger, Popover, Separator } from "react-aria-components"
-import { type Choices, dontSkip, markAsDone, moveThisOne, type Movable, otherBudget, skipThisOne } from "../application/dealing.ts"
+import { Button, Menu, MenuItem, MenuTrigger, Popover, Separator, Tooltip, TooltipTrigger } from "react-aria-components"
+import { type Choices, dontSkip, isEarly, markAsDone, moveThisOne, type Movable, otherBudget, skipThisOne } from "../application/dealing.ts"
 import { type ForecastItem, usualDay, type Verb } from "../contexts/forecast/index.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { type Day, Days, Money } from "../shared-kernel/index.ts"
 import { AmountField, DayField, fromDateValue, readAmount, Sheet, toDateValue } from "./amount-and-day.tsx"
 import { showCents } from "./field-number.ts"
-import { More } from "./icons.tsx"
+import { More, Unmarked } from "./icons.tsx"
 import { useOpenScheduled } from "./open-scheduled.ts"
 import { useOpenSettings } from "./open-settings.ts"
 import { Problem } from "./problem.tsx"
@@ -56,7 +56,7 @@ export const MarkWithChanges = ({ household, item, onClose, session, today, verb
   return (
     <Sheet
       title={`Mark ${item.name} as ${verb}`} action={`Mark as ${verb}`} onSave={save} onClose={onClose}
-      subtitle={`It was expected on ${Days.mediumDate(item.lateSince ?? item.day)}. Say what actually went through, and it comes off the forecast. No money is moved.`}
+      subtitle={`${isEarly(item, today) ? `It isn't due until ${Days.mediumDate(item.day)}` : `It was expected on ${Days.mediumDate(item.lateSince ?? item.day)}`}. Say what actually went through, and it comes off the forecast. No money is moved.`}
     >
       {refused && <Problem text={refused} />}
       <div className="fields">
@@ -71,6 +71,26 @@ export const MarkWithChanges = ({ household, item, onClose, session, today, verb
 export const dealNow = (session: Session, dealt: ReturnType<typeof dontSkip>): void => {
   const why = send(session, dealt)
   if (why !== undefined) session.send({ type: "tell", notice: { kind: "problem", text: why } })
+}
+
+/** Marks a row ahead. One that's due goes at once; one that isn't is asked about first, so a slip records nothing. */
+export const MarkButton = ({ household, item, session, today, verb }: Dealing & { readonly item: ForecastItem; readonly verb: Verb }) => {
+  const { fresh } = useServices()
+  const [asks, setAsks] = useSheet<true>(session)
+  return (
+    <>
+      <TooltipTrigger delay={300}>
+        <Button
+          className="button icon plain" aria-label={`Mark ${item.name} as ${verb}`}
+          onPress={() => isEarly(item, today) ? setAsks(true) : dealNow(session, markAsDone(household, item, today, fresh()))}
+        >
+          <Unmarked />
+        </Button>
+        <Tooltip className="tip" placement="left">Mark as {verb}{isEarly(item, today) && "…"}</Tooltip>
+      </TooltipTrigger>
+      {asks && <MarkWithChanges household={household} item={item} session={session} today={today} verb={verb} onClose={() => setAsks(undefined)} />}
+    </>
+  )
 }
 
 const MoveThisOne = ({ household, item, move, onClose, session, today }: SheetProps & { readonly move: Movable }) => {
@@ -123,8 +143,8 @@ export const RowMenu = ({ coming: { choices, isSkipped, item }, household, links
         <Popover placement="bottom end" className="popover">
           <Menu>
             {isSkipped && <MenuItem onAction={() => now(dontSkip(item))}>Don't skip</MenuItem>}
-            {mark && <MenuItem onAction={() => now(markAsDone(household, item, today, fresh()))}>Mark as {mark}</MenuItem>}
-            {mark && <MenuItem onAction={() => setSheet("mark")}>Mark as {mark} with changes…</MenuItem>}
+            {mark && !isEarly(item, today) && <MenuItem onAction={() => now(markAsDone(household, item, today, fresh()))}>Mark as {mark}</MenuItem>}
+            {mark && <MenuItem onAction={() => setSheet("mark")}>Mark as {mark}{isEarly(item, today) ? "…" : " with changes…"}</MenuItem>}
             {canSkip && <MenuItem onAction={() => now(skipThisOne(household, item, today))}>Skip this one</MenuItem>}
             {hasRoom && <MenuItem onAction={() => setSheet("move")}>Move this one…</MenuItem>}
             {item.moved && move?.canPutBack && (

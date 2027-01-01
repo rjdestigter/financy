@@ -175,6 +175,10 @@ h2 { font-size: 15px; font-weight: 600; }
 .picker .input svg { flex: none; color: var(--mute); transform: rotate(90deg); }
 .picker .picked { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .popover.list { max-height: 320px !important; overflow-y: auto; }
+/* The field stays over its list, which scrolls under it. */
+.narrows { position: sticky; top: -4px; z-index: 1; margin: -4px -4px 4px; padding: 4px; background: var(--bg); }
+.narrows input::-webkit-search-cancel-button { display: none; }
+.none-named { padding: 5px 10px; }
 .popover [role="option"] { padding: 5px 10px; border-radius: 6px; }
 .popover [role="option"][data-focused] { background: var(--accSoft); outline: none; }
 .popover [role="option"][data-selected] { font-weight: 600; }
@@ -326,6 +330,12 @@ main:focus { outline: none; }
 
 /* What just happened */
 .banner { display: flex; align-items: flex-start; gap: 10px; margin: 8px 24px 8px; padding: 10px 14px; border-radius: 8px; background: var(--accSoft); }
+/* In the window it's over the page, where it's seen however far that's scrolled. What's under it can be scrolled clear of it. */
+.window > main > .banner:not(.asks) { position: fixed; z-index: 5; right: 24px; bottom: 16px; left: calc(250px + 24px); max-width: 560px; max-height: 40vh; margin: 0 auto; overflow-y: auto; box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); }
+.window > main:has(> .banner:not(.asks)) { scroll-padding-bottom: 96px; }
+/* Scheduled leaves that room in its own lists. */
+.window > main:has(> .banner:not(.asks)) > .page:not(:has(.scheduled)) { padding-bottom: 112px; }
+.tip { padding: 4px 8px; border-radius: 6px; background: var(--ink); color: var(--bg); font-size: 12px; }
 .banner > svg { flex: none; margin-top: 2px; color: var(--acc); }
 .banner .message { flex: 1; white-space: pre-line; user-select: text; overflow-wrap: anywhere; }
 .banner .link { line-height: 18px; }
@@ -636,6 +646,7 @@ main:focus { outline: none; }
   .sidebar-over .place { padding-right: 40px; }
   .sidebar-over .place-menu { right: 0; padding: 12px; }
   .window > main { overflow: visible; }
+  .window > main > .banner:not(.asks) { right: 12px; bottom: 12px; left: 12px; }
   .page { padding: 8px 16px 40px; }
   .register .amount { width: 96px; }
   .when { width: 80px; }
@@ -665,8 +676,6 @@ main:focus { outline: none; }
 
 /* Scheduled: the list and the item each scroll by themselves. */
 .window > main:has(.scheduled) { display: flex; position: relative; flex-direction: column; overflow: hidden; }
-/* Over the page: what's typed is saved when it's left, and nothing may move from under what's pressed next. */
-.window > main:has(.scheduled) .banner { position: absolute; z-index: 5; right: 24px; bottom: 16px; left: 24px; max-width: 560px; margin: 0 auto; box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); }
 .page:has(.scheduled) { flex: 1; width: 100%; max-width: none; min-height: 0; margin: 0; padding: 8px 0 0; }
 .scheduled { display: grid; grid-template-columns: 400px minmax(0, 1fr); height: 100%; border-top: 1px solid var(--line); }
 .scheduled-list, .scheduled-one { overflow-y: auto; min-height: 0; padding: 20px 24px 32px; }
@@ -736,7 +745,6 @@ main:focus { outline: none; }
 }
 @media (max-width: 760px) {
   .window > main:has(.scheduled) { display: block; overflow: visible; }
-  .window > main:has(.scheduled) .banner { position: fixed; right: 12px; bottom: 12px; left: 12px; }
   .scheduled { display: block; height: auto; }
   .scheduled-list { border-right: 0; }
   .scheduled-list, .scheduled-one { overflow: visible; padding: 16px 16px 96px; }

@@ -1,0 +1,104 @@
+import { expect, type Locator, type Page, test } from "./support/test.ts"
+
+/* A slip should be hard to make, easy to see, and not cost one's place. */
+
+const open = async (page: Page, screen?: string) => {
+  await page.goto("/?today=2026-12-07")
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"), page.getByRole("button", { name: "Open a Financy file…" }).click()
+  ])
+  await chooser.setFiles("src/sample/household.json")
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Overview")
+  if (screen) await page.getByRole("button", { name: screen, exact: true }).click()
+}
+const banner = (page: Page) => page.locator(".banner", { has: page.getByRole("button", { name: "Dismiss" }) })
+const pick = async (page: Page, within: Locator, label: string | RegExp, typed: string, name: string) => {
+  await within.getByRole("button", { name: label }).click()
+  await page.keyboard.type(typed)
+  await expect(page.getByRole("option").first()).toHaveText(name)
+  await page.keyboard.press("Enter")
+}
+
+test("what just happened is in sight wherever the page is scrolled to, and covers nothing at its end", async ({ page }) => {
+  await open(page, "Cash flow")
+  const due = page.locator("tr.expected").filter({ hasText: "Enmax" }).first()
+  await due.getByRole("button", { name: "Enmax, " }).click()
+  await page.getByRole("menuitem", { name: "Skip this one" }).click()
+  const main = page.locator(".window > main")
+  for (const top of [0, 600, 1_000_000]) {
+    await main.evaluate((m, to) => m.scrollTo(0, to), top)
+    await expect(banner(page)).toBeInViewport({ ratio: 1 })
+  }
+  const [over, last] = await Promise.all([banner(page).boundingBox(), page.locator(".register tbody tr").last().boundingBox()])
+  expect(last!.y + last!.height).toBeLessThanOrEqual(over!.y)
+  await banner(page).getByRole("button", { name: "Undo" }).click()
+  await expect(banner(page)).toHaveCount(0)
+})
+
+test("a payment that isn't due yet is never marked by one press, from its button or its menu", async ({ page }) => {
+  await open(page, "Cash flow")
+  const mark = page.getByRole("button", { name: "Mark Enmax as paid" }).first(), sheet = page.getByRole("dialog", { name: "Mark Enmax as paid" })
+  await mark.hover()
+  await expect(page.getByRole("tooltip")).toHaveText("Mark as paid…")
+  await mark.click()
+  await expect(sheet).toContainText("It isn't due until Dec 20, 2026.")
+  await sheet.getByRole("button", { name: "Cancel" }).click()
+  await expect(banner(page)).toHaveCount(0)
+  await page.locator("tr.expected").filter({ hasText: "Enmax" }).first().getByRole("button", { name: "Enmax, " }).click()
+  await expect(page.getByRole("menuitem", { name: /^Mark as paid/ })).toHaveText(["Mark as paid…"])
+  await page.keyboard.press("Escape")
+  await mark.click()
+  await sheet.getByRole("button", { name: "Mark as paid" }).click()
+  await expect(banner(page)).toContainText("Marked Enmax as paid")
+})
+
+test("another category for a payment with lines says what it reaches, and can reach them all", async ({ page }) => {
+  await open(page)
+  await page.keyboard.press("Control+n")
+  const sheet = page.getByRole("dialog")
+  await sheet.getByLabel("Amount", { exact: true }).fill("80")
+  await sheet.getByLabel("Description", { exact: true }).fill("Corner Shop")
+  await sheet.getByRole("button", { name: "Split into lines" }).click()
+  await page.keyboard.type("Milk")
+  await sheet.getByLabel("Amount of line 1").fill("80")
+  await pick(page, sheet, "Category of line 1", "groc", "Food › Groceries")
+  await sheet.getByRole("button", { name: "Record" }).click()
+  await page.getByRole("button", { name: "Cash flow", exact: true }).click()
+  const row = page.locator("tr.past").filter({ hasText: "Corner Shop" }), change = page.getByRole("button", { name: "Set every line to As above" })
+  await expect(row).toContainText("Groceries")
+  await row.getByRole("button", { name: "Corner Shop", exact: true }).click()
+  await expect(change).toHaveCount(0)
+  await pick(page, sheet, /Category$/, "takeout", "Food › Takeout")
+  await expect(sheet).toContainText("1 line keeps a category of its own.")
+  await change.click()
+  await sheet.getByRole("button", { name: "Save" }).click()
+  await expect(row).toContainText("Takeout")
+  await expect(row).not.toContainText("Groceries")
+})
+
+test("a payment opened from a category's list leads back to that list, where it was", async ({ page }) => {
+  await open(page, "Where it went")
+  await page.getByRole("button", { name: "Previous month" }).click()
+  await page.getByRole("button", { name: "Food", exact: true }).click()
+  const list = page.getByRole("dialog", { name: "Food" }), one = list.getByRole("listitem").nth(12).getByRole("button")
+  await one.click()
+  const sheet = page.getByRole("dialog", { name: /transaction$/ })
+  await sheet.getByLabel("Note").fill("Looked at")
+  const scrolled = await page.locator(".went-list").evaluate((l) => l.scrollTop)
+  expect(scrolled).toBeGreaterThan(0)
+  await sheet.getByRole("button", { name: "Save" }).click()
+  await expect(sheet).toHaveCount(0)
+  await expect(one).toBeFocused()
+  expect(await page.locator(".went-list").evaluate((l) => l.scrollTop)).toBe(scrolled)
+  await page.keyboard.press("Escape")
+  await expect(list).toHaveCount(0)
+  // One that's filed elsewhere leaves its list, which stays open.
+  await page.getByRole("button", { name: "Subscriptions", exact: true }).click()
+  const few = page.getByRole("dialog", { name: "Subscriptions" }), count = await few.getByRole("listitem").count()
+  await few.getByRole("listitem").first().getByRole("button").click()
+  await pick(page, sheet, /Category$/, "gifts", "Gifts & donations")
+  await sheet.getByRole("button", { name: "Save" }).click()
+  await expect(few.getByRole("listitem")).toHaveCount(count - 1)
+  await page.keyboard.press("Escape")
+  await expect(few).toHaveCount(0)
+})
