@@ -114,13 +114,23 @@ export const TypedSplit = Schema.Struct({
 })
 export type TypedSplit = typeof TypedSplit.Type
 
+/** What someone set for themselves, to check a trade against before it's made. */
+export const TradeLimits = Schema.Struct({
+  /** The most of everything that one company, or one of anything else that isn't a fund, may be: 0.05 is 5%. */
+  mostInOne: opt(Schema.Finite),
+  /** Kinds that aren't bought at all. */
+  wontBuy: opt(Schema.Array(Schema.Literals(["company", "crypto", "option"])))
+})
+export type TradeLimits = typeof TradeLimits.Type
+
 export const Investments = Schema.Struct({
   wealthsimple: opt(WealthsimpleLink),
   /** Which of the household's accounts each Wealthsimple one keeps up to date. */
   links: Schema.Array(Schema.Struct({ account: AccountId, wealthsimple: Schema.String })),
   /** Also of what isn't held any more: it may come back. */
   costs: opt(Schema.Array(TypedCost)),
-  splits: opt(Schema.Array(TypedSplit))
+  splits: opt(Schema.Array(TypedSplit)),
+  limits: opt(TradeLimits)
 })
 export type Investments = typeof Investments.Type
 

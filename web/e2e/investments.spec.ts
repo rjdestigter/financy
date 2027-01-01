@@ -149,3 +149,44 @@ test("how much is in stocks and in bonds, and what the guideline makes of it", a
   const plan = page.getByRole("region", { name: "Next to your plan" }).first()
   await expect(plan.getByRole("row", { name: /^TFSA/ })).toContainText("5.5%At most 4.6%", { timeout: 30_000 })
 })
+
+test("an idea for a trade, against your own limits and what's ahead", async ({ page }) => {
+  await open(page)
+  const part = page.getByRole("region", { name: "Before you buy or sell" }), result = part.locator(".trade-result")
+  await expect(part).toContainText("Your limits: None set yet")
+  await expect(result).toHaveCount(0)
+  await part.getByRole("button", { name: "Change your limits" }).click()
+  await part.getByRole("textbox", { name: "Most in one company (%)" }).fill("5")
+  await page.keyboard.press("Enter")
+  await part.getByText("Crypto", { exact: true }).click()
+  await expect(part).toContainText("At most 5% in one company · No crypto")
+  await part.getByRole("button", { name: "Done" }).click()
+
+  // A company that isn't held, first with money that isn't there, then from chequing.
+  await part.getByRole("button", { name: /What you'd buy/ }).click()
+  await page.getByRole("option", { name: "Something you don't hold yet" }).click()
+  await part.getByRole("textbox", { name: "Symbol" }).fill("shop")
+  await part.getByRole("textbox", { name: /For about/ }).fill("8000")
+  await expect(part.getByRole("status")).toHaveText("2 things go against this.")
+  await expect(result).toContainText(/SHOP would go from 0\.0% to 6\.6% of your investments, over your limit of 5%\./)
+  await part.getByRole("textbox", { name: /For about/ }).fill("400")
+  await expect(result).toContainText("About $0 isn't invested there, $400 short of this.")
+  await part.getByRole("button", { name: /With money from/ }).click()
+  await page.getByRole("option", { name: "Everyday Chequing" }).click()
+  await expect(part.getByRole("status")).toHaveText("Nothing Financy knows goes against this.")
+  await part.getByRole("textbox", { name: /For about/ }).fill("480")
+  await expect(result).toContainText("under your $500 alert")
+  await expect(result).toContainText("RRSP room left")
+
+  // Selling has its own questions, and what was typed is still there.
+  await part.getByRole("radio", { name: "Sell" }).click()
+  await expect(result).toHaveCount(0)
+  await part.getByRole("button", { name: /What you'd sell/ }).click()
+  await page.getByRole("option", { name: /^VFV/ }).click()
+  await expect(result).toContainText("Nothing is taxed for selling inside")
+
+  // The limits are in the household, so they can be undone.
+  await page.keyboard.press("ControlOrMeta+z")
+  await expect(part).toContainText("Your limits: At most 5% in one company")
+  await expect(part).not.toContainText("No crypto")
+})

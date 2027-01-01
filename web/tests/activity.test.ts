@@ -83,7 +83,7 @@ describe("the records of a household", () => {
     return difference(householdRecords, h, now).length === 0
   }).map(({ path }) => path)
   const examples = [
-    { ...household, investments: { ...household.investments, costs: [{ of: "security", id: "x", rate: 0.0019, on: today }], splits: [{ of: "security", id: "x", stocks: 0.6, bonds: 0.4, on: today }] }, payroll: { ...household.payroll, others: [household.payroll.main!] }, assistance: { mayChange: true } } as Household,
+    { ...household, investments: { ...household.investments, costs: [{ of: "security", id: "x", rate: 0.0019, on: today }], splits: [{ of: "security", id: "x", stocks: 0.6, bonds: 0.4, on: today }], limits: { mostInOne: 0.05 } }, payroll: { ...household.payroll, others: [household.payroll.main!] }, assistance: { mayChange: true } } as Household,
     Result.getOrThrow(read(everyShapeText)).household
   ]
   it("have an example here of every part there is, so a new one isn't forgotten", () => {
