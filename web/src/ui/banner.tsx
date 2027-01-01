@@ -5,10 +5,16 @@ import { Check, Close, Warning } from "./icons.tsx"
 import type { Session, SessionSnapshot } from "./services.ts"
 import { useSettled } from "./use-settled.ts"
 
+export type PutAway = readonly [hidden: object | undefined, hide: (change: object) => void]
+export const usePutAway = (): PutAway => useState<object>()
+
 /** One place that says what just happened, with the way back while there is one. */
-export const Banner = ({ session, state }: { readonly session: Session; readonly state: SessionSnapshot }) => {
+export const Banner = ({ putAway: [hidden, setHidden], session, state }: {
+  readonly session: Session; readonly state: SessionSnapshot
+  /** The change that was dismissed, for every place that says it. */
+  readonly putAway: PutAway
+}) => {
   const { notice } = state.context
-  const [hidden, setHidden] = useState<object>()
   const [last, setLast] = useState(state.context.undo)
   // An assistant's change comes when it comes, also under a hand that's on its way to undo one's own.
   const isSettled = useSettled(state.context.undo), canPress = state.context.undo?.run === undefined || isSettled

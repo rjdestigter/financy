@@ -107,8 +107,11 @@ test("a payment opened from a category's list leads back to that list, where it 
     await expect(few).toBeFocused()
     await expect(few.getByRole("button", { name: "Undo" })).toBeInViewport({ ratio: 1 })
   }
+  // Dismissed there, it's dismissed under the list too.
+  await few.getByRole("button", { name: "Dismiss" }).click()
   await page.keyboard.press("Escape")
   await expect(few).toHaveCount(0)
+  await expect(banner(page)).toHaveCount(0)
 })
 
 test("a payment that's due is marked by one press", async ({ page }) => {
