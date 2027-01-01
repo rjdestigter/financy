@@ -11,7 +11,7 @@ import { outByPayee, whereItWent } from "../src/application/where-it-went.ts"
 import { monthWith } from "../src/contexts/budgeting/index.ts"
 import { change, type Household, jobsOf } from "../src/contexts/household/index.ts"
 import { type Account, type Category, type Entry, type RecordedEntry, register } from "../src/contexts/ledger/index.ts"
-import type { CategoryId, Cents, ScheduledItemId } from "../src/shared-kernel/index.ts"
+import type { CategoryId, Cents, Moment, ScheduledItemId } from "../src/shared-kernel/index.ts"
 import { allowing, call, shown } from "./support/assistant.ts"
 import { d, row } from "./support/build.ts"
 import { demo } from "./support/fixtures.ts"
@@ -141,8 +141,16 @@ describe("the other screens", () => {
     const two = { ...h, investments: { ...h.investments, wealthsimple: { ...link, holdings: [{ ...t, securityID: "a", name: "TELUS Corp" }, { ...t, securityID: "b", name: "AT&T Inc", currency: "USD" }] } } }
     expect(call(two, "check_trade", { action: "sell", symbol: "T", amount: 100 }).text).toContain("TELUS Corp (CAD) or AT&T Inc (USD)")
     const alike = { ...two, investments: { ...two.investments, wealthsimple: { ...link, holdings: two.investments.wealthsimple.holdings.map((x) => ({ ...x, currency: "CAD" })) } } }
-    expect(call(alike, "check_trade", { action: "sell", symbol: "T", amount: 100 }).text).toContain("can't tell them apart")
+    expect(call(alike, "check_trade", { action: "sell", symbol: "T", amount: 100 }).text).toContain("Say which by its `name`.")
     expect(call(alike, "check_trade", { ...ask, symbol: "T", currency: "USD" }).ok).toBe(false)
+    expect(shown(alike, "check_trade", { action: "sell", symbol: "T", name: "AT&T", amount: 100 }).idea.name).toBe("AT&T Inc")
+    // Only one of them is held, and the other is bought.
+    const one = { ...two, investments: { ...two.investments, wealthsimple: { ...link, holdings: [{ ...t, securityType: "EQUITY", name: "AT&T Inc", currency: "USD" }] } } }, telus = { action: "buy", symbol: "T", kind: "company", currency: "CAD", amount: 100 }
+    expect(call(one, "check_trade", telus).text).toContain("say which is meant by its `name`")
+    expect(shown(one, "check_trade", { ...telus, name: "Telus" }).checks.map((c: { readonly says: string }) => c.says).join()).toContain("from 0.0%")
+    expect(shown(one, "check_trade", { ...telus, name: "AT&T" }).checks.map((c: { readonly says: string }) => c.says).join()).not.toContain("from 0.0%")
+    const unread = { ...h, investments: { ...h.investments, wealthsimple: { ...link, lastSync: 5 as Moment, holdingsAsOf: 1 as Moment } } }
+    expect(call(unread, "check_trade", { action: "sell", symbol: "SHOP", amount: 100 }).text).toContain("sync Wealthsimple first")
     expect(shown(two, "check_trade", { action: "sell", symbol: "T", currency: "USD", amount: 100 }).idea.name).toBe("AT&T Inc")
   })
   it("sells what's held in that account, in the currency it's held in there", () => {

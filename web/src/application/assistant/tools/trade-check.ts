@@ -1,5 +1,5 @@
 import { Result } from "effect"
-import { heldNamed, type Thing, type ThingKind, thingKinds, thingOf } from "../../../contexts/investments/index.ts"
+import { heldNamed, isHeldRead, isSameName, type Thing, type ThingKind, thingKinds, thingOf } from "../../../contexts/investments/index.ts"
 import { nameKey } from "../../../shared-kernel/index.ts"
 import { type NotDealt, refuse } from "../../dealing.ts"
 import { checkTrade, limitsSay, limitsWords, type TradeChoices, tradeChoices, tradeIsNot } from "../../investments/trade-check.ts"
@@ -11,6 +11,7 @@ import { type Asked, dollars, shows, tool } from "../tool.ts"
 const takes = {
   action: needed(oneOf(["buy", "sell"])),
   symbol: needed(text("Its symbol, like VEQT")),
+  name: text("The company's or fund's name. Only needed when a symbol can mean more than one"),
   kind: oneOf(thingKinds, "What it is: fund is an ETF, company one company's shares. Needed for something the person doesn't hold"),
   currency: oneOf(["CAD", "USD"], "What it trades in. Needed for something the person doesn't hold"),
   amount: needed(money("About how much, in Canadian dollars")),
@@ -19,16 +20,17 @@ const takes = {
 }
 type Sent = Given<typeof takes>
 
-const thingSent = ({ household: h }: Asked, { action, currency, kind, symbol }: Sent, into: TradeChoices["accounts"][number]): Result.Result<Thing, NotDealt> => {
+const thingSent = ({ household: h }: Asked, { action, currency, kind, name, symbol }: Sent, into: TradeChoices["accounts"][number]): Result.Result<Thing, NotDealt> => {
   // What's sold is what's held in that account, in the currency it's held in there.
   const link = h.investments.wealthsimple, from = link && action === "sell" ? { ...link, holdings: (link.holdings ?? []).filter((x) => x.accountID === into.account.id) } : link
-  const all = from ? heldNamed(from, symbol).map(thingOf) : [], fit = all.length > 1 && currency !== undefined ? all.filter((t) => t.currency === currency) : all, [held] = fit
-  if (all.length > 1 && fit.length !== 1) return refuse(`They hold more than one thing with the symbol ${symbol}: ${either(all.map((t) => `${t.name} (${t.currency})`))}. ${new Set(all.map((t) => t.currency)).size === all.length ? "Say which by its `currency`." : "This can't tell them apart: the person can check it on the Investments screen."}`)
-  // It can be bought on another exchange than it's held on.
-  if (held) return Result.succeed({ ...held, currency: action === "buy" ? currency ?? held.currency : held.currency })
-  if (action === "sell") return refuse(`They don't hold ${symbol.toUpperCase()} in ${into.name}.`)
-  const isMissing = (what: string) => refuse(`They don't hold ${symbol.toUpperCase()}, so it needs \`${what}\`.`)
-  return kind === undefined ? isMissing("kind") : currency === undefined ? isMissing("currency") : Result.succeed({ symbol: symbol.toUpperCase(), kind: kind satisfies ThingKind, currency })
+  const held = from ? heldNamed(from, symbol).map(thingOf) : [], all = name === undefined ? held : held.filter((t) => isSameName(name, t.name ?? "")), fit = all.length > 1 && currency !== undefined ? all.filter((t) => t.currency === currency) : all, [one] = fit
+  if (all.length > 1 && fit.length !== 1) return refuse(`They hold more than one thing with the symbol ${symbol}: ${either(all.map((t) => `${t.name} (${t.currency})`))}. ${new Set(all.map((t) => t.currency)).size === all.length ? "Say which by its `currency`." : "Say which by its `name`."}`)
+  // It can be bought on another exchange than it's held on, but there the symbol can be another company's.
+  if (one && action === "buy" && currency !== undefined && currency !== one.currency && name === undefined) return refuse(`They hold ${one.name} as ${one.symbol}, in ${one.currency}. In ${currency} that symbol can be another company's: say which is meant by its \`name\`.`)
+  if (one) return Result.succeed({ ...one, currency: action === "buy" ? currency ?? one.currency : one.currency })
+  if (action === "sell") return refuse(link && isHeldRead(link) ? `They don't hold ${symbol.toUpperCase()} in ${into.name}.` : `What's held in ${into.name} didn't come in with the last sync, so Financy can't tell whether ${symbol.toUpperCase()} is in it. The person can sync Wealthsimple first.`)
+  const isMissing = (what: string) => refuse(`${symbol.toUpperCase()} isn't among what Financy knows they hold, so it needs \`${what}\`.`)
+  return kind === undefined ? isMissing("kind") : currency === undefined ? isMissing("currency") : Result.succeed({ symbol: symbol.toUpperCase(), kind: kind satisfies ThingKind, currency, ...(name === undefined ? {} : { name }) })
 }
 
 const named = <A extends { readonly name: string }>(all: ReadonlyArray<A>, name: string, none: string, which: string): Result.Result<A, NotDealt> => {
