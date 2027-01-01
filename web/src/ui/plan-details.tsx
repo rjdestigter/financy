@@ -253,6 +253,9 @@ const Assumptions = (of: OfPlan) => {
   )
 }
 
+/** It's true of every figure on the screen, so it's never folded away. */
+export const Estimates = () => <p className="mute notice-of-estimates">{estimates}</p>
+
 export const BasedOn = (of: OfView) => {
   const { household, onOpen, plan, today, view } = of, openScheduled = useOpenScheduled()
   return (
@@ -270,7 +273,6 @@ export const BasedOn = (of: OfView) => {
         </div>
       ))}
       <Assumptions {...of} />
-      <p className="mute notice-of-estimates">{estimates}</p>
     </section>
   )
 }

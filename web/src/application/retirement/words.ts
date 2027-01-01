@@ -34,6 +34,12 @@ export const answerNote = (view: PlanView, others: ReadonlyArray<PlanView>, plan
   return [...its, ...inOthers].join(" ")
 }
 
+/** "Plan to 92 · 2% inflation · CPP from 65, estimated from your pay · OAS from 65 · born Mar 14, 1987". `countsCpp` is whether there's any. */
+export const assumedWords = ({ birth, cppAt65, cppStartAge, inflation, lifeExpectancy, oasStartAge, partner, pensions }: RetirementPlan, countsCpp: boolean): string => [
+  `Plan to ${lifeExpectancy}`, `${Number((inflation * 100).toFixed(2))}% inflation`, countsCpp ? `CPP from ${cppStartAge}, ${cppAt65 === undefined ? "estimated from your pay" : "from your statement"}` : cppAt65 === undefined ? "no CPP, as your pay gives nothing to estimate it from" : "no CPP, by your statement", `OAS from ${oasStartAge}`,
+  pensions.length > 0 && count(pensions.length, "other income"), partner && `with ${partner.name.trim() || "your partner"}${partner.cppAt65 === undefined ? ", without their CPP" : ""}`, `born ${Days.mediumDate(birth)}`
+].filter((w) => w).join(" · ")
+
 /** What's being tried, and what it does. `before` can still be on its way. */
 export const trialWords = ({ changes }: Trial, before: PlanView | undefined, now: PlanView | undefined, plans: { readonly before: RetirementPlan | undefined; readonly now: RetirementPlan }): string => {
   const lasts = (view: PlanView, plan: RetirementPlan, isPast: boolean) => view.runsOutAt === undefined
@@ -157,8 +163,8 @@ export const barNote = ({ note, of }: PlanBar): string | undefined => {
   switch (of.kind) {
     case "cpp": return `0.6% less for each month before 65, 0.7% more for each month after.${note === undefined ? "" : ` ${note}`}`
     case "oas": return "0.6% more for each month after 65, and 10% more from 75."
-    case "pension": return "Change the amount under Your plan, further down."
-    case "partners": return "Set under Your partner, further down."
+    case "pension": return "Change the amount in Assumptions, further down."
+    case "partners": return "Set in Assumptions, further down."
     case "homeSale": return `${note === undefined ? "" : `${note}. `}The rest is under Selling your home.`
     case "rent": return "Set under Selling your home."
     case "item": case "mortgage": return note

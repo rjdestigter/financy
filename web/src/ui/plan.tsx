@@ -1,19 +1,20 @@
 import type { DateValue } from "@internationalized/date"
 import { useSelector } from "@xstate/react"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { Button } from "react-aria-components"
 import { foundRoom, foundStop, type Found } from "../application/retirement/helpers.ts"
-import { planOf } from "../application/retirement/plan-ahead.ts"
+import { planAhead, planOf } from "../application/retirement/plan-ahead.ts"
 import type { PlanView } from "../application/retirement/plan-view.ts"
 import { jobsEnd } from "../application/retirement/trying.ts"
-import { answerLine, answerNote, scenarios, trialTitle, trialWords } from "../application/retirement/words.ts"
+import { answerLine, answerNote, assumedWords, dayAt, scenarios, trialTitle, trialWords } from "../application/retirement/words.ts"
 import type { Trial } from "../application/session.ts"
 import { jobsOf } from "../contexts/household/index.ts"
 import { ageOn, type RetirementPlan } from "../contexts/retirement/index.ts"
 import type { RateScenario } from "../contexts/ledger/index.ts"
 import { Days } from "../shared-kernel/index.ts"
 import { DayField, fromDateValue, toDateValue } from "./amount-and-day.tsx"
-import { BasedOn, GovernmentPensions, SellingYourHome, ToCheck, YourPartner, YourPlan } from "./plan-details.tsx"
+import { Fold, goToPart } from "./fold.tsx"
+import { BasedOn, Estimates, GovernmentPensions, SellingYourHome, ToCheck, YourPartner, YourPlan } from "./plan-details.tsx"
 import { AllYourMoney } from "./plan-money.tsx"
 import { PlanNotices } from "./plan-notices.tsx"
 import { type OfPlan, Segments, tryOut } from "./plan-parts.tsx"
@@ -103,6 +104,13 @@ const TrialBar = ({ before, now, plan, session, trial }: Pick<OfPlan, "plan" | "
 
 // ── The screen ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
+const assumptions = "assumptions"
+/** What the screen has, to go to without scrolling for it. */
+const parts = [
+  { id: "play-your-plan", name: "Play your plan" }, { id: "all-your-money", name: "All your money" }, { id: "your-timeline", name: "Timeline" }, { id: "year-by-year", name: "Year by year" },
+  { id: "your-savings", name: "Your savings" }, { id: "selling-your-home", name: "Selling your home" }, { id: assumptions, name: "Assumptions" }
+]
+
 const Planned = ({ plan, ...rest }: OfHousehold & { readonly plan: RetirementPlan }) => {
   const of = { ...rest, plan }, { household, session, today } = of, trial = useSelector(session, (s) => s.context.trial), scenario = household.preferences.rateScenario ?? "expected"
   // The one that's looked at first, then the others.
@@ -112,6 +120,12 @@ const Planned = ({ plan, ...rest }: OfHousehold & { readonly plan: RetirementPla
   }
   const was = useWorkedOut("view", trial?.before, today, scenario), ends = jobsEnd(household, today), now = ageOn(plan.birth, today)
   const [picked, setPicked] = useKept<number | undefined>("plan.age", undefined), age = Math.min(Math.max(picked ?? (ends === undefined ? now + 1 : ageOn(plan.birth, ends)), now), Math.max(plan.lifeExpectancy, now))
+  const [isOpen, setIsOpen] = useKept("plan.assumptions", false)
+  const showAssumptions = () => {
+    setIsOpen(true)
+    goToPart(assumptions)
+  }
+  const cpp = useMemo(() => planAhead(household, today)?.benefits[0]?.cpp(dayAt(plan, plan.cppStartAge, today)) ?? 0, [household, plan, today]), assumed = assumedWords(plan, cpp > 0)
   const view = its.latest, isStale = its.now === undefined, before = trial && was.now
   const others = scenarios.flatMap(({ id }) => (id === scenario ? [] : inOthers[id].now ?? [])), beside = (id: RateScenario) => (id === scenario ? its : inOthers[id]).latest
   return (
@@ -129,6 +143,10 @@ const Planned = ({ plan, ...rest }: OfHousehold & { readonly plan: RetirementPla
             <p className={view.runsOutAt === undefined ? "hero" : "hero warn"}>{answerLine(view, plan)}</p>
             <p className="mute">{isStale ? "Working it out…" : answerNote(view, others, plan)}</p>
           </div>
+          <p className="assumed"><span className="mute">Assumes: {assumed}.</span> <Button className="link" onPress={showAssumptions}>Change</Button></p>
+          <nav className="plan-jumps" aria-label="On this screen">
+            {parts.filter(({ id }) => id !== "your-savings" || view.saved.length > 0).map(({ id, name }) => <Button key={id} className="link" onPress={() => (id === assumptions ? showAssumptions() : goToPart(id))}>{name}</Button>)}
+          </nav>
           <Helpers {...of} scenario={scenario} trial={trial} />
           <PlanNotices {...of} view={view} />
           <div className="plan-columns">
@@ -142,11 +160,14 @@ const Planned = ({ plan, ...rest }: OfHousehold & { readonly plan: RetirementPla
           <YearByYear {...of} view={view} />
           <YourSavings {...of} view={view} />
           <SellingYourHome {...of} view={view} />
-          <GovernmentPensions {...of} />
-          <YourPartner {...of} />
           <ToCheck {...of} />
-          <BasedOn {...of} view={view} />
-          <YourPlan {...of} />
+          <Fold id={assumptions} title="Assumptions" says={assumed} isOpen={isOpen} onToggle={setIsOpen}>
+            <YourPlan {...of} />
+            <GovernmentPensions {...of} />
+            <YourPartner {...of} />
+            <BasedOn {...of} view={view} />
+          </Fold>
+          <Estimates />
         </>
       ) : its.problem === undefined && <p className="mute" role="status">Working out your plan…</p>}
       {trial && <TrialBar trial={trial} before={before} now={its.now} plan={plan} session={session} />}

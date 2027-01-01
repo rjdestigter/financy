@@ -60,7 +60,7 @@ export const YourSavings = ({ household, plan, view }: OfView) => {
   return (
     <section aria-labelledby="your-savings">
       <h2 id="your-savings">Your savings until you stop working</h2>
-      <p className="subtitle">The accounts saved for retirement. Which ones they are is under Your plan.</p>
+      <p className="subtitle">The accounts saved for retirement. Which ones they are is in Assumptions.</p>
       <div className="wide-table" tabIndex={0} role="region" aria-labelledby="your-savings">
         <table className="years">
           <thead><tr>{["Account", "A year", "Today", "Going in", "Taken out", "Growth", "As scheduled", "Today's dollars"].map((name) => <th key={name} scope="col">{name}</th>)}</tr></thead>
@@ -79,7 +79,7 @@ export const YourSavings = ({ household, plan, view }: OfView) => {
         </table>
       </div>
       <p className="hint">
-        Going in and taken out are the scheduled items and transfers listed under What this is based on. Growth is each account's rate on its balance. “As scheduled” is the balance on the day you retire; today's dollars takes off{" "}
+        Going in and taken out are the scheduled items and transfers listed in Assumptions. Growth is each account's rate on its balance. “As scheduled” is the balance on the day you retire; today's dollars takes off{" "}
         {percent(plan.inflation)} inflation a year, so it's what that would buy now.
       </p>
     </section>

@@ -6,7 +6,7 @@ import { answerPlan, type PlanAsk } from "../src/application/retirement/planner.
 import { after, answered, planForecast, questionIn, withoutTheApps } from "../src/application/retirement/playing.ts"
 import { doneWords, planTransfers } from "../src/application/retirement/transfers.ts"
 import { endedAt, openEndedJobs } from "../src/application/retirement/trying.ts"
-import { answerLine, answerNote, gapsTitle, noEndWords, noLastDayWords, outcomeWords, questionAsks, questionTitle, trialTitle, trialWords, yearsThatMatter } from "../src/application/retirement/words.ts"
+import { answerLine, answerNote, assumedWords, gapsTitle, noEndWords, noLastDayWords, outcomeWords, questionAsks, questionTitle, trialTitle, trialWords, yearsThatMatter } from "../src/application/retirement/words.ts"
 import type { Household, HouseholdCommand } from "../src/contexts/household/index.ts"
 import type { RateScenario } from "../src/contexts/ledger/index.ts"
 import type { FromWorker, ToWorker } from "../src/infrastructure/planner/messages.ts"
@@ -54,6 +54,14 @@ describe("the plan's words", () => {
   it("says whether the money lasts, and with other returns too", () => {
     expect([answerLine(view, plan), answerLine(low, plan)]).toEqual(["Your money lasts past 92", `Your money runs out at ${low.runsOutAt}`])
     expect(answerNote(view, [low], plan)).toMatch(/^With expected returns you'd have \$[\d,]+ left at 92, in today's dollars, counting every account\. With conservative returns: runs out at \d+\.$/)
+  })
+  it("says what it assumes, and never leaves out what makes the CPP figure a guess or nothing", () => {
+    const { cppAt65: _, ...bare } = plan, partner = { name: "Sam", birth: plan.birth, cppStartAge: 65, oasStartAge: 65, yearsInCanada: 40, pensions: [] }
+    expect(assumedWords(bare, true)).toBe("Plan to 92 · 2.1% inflation · CPP from 65, estimated from your pay · OAS from 67 · 1 other income · born Apr 14, 1987")
+    expect(assumedWords({ ...bare, cppAt65: $(15000) }, true)).toContain("CPP from 65, from your statement")
+    expect(assumedWords(bare, false)).toContain("no CPP, as your pay gives nothing to estimate it from")
+    expect(assumedWords({ ...bare, cppAt65: $(0) }, false)).toContain("no CPP, by your statement")
+    expect(assumedWords({ ...bare, partner }, true)).toContain("with Sam, without their CPP")
   })
   it("says what a trial changes, once it's worked out", () => {
     const trial = { before: h, changes: ["when CPP starts"] }, plans = { before: plan, now: plan }

@@ -97,6 +97,12 @@ test("what it costs is at least what's known, until every fund's cost is typed",
   const costs = page.getByRole("region", { name: "What it costs" }), row = (name: string) => costs.getByRole("row", { name }), field = (name: string) => page.getByRole("textbox", { name: `${name}: cost a year (%)` })
   await expect(row("RRSP Without XEQT, VFV, ZAG, CASH")).toContainText("Not typed yet")
   await expect(row("TFSA")).toContainText("At least 0.48%")
+  // What's typed once is folded, and says what it's set to.
+  const typed = page.getByRole("region", { name: "Fund figures you type" })
+  await expect(typed).toContainText("Costs: 6 not known · Stocks and bonds: XEQT aims for 100/0, 5 not known")
+  await expect(field("XEQT")).toHaveCount(0)
+  await costs.getByRole("button", { name: "Type the funds' costs" }).click()
+  await expect(typed.getByRole("button", { name: "Fund figures you type" })).toBeFocused()
   await field("XEQT").fill("25")
   await page.keyboard.press("Enter")
   await expect(page.getByText("Type a percentage of 10 or less.")).toBeVisible()
@@ -106,6 +112,7 @@ test("what it costs is at least what's known, until every fund's cost is typed",
   }
   await expect(row("All of these")).not.toContainText("At least")
   await expect(row("Group RRSP")).toContainText("$189")
+  await expect(typed).toContainText("Costs: XEQT 0.19%, VFV 0.09%, ZAG 0.09%, 3 more")
   await expect(page.getByText("typed Dec 9, 2026").first()).toBeVisible()
   await field("XEQT").fill("")
   await page.keyboard.press("Enter")
@@ -125,6 +132,7 @@ test("how much is in stocks and in bonds, and what the guideline makes of it", a
   await open(page)
   const made = page.getByRole("region", { name: "Stocks and bonds" }), row = (name: string) => made.getByRole("row", { name }), field = (name: string) => page.getByRole("textbox", { name: `${name}: stocks/bonds (%)` })
   await expect(row("RRSP Without VFV, ZAG, CASH")).toContainText("At least 58%")
+  await made.getByRole("button", { name: "Type what the others hold" }).click()
   await expect(field("XEQT")).toHaveAttribute("placeholder", "100/0")
   await field("VFV").fill("100")
   await page.keyboard.press("Enter")
