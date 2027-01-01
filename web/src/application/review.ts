@@ -73,6 +73,12 @@ export const placesToFile = (h: Household): ReadonlyArray<Place> => {
     .map((c): Place => ({ id: c.id, name: path(c.id), choice: { kind: "category", category: c.id } })).toSorted((a, b) => a.name.localeCompare(b.name))]
 }
 
+/** With the likely ones first. */
+export const likelyPlaces = (places: ReadonlyArray<Place>, usual: ReadonlyArray<CategoryId>): ReadonlyArray<Place> => {
+  const top = usual.flatMap((id) => places.filter((p) => p.id === id))
+  return [...top, ...places.filter((p) => !top.includes(p))]
+}
+
 /** The ones with every word typed somewhere in their name, whatever the case and accents. */
 export const placesNamed = (places: ReadonlyArray<Place>, typed: string): ReadonlyArray<Place> => places.filter(({ name }) => isNamed(name, typed))
 

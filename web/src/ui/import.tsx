@@ -68,7 +68,7 @@ export const ImportScreen = ({ freshness, household, importing, onEdit, onLeaveS
       <p className="subtitle">Statements, receipts and rules</p>
       <div className="pair">
         <div>
-          <ToReview household={household} session={session} onEdit={onEdit} />
+          <ToReview today={today} household={household} session={session} onEdit={onEdit} />
           <div className="drop-zone">
             <Tray />
             <div>

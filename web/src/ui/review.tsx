@@ -1,12 +1,14 @@
 import { type FocusEvent, type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { Button, Dialog, GridList, GridListHeader, GridListItem, GridListSection, Input, Menu, MenuItem, MenuTrigger, Modal, ModalOverlay, Popover, Separator } from "react-aria-components"
+import { Button, Dialog, GridList, GridListHeader, GridListItem, GridListSection, Header, Input, Menu, MenuItem, MenuSection, MenuTrigger, Modal, ModalOverlay, Popover, Separator } from "react-aria-components"
 import { canUndo } from "../application/session.ts"
-import { type Cursor, fileAllLike, keepFiledByRules, type Place, placesNamed, placesToFile, reviewList, reviewRows, settled } from "../application/review.ts"
+import { type Cursor, fileAllLike, keepFiledByRules, likelyPlaces, type Place, placesNamed, placesToFile, reviewList, reviewRows, settled } from "../application/review.ts"
 import { receiptsOffered, splitWithReceipts } from "../application/receipts.ts"
+import { usualCategories } from "../application/usual-categories.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { categoryPath, findAccount, isFiledByRule, type RegisterRow, type ReviewChoice } from "../contexts/ledger/index.ts"
 import type { StoredReceipt } from "../contexts/purchases/index.ts"
-import { Days, Money, type RowId } from "../shared-kernel/index.ts"
+import { type CategoryId, type Day, Days, Money, type RowId } from "../shared-kernel/index.ts"
+import { likely, theRest } from "./category-options.ts"
 import { dealNow } from "./dealing.tsx"
 import { Check, Magnifier } from "./icons.tsx"
 import { learnsRules } from "./learns-rules.ts"
@@ -76,22 +78,30 @@ const FileAs = ({ count, onClose, onPick, places }: {
 }
 
 /** The same places from a menu on a row. */
-const PlaceMenu = ({ about, label, leaves, onPick, places }: {
+interface PlaceMenuProps {
   readonly label: string; readonly about: string; readonly places: ReadonlyArray<Place>; readonly onPick: (choice: ReviewChoice) => void
   /** What leaving it alone is called, where that can be done. */
   readonly leaves?: string
-}) => (
+  /** Worked out once it's open. */
+  readonly usual: () => ReadonlyArray<CategoryId>
+}
+const PlaceList = ({ leaves, onPick, places, usual }: PlaceMenuProps) => {
+  const [first] = useState(usual), top = likelyPlaces(places, first).slice(0, first.length), item = (p: Place) => <MenuItem key={p.id} id={p.id} textValue={p.name} onAction={() => onPick(p.choice)}>{p.name}</MenuItem>
+  return (
+    <Searched label="Find a category">
+      <Menu renderEmptyState={noneNamed}>
+        {leaves !== undefined && <MenuItem id="leave" onAction={() => onPick({ kind: "leaveAsIs" })}>{leaves}</MenuItem>}
+        {leaves !== undefined && <Separator className="separator" />}
+        {top.length > 0 && <MenuSection><Header>{likely}</Header>{top.map(item)}</MenuSection>}
+        {top.length > 0 ? <MenuSection><Header>{theRest}</Header>{places.filter((p) => !top.includes(p)).map(item)}</MenuSection> : places.map(item)}
+      </Menu>
+    </Searched>
+  )
+}
+const PlaceMenu = (props: PlaceMenuProps) => (
   <MenuTrigger>
-    <Button className="link" aria-label={`${label.replace("…", "")}: ${about}`}>{label}</Button>
-    <Popover className="popover list">
-      <Searched label="Find a category">
-        <Menu renderEmptyState={noneNamed}>
-          {leaves !== undefined && <MenuItem id="leave" onAction={() => onPick({ kind: "leaveAsIs" })}>{leaves}</MenuItem>}
-          {leaves !== undefined && <Separator className="separator" />}
-          {places.map((p) => <MenuItem key={p.id} id={p.id} textValue={p.name} onAction={() => onPick(p.choice)}>{p.name}</MenuItem>)}
-        </Menu>
-      </Searched>
-    </Popover>
+    <Button className="link" aria-label={`${props.label.replace("…", "")}: ${props.about}`}>{props.label}</Button>
+    <Popover className="popover list"><PlaceList {...props} /></Popover>
   </MenuTrigger>
 )
 
@@ -100,6 +110,7 @@ const PlaceMenu = ({ about, label, leaves, onPick, places }: {
 interface Reviewing {
   readonly household: Household
   readonly session: Session
+  readonly today: Day
   readonly onEdit: (row: RowId) => void
 }
 
@@ -107,9 +118,10 @@ const Hint = ({ does, keys }: { readonly keys: string; readonly does: string }) 
 
 const linesIn = (r: RegisterRow): number => r.parts.filter((p) => p.line).length
 
-const Row = ({ household, onEdit, onPick, onPickAll, onSplit, places, receipt, row: r }: Omit<Reviewing, "session"> & { readonly receipt: StoredReceipt | undefined; readonly onSplit: (row: RowId) => void; readonly row: RegisterRow; readonly places: ReadonlyArray<Place>; readonly onPick: (row: RowId, choice: ReviewChoice) => void; readonly onPickAll: (row: RegisterRow, choice: ReviewChoice) => void }) => {
+const Row = ({ household, onEdit, onPick, onPickAll, onSplit, places, receipt, row: r, today }: Omit<Reviewing, "session"> & { readonly receipt: StoredReceipt | undefined; readonly onSplit: (row: RowId) => void; readonly row: RegisterRow; readonly places: ReadonlyArray<Place>; readonly onPick: (row: RowId, choice: ReviewChoice) => void; readonly onPickAll: (row: RegisterRow, choice: ReviewChoice) => void }) => {
   const byRule = isFiledByRule(r), lines = linesIn(r), name = r.payee || "No payee", about = `${name}, ${Days.shortDate(r.day)}, ${Money.formatMoney(r.amount)}`
   const filed = r.isMove ? "Transfer" : r.category === undefined ? "No category" : categoryPath(household.ledger.categories)(r.category)
+  const usual = () => usualCategories(household, r, today)
   return (
     <GridListItem id={r.row} textValue={about} className="to-review">
       <span className="when">{Days.shortDate(r.day)}</span>
@@ -127,11 +139,11 @@ const Row = ({ household, onEdit, onPick, onPickAll, onSplit, places, receipt, r
         {byRule && lines > 0
           ? <><span className="chip accent">Split, {lines} {lines === 1 ? "line" : "lines"}</span><Button className="link" aria-label={`Change: ${about}`} onPress={() => onEdit(r.row)}>Change…</Button></>
           : byRule
-          ? <><span className="chip accent">{filed}</span><PlaceMenu label="Change…" leaves="Looks right" about={about} places={places} onPick={(choice) => onPick(r.row, choice)} /></>
+          ? <><span className="chip accent">{filed}</span><PlaceMenu label="Change…" leaves="Looks right" about={about} places={places} usual={usual} onPick={(choice) => onPick(r.row, choice)} /></>
           : (
             <>
-              <PlaceMenu label="File as…" leaves="Leave as is" about={about} places={places} onPick={(choice) => onPick(r.row, choice)} />
-              <PlaceMenu label="File all like this…" about={about} places={places} onPick={(choice) => onPickAll(r, choice)} />
+              <PlaceMenu label="File as…" leaves="Leave as is" about={about} places={places} usual={usual} onPick={(choice) => onPick(r.row, choice)} />
+              <PlaceMenu label="File all like this…" about={about} places={places} usual={usual} onPick={(choice) => onPickAll(r, choice)} />
             </>
           )}
       </span>
@@ -142,7 +154,7 @@ const Row = ({ household, onEdit, onPick, onPickAll, onSplit, places, receipt, r
 const nothing: ReadonlyArray<RowId> = []
 
 export const ToReview = (props: Reviewing) => {
-  const { household, onEdit, session } = props, { fresh, preferences } = useServices()
+  const { household, onEdit, session, today } = props, { fresh, preferences } = useServices()
   const { byRules, left, says, shown } = useMemo(() => reviewList(household), [household]), places = useMemo(() => placesToFile(household), [household])
   const rows = useMemo(() => shown.map((r) => r.row), [shown]), host = useRef<HTMLDivElement>(null)
   const [cursor, setCursor] = useState<Cursor>(() => settled({ on: undefined, picked: new Set() }, nothing, rows)), [before, setBefore] = useState(rows)
@@ -209,6 +221,11 @@ export const ToReview = (props: Reviewing) => {
     // Also when it couldn't be done: the keyboard is wherever a menu or a dialog left it.
     setCursor((c) => ({ ...c }))
   }
+  /** For several only when they're one payee's. */
+  const placesFor = (which: ReadonlySet<RowId>) => {
+    const those = shown.filter((r) => which.has(r.row)), [one] = those
+    return one && those.every((r) => r.payee === one.payee) ? likelyPlaces(places, usualCategories(household, one, today)) : places
+  }
   const keepAll = () => dealHere(keepFiledByRules(household, fresh()))
   const pickAll = (r: RegisterRow, choice: ReviewChoice) =>
     dealHere(fileAllLike(household, r, choice.kind === "category" ? { categoryID: choice.category, isTransfer: false } : { isTransfer: true }, fresh()))
@@ -254,7 +271,7 @@ export const ToReview = (props: Reviewing) => {
       </div>
       {filing && (
         <FileAs
-          count={filing.size} places={places}
+          count={filing.size} places={placesFor(filing)}
           onClose={() => {
             goesOn.current = true
             setFiling(undefined)

@@ -13,10 +13,12 @@ export type PutAway = readonly [hidden: object | undefined, hide: (change: objec
 export const usePutAway = (): PutAway => useState<object>()
 
 /** One place that says what just happened, with the way back while there is one. */
-export const Banner = ({ putAway: [hidden, setHidden], session, state }: {
+export const Banner = ({ offer, putAway: [hidden, setHidden], session, state }: {
   readonly session: Session; readonly state: SessionSnapshot
   /** The change that was dismissed, for every place that says it. */
   readonly putAway: PutAway
+  /** What could be done next, after the last change. */
+  readonly offer?: { readonly says: string; readonly onTake: () => void } | undefined
 }) => {
   const { notice, told } = state.context
   // An assistant's change comes when it comes, also under a hand that's on its way to undo one's own.
@@ -42,6 +44,7 @@ export const Banner = ({ putAway: [hidden, setHidden], session, state }: {
     <div className="banner" role="status">
       <Check />
       <span className="message">{isUndone ? undoneWords(step) : step.of}</span>
+      {offer && <Button className="link" onPress={offer.onTake}>{offer.says}</Button>}
       {canUndo(state.context) && <Button className="link" isDisabled={!canPress && !isUndone} onPress={steps("undo")}>{isUndone ? "Undo another" : "Undo"}</Button>}
       {canRedo(state.context) && <Button className="link" onPress={steps("redo")}>Redo</Button>}
       <Button className="close" aria-label="Dismiss" onPress={() => setHidden(told)}><Close /></Button>
