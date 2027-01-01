@@ -1,6 +1,6 @@
 import { Result } from "effect"
 import type { DateValue } from "@internationalized/date"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { Button, Dialog, Heading, Input, Label, Modal, TextField, ToggleButton, ToggleButtonGroup } from "react-aria-components"
 import {
   beforeDeleting, changeTransaction, deleteTransaction, losesParts, openTransaction, recordTransaction, standsFor
@@ -90,6 +90,7 @@ const TransactionSheet = ({ account, household, onClose, onDelete, session, toda
     onClose()
   }
 
+  const fields = useRef<HTMLDivElement>(null)
   /** Lines the category above doesn't reach. */
   const ownLines = lines.filter((l) => l.category !== undefined && l.category !== typed.category)
   const other = typed.to === undefined ? undefined : findAccount(household.ledger, typed.to)
@@ -131,12 +132,12 @@ const TransactionSheet = ({ account, household, onClose, onDelete, session, toda
             </div>
           </>
         )}
-      <div className="fields">
+      <div ref={fields} className="fields">
         {!isTransfer && (
           <Picker
             label="Category" searches options={categoryOptions(household, first.category)} value={typed.category ?? nowhere}
             onPick={(id) => set({ category: id === nowhere ? undefined : id as CategoryId })}
-            {...(ownLines.length > 0 ? { hint: "For what isn't in a line, and lines set to As above" } : {})}
+            hint={ownLines.length > 0 ? "For what isn't in a line, and lines set to As above" : undefined}
           />
         )}
         <TextField value={typed.payee} onChange={(payee) => set({ payee })}>
@@ -146,10 +147,19 @@ const TransactionSheet = ({ account, household, onClose, onDelete, session, toda
           <Label>Note</Label><Input className="input" />
         </TextField>
       </div>
-      {!isTransfer && ownLines.length > 0 && typed.category !== first.category && (
-        <p className="hint">
+      {was && !isTransfer && ownLines.length > 0 && typed.category !== first.category && (
+        <p className="hint" role="status">
           {ownLines.length === 1 ? "1 line keeps a category of its own." : `${ownLines.length} lines keep categories of their own.`}{" "}
-          <Button className="link" onPress={() => setLines(lines.map((l) => ({ ...l, category: undefined })))}>Set every line to As above</Button>
+          <Button
+            className="link"
+            onPress={() => {
+              // Before this goes, since the sheet would send the keyboard back to its top.
+              fields.current?.querySelector("button")?.focus()
+              setLines(lines.map((l) => ({ ...l, category: undefined })))
+            }}
+          >
+            Set every line to As above
+          </Button>
         </p>
       )}
       {!isTransfer && (

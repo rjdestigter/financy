@@ -250,7 +250,6 @@ export const Window = ({ household, session, state }: {
           <HouseholdMenu household={household} session={session} state={state} />
         </div>
         {services.assistants && <AssistantQuestions desk={services.assistants.desk} household={household} />}
-        <Banner session={session} state={state} />
         <OpenSettings value={openSettings}>
         <OpenPrivacy value={() => { open("privacy"); whenFocusIsLost(() => document.getElementById("privacy-title")) }}>
         <OpenScheduled value={openScheduled}>
@@ -328,6 +327,7 @@ export const Window = ({ household, session, state }: {
         </OpenScheduled>
         </OpenPrivacy>
         </OpenSettings>
+        <Banner session={session} state={state} />
       </main>
       {paging && <DownloadPage account={paging} household={household} session={session} onClose={() => setPaging(undefined)} />}
       {isUpdated && <UpdateBalance account={isUpdated.account} balance={isUpdated.balance} session={session} onClose={() => setUpdating(undefined)} />}

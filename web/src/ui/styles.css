@@ -330,11 +330,14 @@ main:focus { outline: none; }
 
 /* What just happened */
 .banner { display: flex; align-items: flex-start; gap: 10px; margin: 8px 24px 8px; padding: 10px 14px; border-radius: 8px; background: var(--accSoft); }
-/* In the window it's over the page, where it's seen however far that's scrolled. What's under it can be scrolled clear of it. */
-.window > main > .banner:not(.asks) { position: fixed; z-index: 5; right: 24px; bottom: 16px; left: calc(250px + 24px); max-width: 560px; max-height: 40vh; margin: 0 auto; overflow-y: auto; box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); }
-.window > main:has(> .banner:not(.asks)) { scroll-padding-bottom: 96px; }
-/* Scheduled leaves that room in its own lists. */
-.window > main:has(> .banner:not(.asks)) > .page:not(:has(.scheduled)) { padding-bottom: 112px; }
+/* In the window it stays at the bottom, however far the page is scrolled. It comes after the page, so the page's end is never under it. */
+.window > main:has(> .banner:not(.asks)) { display: flex; flex-direction: column; scroll-padding-bottom: 96px; }
+.window > main:has(> .banner:not(.asks)) > * { flex: none; }
+.window > main:has(> .banner:not(.asks)) > .page { width: 100%; }
+.window > main > .banner:not(.asks) { position: sticky; z-index: 5; bottom: 16px; width: min(560px, calc(100% - 48px)); max-height: 40vh; margin: auto auto 16px; overflow-y: auto; box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); }
+/* Clear of what Plan keeps there while something is tried out. */
+.window > main:has(.trial) > .banner:not(.asks) { bottom: 140px; }
+.sheet .banner { position: sticky; bottom: 0; margin: 16px 0 0; box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); }
 .tip { padding: 4px 8px; border-radius: 6px; background: var(--ink); color: var(--bg); font-size: 12px; }
 .banner > svg { flex: none; margin-top: 2px; color: var(--acc); }
 .banner .message { flex: 1; white-space: pre-line; user-select: text; overflow-wrap: anywhere; }
@@ -646,7 +649,9 @@ main:focus { outline: none; }
   .sidebar-over .place { padding-right: 40px; }
   .sidebar-over .place-menu { right: 0; padding: 12px; }
   .window > main { overflow: visible; }
-  .window > main > .banner:not(.asks) { right: 12px; bottom: 12px; left: 12px; }
+  :root:has(.window > main > .banner:not(.asks)) { scroll-padding-bottom: 96px; }
+  .window > main:has(> .banner:not(.asks)) { min-height: 100dvh; }
+  .window > main > .banner:not(.asks) { bottom: 12px; width: calc(100% - 24px); margin-bottom: 12px; }
   .page { padding: 8px 16px 40px; }
   .register .amount { width: 96px; }
   .when { width: 80px; }
@@ -676,10 +681,14 @@ main:focus { outline: none; }
 
 /* Scheduled: the list and the item each scroll by themselves. */
 .window > main:has(.scheduled) { display: flex; position: relative; flex-direction: column; overflow: hidden; }
+/* Its lists scroll by themselves, so there's no end of the page for it to come after. */
+.window > main:has(.scheduled) > .banner:not(.asks) { position: absolute; right: 0; left: 0; margin: 0 auto; }
+.window > main:has(.scheduled) > .page { flex: 1; }
 .page:has(.scheduled) { flex: 1; width: 100%; max-width: none; min-height: 0; margin: 0; padding: 8px 0 0; }
 .scheduled { display: grid; grid-template-columns: 400px minmax(0, 1fr); height: 100%; border-top: 1px solid var(--line); }
 .scheduled-list, .scheduled-one { overflow-y: auto; min-height: 0; padding: 20px 24px 32px; }
 .scheduled-list { border-right: 1px solid var(--line); }
+.window > main:has(> .banner:not(.asks)) .scheduled-list { padding-bottom: 96px; }
 .scheduled-one { padding: 20px 32px 96px; }
 .scheduled-one:focus { outline: none; }
 .scheduled .stats { margin-top: 16px; }
@@ -745,6 +754,7 @@ main:focus { outline: none; }
 }
 @media (max-width: 760px) {
   .window > main:has(.scheduled) { display: block; overflow: visible; }
+  .window > main:has(.scheduled) > .banner:not(.asks) { position: fixed; }
   .scheduled { display: block; height: auto; }
   .scheduled-list { border-right: 0; }
   .scheduled-list, .scheduled-one { overflow: visible; padding: 16px 16px 96px; }

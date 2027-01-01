@@ -1,6 +1,6 @@
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
-import { choicesFor, dontSkip, markAsDone, moveThisOne, recordWhatsDue, skipThisOne } from "../src/application/dealing.ts"
+import { choicesFor, dontSkip, isEarly, markAsDone, moveThisOne, recordWhatsDue, skipThisOne } from "../src/application/dealing.ts"
 import { householdForecast } from "../src/application/household-forecast.ts"
 import { balanceAt, type Forecast, type ForecastItem } from "../src/contexts/forecast/index.ts"
 import { change, type Household } from "../src/contexts/household/index.ts"
@@ -26,6 +26,10 @@ const days = (f: Forecast, name: string) => f.items.filter((i) => i.name === nam
 const chequing = (dollars = 3000, asOf = "2026-12-06") => account("Chequing", dollars, asOf)
 
 describe("it went through", () => {
+  it("is early only before its day: not on it, and not once it's late", () => {
+    const chq = chequing(), h = home([chq], [bill("It", 90, on("2026-12-15"), chq)])
+    expect(["2026-12-14", "2026-12-15", "2026-12-16"].map((today) => isEarly(find(h, today, "It"), d(today)))).toEqual([true, false, false])
+  })
   const kinds: ReadonlyArray<readonly [name: string, verb: string, build: (a: Account, b: Account, loan: Account) => ScheduledItem]> = [
     ["a bill", "paid", (a) => bill("It", 90, on("2026-12-15"), a)],
     ["money in", "received", (a) => income("It", 90, on("2026-12-15"), a)],

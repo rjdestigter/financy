@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react"
+import { useSelector } from "@xstate/react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Button, Dialog, Heading, Modal, ToggleButton, ToggleButtonGroup } from "react-aria-components"
 import type { GroupView } from "../application/account-view.ts"
 import {
@@ -8,6 +9,8 @@ import { changeFrom, monthOf, type PeriodRow, type Side } from "../contexts/budg
 import type { Household } from "../contexts/household/index.ts"
 import { type AccountId, type Day, Days, type RowId } from "../shared-kernel/index.ts"
 import { DayField, fromDateValue, toDateValue } from "./amount-and-day.tsx"
+import { Banner } from "./banner.tsx"
+import { whenFocusIsLost } from "./focus.ts"
 import { Chevron } from "./icons.tsx"
 import { MoneyText } from "./money.tsx"
 import { Picker } from "./picker.tsx"
@@ -68,15 +71,18 @@ const Rows = ({ first, rows, ...table }: Omit<Table, "hasFolds" | "largest"> & {
 }
 
 /** What a row adds up, in the period or the one it's set against. */
-const RowList = ({ household, onClose, onEdit, row, side, today, w: { account, against, period } }: Pick<Table, "side" | "today" | "w"> & {
-  readonly household: Household; readonly row: PeriodRow; readonly onClose: () => void; readonly onEdit: (row: RowId) => void
+const RowList = ({ household, onClose, onEdit, row, session, side, today, w: { account, against, period } }: Pick<Table, "side" | "today" | "w"> & {
+  readonly household: Household; readonly session: Session; readonly row: PeriodRow; readonly onClose: () => void; readonly onEdit: (row: RowId) => void
 }) => {
   const [isThen, setThen] = useState(false), shown = isThen && against ? against : period
   const entries = useMemo(() => entriesOf(household, row, side, shown, account), [household, row, side, shown, account])
+  const state = useSelector(session, (s) => s), { notice, undo } = state.context, [atFirst] = useState({ notice, undo }), list = useRef<HTMLElement>(null)
+  // The one that was opened can be gone from here when its sheet closes.
+  useEffect(() => whenFocusIsLost(() => list.current), [entries])
   const trend = useMemo(() => (side === "out" ? trendOf(household, row, shown, today, account) : undefined), [household, row, side, shown, today, account]), names = new Map(household.ledger.accounts.map((a) => [a.id, a.name]))
   return (
     <Modal className="sheet wide went-list" isOpen isDismissable onOpenChange={(open) => !open && onClose()}>
-      <Dialog>
+      <Dialog ref={list}>
         <Heading slot="title">{row.name}</Heading>
         <p className="subtitle" role="status">{countWords(entries, shown)}</p>
         {against && (
@@ -99,6 +105,8 @@ const RowList = ({ household, onClose, onEdit, row, side, today, w: { account, a
           </ul>
         )}
         <div className="buttons"><Button className="button prominent" onPress={onClose}>Done</Button></div>
+        {/* What was done from here is said here: the window's own is out of reach under this. */}
+        {(undo !== atFirst.undo || notice !== atFirst.notice) && <Banner session={session} state={state} />}
       </Dialog>
     </Modal>
   )
@@ -184,7 +192,7 @@ export const WhereItWentScreen = ({ groups, household, onEdit, session, today }:
       </section>
       {shown && (
         <RowList
-          {...shown} w={w} household={household} today={today} onClose={() => setShown(undefined)}
+          {...shown} w={w} household={household} session={session} today={today} onClose={() => setShown(undefined)}
           onEdit={onEdit}
         />
       )}

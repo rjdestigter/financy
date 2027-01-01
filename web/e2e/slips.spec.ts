@@ -71,6 +71,7 @@ test("another category for a payment with lines says what it reaches, and can re
   await pick(page, sheet, /Category$/, "takeout", "Food › Takeout")
   await expect(sheet).toContainText("1 line keeps a category of its own.")
   await change.click()
+  await expect(sheet.getByRole("button", { name: /Category$/ })).toBeFocused()
   await sheet.getByRole("button", { name: "Save" }).click()
   await expect(row).toContainText("Takeout")
   await expect(row).not.toContainText("Groceries")
@@ -96,9 +97,43 @@ test("a payment opened from a category's list leads back to that list, where it 
   await page.getByRole("button", { name: "Subscriptions", exact: true }).click()
   const few = page.getByRole("dialog", { name: "Subscriptions" }), count = await few.getByRole("listitem").count()
   await few.getByRole("listitem").first().getByRole("button").click()
-  await pick(page, sheet, /Category$/, "gifts", "Gifts & donations")
-  await sheet.getByRole("button", { name: "Save" }).click()
-  await expect(few.getByRole("listitem")).toHaveCount(count - 1)
+  await page.keyboard.press("Escape")
+  // The keyboard stays in it, each time.
+  for (const gone of [1, 2]) {
+    await few.getByRole("listitem").first().getByRole("button").click()
+    await pick(page, sheet, /Category$/, "gifts", "Gifts & donations")
+    await sheet.getByRole("button", { name: "Save" }).click()
+    await expect(few.getByRole("listitem")).toHaveCount(count - gone)
+    await expect(few).toBeFocused()
+    await expect(few.getByRole("button", { name: "Undo" })).toBeInViewport({ ratio: 1 })
+  }
   await page.keyboard.press("Escape")
   await expect(few).toHaveCount(0)
+})
+
+test("a payment that's due is marked by one press", async ({ page }) => {
+  await open(page, "Cash flow")
+  await page.goto("/?today=2026-12-20")
+  await page.getByRole("button", { name: "Cash flow", exact: true }).click()
+  await page.getByRole("button", { name: "Mark Enmax as paid" }).first().click()
+  await expect(banner(page)).toContainText("Marked Enmax as paid")
+})
+
+test("what just happened is clear of what Plan asks while something is tried out", async ({ page }) => {
+  await open(page, "Cash flow")
+  await page.locator("tr.expected").filter({ hasText: "Enmax" }).first().getByRole("button", { name: "Enmax, " }).click()
+  await page.getByRole("menuitem", { name: "Skip this one" }).click()
+  await page.getByRole("button", { name: "Plan", exact: true }).click()
+  await page.getByRole("button", { name: "Find the Most I Can Spend" }).click()
+  const trial = page.locator(".trial")
+  await expect(trial).toBeVisible()
+  for (const width of [1360, 900, 800]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.locator(".window > main").evaluate((m) => {
+      m.scrollTo(0, 300)
+      scrollTo(0, 300)
+    })
+    const [over, under] = [await banner(page).boundingBox(), await trial.boundingBox()]
+    expect(over!.y + over!.height, `at ${width}`).toBeLessThanOrEqual(under!.y)
+  }
 })
