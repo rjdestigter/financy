@@ -1,6 +1,6 @@
 import { type CategoryId, type Cents, type Day, Money, type RowId } from "../../shared-kernel/index.ts"
-import { type AccountPosting, accountPostings, filedAs, type Posting, postingFor, type RecordedEntry, type RowPart } from "./entry.ts"
-import { isImported, withoutOtherSide } from "./ledger.ts"
+import { type AccountPosting, accountPostings, filedAs, isImported, type Posting, postingFor, type RecordedEntry, type RowPart } from "./entry.ts"
+import { withoutOtherSide } from "./ledger.ts"
 import { type RegisterRow, registerRows } from "./register.ts"
 
 /* What an entry becomes once a bank's statement shows it. */

@@ -1,7 +1,7 @@
 import { type AccountId, type CategoryId, type Cents, type Day, type EntryId, Money, remembered, type RowId, type ScheduledItemId } from "../../shared-kernel/index.ts"
 import type { Account } from "./account.ts"
 import type { Ledger } from "./ledger.ts"
-import { accountPostings, type AccountPosting, type Line, type Posting, type RecordedEntry, type RowPart } from "./entry.ts"
+import { accountPostings, type AccountPosting, isImported, type Line, type Posting, type RecordedEntry, type RowPart } from "./entry.ts"
 
 /** A row of an account's register: one account's side of an entry, read the way its statement shows it. */
 export interface RegisterRow {
@@ -73,6 +73,21 @@ export const departuresOf = remembered((ledger: Ledger): ReadonlyMap<EntryId, Ro
   new Map([...Map.groupBy(register(ledger).filter((r) => r.isMove), (r) => r.entry)].flatMap(([entry, rows]) =>
     (rows.length < 2 ? [] : [[entry, rows.reduce((so, r) => (r.amount < so.amount ? r : so)).row] as const]))))
 
+/**
+ * The rows with each account's of one day in the order its bank has them, as far as that's known: where someone put them,
+ * and the rest as recorded. What no statement has shown yet comes after what one has, unless it was put before it, so the
+ * balances up to there are the bank's.
+ */
+export const inDayOrder = (rows: ReadonlyArray<RegisterRow>): ReadonlyArray<RegisterRow> =>
+  [...Map.groupBy(rows, (r) => `${r.account}|${r.day}`).values()].flatMap((all) => {
+    const at = ({ day, posting: { place } }: RegisterRow) => (place?.day === day ? place.at : undefined)
+    const put = all.filter((r) => at(r) !== undefined).toSorted((a, b) => at(a)! - at(b)!), rest = all.filter((r) => at(r) === undefined)
+    const seen = put.findLastIndex((r) => isImported(r.posting)) + 1
+    return [
+      ...put.slice(0, seen), ...rest.filter((r) => isImported(r.posting)), ...put.slice(seen), ...rest.filter((r) => !isImported(r.posting))
+    ]
+  })
+
 /** One thing that changed an account's balance, and the balance after it. */
 export type StatementLine =
   & { readonly day: Day; readonly amount: Cents; readonly balance: Cents }
@@ -88,14 +103,12 @@ type WithoutBalance<T> = T extends unknown ? Omit<T, "balance"> : never
 
 /** An account's lines, oldest first, each with the balance after it. The opening is the first. */
 export const statement = (ledger: Ledger, account: AccountId): ReadonlyArray<StatementLine> => {
-  const lines = ledger.entries.flatMap((e): ReadonlyArray<WithoutBalance<StatementLine>> =>
-    e.kind === "recorded"
-      ? registerRows(e).filter((r) => r.account === account).map((row) => ({ kind: "row", row, day: row.day, amount: row.amount }))
-      // A balance that agreed changed nothing.
-      : e.account === account && !(e.kind === "adjustment" && e.amount === 0)
-      ? [{ kind: e.kind, id: e.id, day: e.day, amount: e.amount }]
-      : []
-  )
+  const lines: ReadonlyArray<WithoutBalance<StatementLine>> = [
+    // A balance that agreed changed nothing.
+    ...ledger.entries.flatMap((e) => (e.kind === "recorded" || e.account !== account || (e.kind === "adjustment" && e.amount === 0)
+      ? [] : [{ kind: e.kind, id: e.id, day: e.day, amount: e.amount }])),
+    ...inDayOrder(register(ledger).filter((r) => r.account === account)).map((row) => ({ kind: "row" as const, row, day: row.day, amount: row.amount }))
+  ]
   const place = { opening: 0, row: 1, adjustment: 2 } as const
   let balance = Money.zero
   return lines

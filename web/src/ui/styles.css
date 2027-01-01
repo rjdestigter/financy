@@ -206,6 +206,14 @@ h2 { font-size: 15px; font-weight: 600; }
 .flow .words > .name, .flow .words > span:first-child { font-weight: 500; }
 .flow .open { font-weight: 500; text-align: left; border-radius: 4px; }
 .flow td button.open[data-hovered] { text-decoration: underline; }
+.flow .past.over td { background: var(--accSoft); box-shadow: inset 0 1.5px var(--acc), inset 0 -1.5px var(--acc); }
+.flow .past .when { position: relative; }
+.flow .move-by { position: absolute; left: -18px; top: calc(50% - 14px); padding: 8px 3px; line-height: 0; color: var(--mute); cursor: grab; opacity: 0.55; }
+/* What's dragged by is beside the table, so the month that stays at the top covers it too. */
+.flow .month th:first-child { box-shadow: -20px 0 0 var(--bg); }
+.flow .past:hover .move-by { opacity: 1; }
+@media (pointer: coarse) { .flow .move-by { display: none; } }
+.flow .today .detail { margin-left: 8px; font-weight: 400; }
 .flow .part td { height: 30px; border-top: 0; }
 .flow .part .what { padding-left: 18px; }
 .flow .part .words > span:first-child { font-weight: 400; }

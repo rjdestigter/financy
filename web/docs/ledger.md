@@ -28,6 +28,17 @@ People also know balances: a statement says $2,000.00 on 10 December. That can d
 
 `tests/ledger.test.ts` checks this against the rule in the specification, for random rows and balances in random order.
 
+## The order within a day
+
+A bank posts one day's transactions in an order of its own, and the balance after each only agrees in that order. An
+account's rows of a day come in this one:
+
+1. where someone put them. The side of the entry in that account says so, as its `place`, with the day it's for. So a move
+   can have another place in its other account, and a row that gets another day goes back to where it would be;
+2. the rest as recorded, with what no statement has shown yet after what one has, unless someone put it earlier.
+
+The day's end is the same in any order, so no other balance depends on it.
+
 ## From a version 5 file
 
 Version 5 has one signed transaction per account and a balance with a date. It's translated once, on opening:

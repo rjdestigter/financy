@@ -1,7 +1,7 @@
 import { balanceAt, type Forecast, type ForecastItem, itemsFor, type LowPoint, lowPoint } from "../contexts/forecast/index.ts"
 import type { Household } from "../contexts/household/index.ts"
 import {
-  type Account, type Category, categoryPath, findAccount, isCash, isImported, lineage, type RateScenario, register, type RegisterRow, type RowPart, runsLow, statement
+  type Account, balanceOn, type Category, categoryPath, findAccount, isCash, isImported, lineage, type RateScenario, register, type RegisterRow, type RowPart, runsLow, statement
 } from "../contexts/ledger/index.ts"
 import { type AccountId, type CategoryId, type Cents, type Day, Days, Money, type RowId } from "../shared-kernel/index.ts"
 import { colourKey } from "./colour.ts"
@@ -71,6 +71,8 @@ export interface PastRow extends Shown {
   readonly parts: ReadonlyArray<ShownPart>
   /** Named when several accounts are shown. */
   readonly accountName: string | undefined
+  /** Whether it can go before or after another of its day. Missing when it's the only one, or when the list isn't all there is. */
+  readonly canMove?: { readonly up: boolean; readonly down: boolean }
   /** What the other side moved, for a transfer shown once. */
   readonly otherAmount: Cents
 }
@@ -119,6 +121,8 @@ export interface CashFlow {
   /** Oldest first. */
   readonly months: ReadonlyArray<CashFlowMonth>
   readonly balance: Cents | undefined
+  /** The balance without what's due by today and hasn't been recorded, which is the one a bank shows. Missing when nothing is. */
+  readonly beforeDue: Cents | undefined
   /** Earlier ones that fit, and the first day of them. */
   readonly older: { readonly count: number; readonly since: Day } | undefined
   /** The categories something here is under, to pick from. */
@@ -225,10 +229,15 @@ const pastOf = (h: Household, { account: id, filter, from, showsTransfers }: Cas
   const account = id && findAccount(h.ledger, id)
   if (account) {
     const isLow = isLowIn(account), isPlain = !isFilterOn(filter)
-    return statement(h.ledger, account.id).filter((l) => l.day <= today).flatMap((l): ReadonlyArray<PastRow> => {
+    const lines = statement(h.ledger, account.id).filter((l) => l.day <= today)
+    const canMove = (i: number): Pick<PastRow, "canMove"> => {
+      const isMate = (x: number) => lines[x]?.kind === "row" && lines[x].day === lines[i]!.day, up = isMate(i - 1), down = isMate(i + 1)
+      return isPlain && showsTransfers && (up || down) ? { canMove: { up, down } } : {}
+    }
+    return lines.flatMap((l, i): ReadonlyArray<PastRow> => {
       if (l.kind === "row") {
         const fits = l.row.isMove && !showsTransfers ? undefined : fit(l.row)
-        return fits ? [past(l.row, fits, others.get(l.row.row), l.balance, isLow(l.balance))] : []
+        return fits ? [{ ...past(l.row, fits, others.get(l.row.row), l.balance, isLow(l.balance)), ...canMove(i) }] : []
       }
       return !isPlain ? [] : [{
         kind: "past", key: `${l.kind}|${l.id}`, row: undefined, day: l.day, needsCategory: false, isImported: false, isWarning: false,
@@ -262,11 +271,14 @@ export const lateWords = (i: ForecastItem): string | undefined =>
 
 const aheadOf = (h: Household, f: Forecast, account: Account, { showsTransfers, through }: CashFlowChoices, today: Day): ReadonlyArray<AheadRow> => {
   const { colour } = describing(h), isLow = isLowIn(account)
+  const all = itemsFor(f, account.id), due = all.filter((i) => i.item.day <= today)
+  // Today's go on one by one from what's recorded, so the list can be held against the bank's. A later day's order isn't known.
+  const sofar = new Map(due.map(({ item }, i) => [item, Money.subtract(balanceAt(f, account.id, today) ?? Money.zero, Money.sum(due.slice(i + 1).map((x) => x.amount)))]))
   const row = (isSkipped: boolean) => ({ amount, item }: { readonly amount: Cents; readonly item: ForecastItem }): AheadRow => {
-    const balance = isSkipped ? undefined : balanceAt(f, account.id, item.day)
+    const ends = isSkipped ? undefined : balanceAt(f, account.id, item.day), balance = isSkipped ? undefined : sofar.get(item) ?? ends
     return {
       // Two alike on one day have the same id; the list tells them apart by place.
-      kind: "ahead", key: `${isSkipped ? "skipped|" : ""}${item.id}`, day: item.day, name: item.name, item, isSkipped, amount, balance, isLow: isLow(balance),
+      kind: "ahead", key: `${isSkipped ? "skipped|" : ""}${item.id}`, day: item.day, name: item.name, item, isSkipped, amount, balance, isLow: isLow(ends),
       detail: joined(isSkipped ? "Skipped" : undefined, item.detail, lateWords(item), item.movedReason), isWarning: item.isLate,
       choices: isSkipped ? { canSkip: false } : choicesFor(h, item, today),
       colour: colour(item.category, item.isTransfer),
@@ -276,7 +288,7 @@ const aheadOf = (h: Household, f: Forecast, account: Account, { showsTransfers, 
   }
   const isShown = (i: { readonly item: ForecastItem }): boolean => i.item.day <= through && (showsTransfers || !i.item.isTransfer)
   return [
-    ...itemsFor(f, account.id).filter(isShown).map(row(false)),
+    ...all.filter(isShown).map(row(false)),
     ...itemsFor({ ...f, items: f.skipped }, account.id).filter(isShown).map(row(true))
   ].toSorted((a, b) => a.day - b.day || Number(a.isSkipped) - Number(b.isSkipped))
 }
@@ -372,7 +384,7 @@ export const cashFlow = (h: Household, choices: CashFlowChoices, today: Day): Ca
   const older = first && { count: before.length, since: first.day }
   const shared = { account, older, isFiltered, categories: categoriesIn(h, account?.id, choices.filter.category) }
   if (!account) {
-    return { ...shared, stats: [], months: monthsOf(past, [], today, isFiltered, () => undefined), balance: undefined, notCounted: [], shortDays: [] }
+    return { ...shared, stats: [], months: monthsOf(past, [], today, isFiltered, () => undefined), balance: undefined, beforeDue: undefined, notCounted: [], shortDays: [] }
   }
   const f = outlook(h, today), lines = statement(h.ledger, account.id)
   const low = isCash(account) ? lowPoint(f, account.id, choices.through - today, account.lowBalanceAlert) : undefined
@@ -382,6 +394,7 @@ export const cashFlow = (h: Household, choices: CashFlowChoices, today: Day): Ca
     months: monthsOf(past, aheadOf(h, f, account, choices, today), today, isFiltered, (last) =>
       last < today ? lines.findLast((l) => l.day <= last)?.balance : balanceAt(f, account.id, Days.earliest(last, choices.through))),
     balance: balanceAt(f, account.id, today),
+    beforeDue: itemsFor(f, account.id).some((i) => i.item.day <= today) ? balanceOn(h.ledger, account.id, today) : undefined,
     notCounted: notCounted(h),
     shortDays: f.shortDays.filter((d) => d <= choices.through)
   }

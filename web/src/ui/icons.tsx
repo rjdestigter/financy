@@ -14,6 +14,8 @@ export const Clock = icon(<><circle cx="8" cy="8" r="6" /><path d="M8 4.8V8l2.2 
 export const Close = icon(<path d="m4 4 8 8M12 4l-8 8" />, 11)
 export const Chevron = icon(<path d="m6 4 4 4-4 4" />, 11)
 export const More = icon(<><circle cx="3.5" cy="8" r=".8" fill="currentColor" /><circle cx="8" cy="8" r=".8" fill="currentColor" /><circle cx="12.5" cy="8" r=".8" fill="currentColor" /></>, 16)
+/** What something is dragged by. */
+export const Grip = icon(<><circle cx="6" cy="4" r=".8" fill="currentColor" /><circle cx="6" cy="8" r=".8" fill="currentColor" /><circle cx="6" cy="12" r=".8" fill="currentColor" /><circle cx="10" cy="4" r=".8" fill="currentColor" /><circle cx="10" cy="8" r=".8" fill="currentColor" /><circle cx="10" cy="12" r=".8" fill="currentColor" /></>, 12)
 /** What opens the screens and accounts where there's no room to keep them in sight. */
 export const Stacked = icon(<path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" />, 16)
 export const Grid = icon(<><rect x="2" y="2" width="5" height="5" rx="1" /><rect x="9" y="2" width="5" height="5" rx="1" /><rect x="2" y="9" width="5" height="5" rx="1" /><rect x="9" y="9" width="5" height="5" rx="1" /></>)

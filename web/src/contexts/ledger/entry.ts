@@ -92,6 +92,8 @@ export const AccountPosting = Schema.Struct({
   isEstimated: opt(Schema.Literal(true)),
   /** Someone wrote its lines, or changed what a receipt gave it, so no receipt takes their place by itself. */
   hasOwnLines: opt(Schema.Literal(true)),
+  /** Where someone put it among its account's rows of a day. It says nothing once the row is on another day. */
+  place: opt(Schema.Struct({ day: Day, at: Schema.Int })),
   /** Import couldn't file it. */
   needsReview: opt(Schema.Boolean),
   /** Filed by a payee rule and not looked at yet. */
@@ -103,6 +105,9 @@ export const AccountPosting = Schema.Struct({
 }).check(Schema.makeFilter((p: { readonly amount: Cents; readonly parts?: ReadonlyArray<RowPart> }) =>
   partsAddUp(p) || "the parts of a payment should add up to it"))
 export type AccountPosting = typeof AccountPosting.Type
+
+/** From a statement, so importing that again would bring it back. */
+export const isImported = ({ bank }: AccountPosting): boolean => bank?.fingerprint !== undefined
 
 /** Spending (positive) or income (negative) under a category. */
 export const CategoryPosting = Schema.Struct({

@@ -6,13 +6,15 @@ import {
 import { spendingLines } from "../application/budget/forecast-lines.ts"
 import type { Screen } from "../application/arrangement.ts"
 import { outlook } from "../application/household-forecast.ts"
+import { moveWithinDay } from "../application/day-order.ts"
 import { fileUnder } from "../application/review.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { categoryPath, takesTypedIn } from "../contexts/ledger/index.ts"
 import { type AccountId, type CategoryId, type Day, Days, Money, type RowId } from "../shared-kernel/index.ts"
 import { dotColour } from "./category-colour.ts"
 import { dealNow, MarkButton, RowMenu } from "./dealing.tsx"
-import { Chevron, More } from "./icons.tsx"
+import { startDrag, useDrops } from "./drops.ts"
+import { Chevron, Grip, More } from "./icons.tsx"
 import { MoneyText } from "./money.tsx"
 import { noneNamed, Picker, Searched } from "./picker.tsx"
 import { learnsRules } from "./learns-rules.ts"
@@ -118,12 +120,36 @@ const ChooseCategory = ({ household, row, session }: Dealing & { readonly row: R
 
 const Past = ({ dealing, onDelete, onEdit, onOpenDay, row }: Asking & { readonly row: PastRow; readonly dealing: Dealing }) => {
   const [open, setOpen] = useState(false)
-  const id = row.row, when = Days.shortDate(row.day)
+  const id = row.row, when = Days.shortDate(row.day), { canMove } = row, { household, session } = dealing
+  const move = (moved: RowId, to: RowId | -1 | 1) => {
+    const dealt = moveWithinDay(household, moved, to)
+    if (dealt) dealNow(session, dealt)
+  }
+  // Only those of its own day can be dropped on it.
+  const kind = `transaction-${row.day}`
+  const [isOver, dropped] = useDrops(canMove && id !== undefined ? [{ kind, onDropped: (from) => move(from as RowId, id) }] : [])
   return (
     <>
-      <tr className="past">
+      <tr className={isOver ? "past over" : "past"} {...dropped}>
         <Cells
-          row={row} date={when}
+          row={row}
+          date={canMove && id !== undefined
+            ? (
+              <>
+                {when}
+                <span
+                  className="move-by" aria-hidden="true" title={`Drag to put ${when} in your bank's order`} draggable
+                  onDragStart={(e) => {
+                    const line = e.currentTarget.closest("tr")
+                    if (line) e.dataTransfer.setDragImage(line, 0, line.offsetHeight / 2)
+                    startDrag(e, kind, id)
+                  }}
+                >
+                  <Grip />
+                </span>
+              </>
+            )
+            : when}
           name={id === undefined ? row.name : <Button className="open" onPress={() => onEdit(id)}>{row.name}</Button>}
           detail={
             <>
@@ -141,6 +167,13 @@ const Past = ({ dealing, onDelete, onEdit, onOpenDay, row }: Asking & { readonly
                 <Menu>
                   <MenuItem onAction={() => onEdit(id)}>{row.isImported ? "Edit description and category…" : "Edit…"}</MenuItem>
                   <MenuItem onAction={() => onOpenDay(row.day)}>Show {when} in Calendar</MenuItem>
+                  {canMove && (
+                    <>
+                      <Separator className="separator" />
+                      <MenuItem isDisabled={!canMove.up} onAction={() => move(id, -1)}>Move up within {when}</MenuItem>
+                      <MenuItem isDisabled={!canMove.down} onAction={() => move(id, 1)}>Move down within {when}</MenuItem>
+                    </>
+                  )}
                   <Separator className="separator" />
                   <MenuItem onAction={() => onDelete(id)}>Delete…</MenuItem>
                 </Menu>
@@ -176,9 +209,10 @@ const Expected = ({ dealing, onOpenDay, row }: Pick<Asking, "onOpenDay"> & { rea
 
 // ── Months ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const Month = ({ balance, dealing, isOpen, month, onToggle, showsAhead, ...asking }: Asking & {
+const Month = ({ balance, beforeDue, dealing, isOpen, month, onToggle, showsAhead, ...asking }: Asking & {
   readonly month: CashFlowMonth; readonly isOpen: boolean; readonly onToggle: () => void; readonly dealing: Dealing
   readonly balance: CashFlow["balance"]
+  readonly beforeDue: CashFlow["beforeDue"]
   /** For one account: its balances, and what's still to come. */
   readonly showsAhead: boolean
 }) => {
@@ -199,7 +233,9 @@ const Month = ({ balance, dealing, isOpen, month, onToggle, showsAhead, ...askin
       {isOpen && month.past.map((r) => <Past key={r.key} row={r} dealing={dealing} {...asking} />)}
       {isNow && (
         <tr className="today">
-          <th colSpan={3} scope="row"><Button className="open" onPress={() => asking.onOpenDay(dealing.today)}>Today · {Days.shortDate(dealing.today)}</Button></th>
+          <th colSpan={3} scope="row"><Button className="open" onPress={() => asking.onOpenDay(dealing.today)}>Today · {Days.shortDate(dealing.today)}</Button>
+            {beforeDue !== undefined && <span className="detail">{Money.formatMoney(beforeDue)} before what's due and not recorded yet</span>}
+          </th>
           <td className="amount">{balance !== undefined && Money.formatMoney(balance)}</td><td />
         </tr>
       )}
@@ -342,7 +378,7 @@ export const CashFlowScreen = ({ account, onOpen, onOpenDay, onPickAccount, onUp
             <Fragment key={m.start}>
               <Month
                 month={m} isOpen={isOpen(m)} onToggle={() => setToggled((now) => new Map(now).set(m.start, !isOpen(m)))} dealing={dealing}
-                balance={view.balance} showsAhead={view.account !== undefined} onEdit={onEdit} onDelete={onDelete} onOpenDay={onOpenDay}
+                balance={view.balance} beforeDue={view.beforeDue} showsAhead={view.account !== undefined} onEdit={onEdit} onDelete={onDelete} onOpenDay={onOpenDay}
               />
             </Fragment>
           ))}
