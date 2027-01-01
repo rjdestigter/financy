@@ -26,6 +26,9 @@ const accents = /(?<=[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]\p{M}*
 /** Lower case and without accents, so "Café" and "CAFE" are both "cafe". A sigma that ends a word is written another way, and is the same letter. */
 export const fold = (text: string): string => text.normalize("NFD").replace(accents, "").normalize("NFC").toLowerCase().replaceAll("ς", "σ")
 
+/** Whether every word typed is somewhere in the name, whatever its capitals and accents. Nothing typed is in every name. */
+export const isNamed = (name: string, typed: string): boolean => fold(typed).split(/\s+/).every((w) => fold(name).includes(w))
+
 /** What there is to find in each, latest first. Within a day the one recorded last comes first. */
 const texts = remembered((ledger: Ledger) => register(ledger).map((row, i) => ({
   row, i, own: fold([row.payee, row.memo, row.posting.bank?.description ?? ""].join("\n")),

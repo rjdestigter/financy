@@ -106,6 +106,9 @@ const stillExpected = (h: Household, shown: ForecastItem, today: Day) => {
 }
 const goneSince = () => refuse("That payment isn't expected any more.")
 
+/** Not due yet, so marking it may well be a slip. */
+export const isEarly = (item: ForecastItem, today: Day): boolean => !item.isLate && item.day > today
+
 /** Records that a payment went through, for what was expected or for what it came to. Money moves nowhere. */
 export const markAsDone = (
   h: Household, shown: ForecastItem, today: Day, fresh: Fresh, really: { readonly amount?: Cents; readonly day?: Day } = {}

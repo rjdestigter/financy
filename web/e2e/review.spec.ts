@@ -124,3 +124,15 @@ test("rules are typed, changed and removed, and learning can be turned off", asy
   await expect(banner(page)).toHaveText("Filed BOOK NOOK as Groceries.")
   await expect(rules).toHaveCount(before)
 })
+
+test("filing by mouse finds a category by any part of its name", async ({ page }) => {
+  await bring(page, ...three)
+  await named(page, "KIOSK").getByRole("button", { name: /^File as/ }).click()
+  await page.keyboard.type("groczzz")
+  await expect(page.getByText("Nothing has that in its name.")).toBeVisible()
+  for (const _ of "zzz") await page.keyboard.press("Backspace")
+  await expect(page.getByRole("menuitem")).toHaveText(["Food › Groceries"])
+  await page.keyboard.press("ArrowDown")
+  await page.keyboard.press("Enter")
+  await expect(banner(page)).toContainText("Filed KIOSK as Groceries.")
+})

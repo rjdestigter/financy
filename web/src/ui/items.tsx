@@ -94,7 +94,7 @@ const Details = ({ household, onEdit, onGone, onMerged, row: { history, item }, 
       <TextInPlace label="Name" value={item.name} onSave={(typed) => send(session, renameItem(household, item.id, typed))} />
       <div>
         <Picker
-          label="Category" value={item.categoryID ?? nowhere} options={categoryOptions(household, item.categoryID, "None")}
+          label="Category" searches value={item.categoryID ?? nowhere} options={categoryOptions(household, item.categoryID, "None")}
           onPick={(id) => dealNow(session, fileItem(household, item.id, id === nowhere ? undefined : id as CategoryId))}
         />
         <span className="hint">For its lines that don't have one</span>
@@ -263,7 +263,7 @@ export const ItemsScreen = ({ household, onEdit, session, today }: Shared & { re
         <span className="together"><Button className="button prominent" onPress={() => openNow(add(search, undefined), true)}>Add an item</Button></span>
       </div>
       <div className="controls">
-        <Picker label="Category" hidesLabel options={here.categories} value={here.category} onPick={setCategory} />
+        <Picker label="Category" hidesLabel searches options={here.categories} value={here.category} onPick={setCategory} />
         <ToggleButtonGroup
           className="segments" aria-label="Order" selectionMode="single" disallowEmptySelection selectedKeys={[order]}
           onSelectionChange={(keys) => setOrder((now) => orders.find((o) => keys.has(o.id))?.id ?? now)}

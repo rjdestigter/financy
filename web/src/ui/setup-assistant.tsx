@@ -9,7 +9,7 @@ import { balanceOn, isImported, register } from "../contexts/ledger/index.ts"
 import type { AccountId } from "../shared-kernel/index.ts"
 import { AssistantQuestions } from "./assistant-questions.tsx"
 import { PresenceLine, usePresence, WhatTheyMay } from "./assistants.tsx"
-import { Banner } from "./banner.tsx"
+import { Banner, usePutAway } from "./banner.tsx"
 import { ConnectSheet } from "./connect-sheet.tsx"
 import { dealNow } from "./dealing.tsx"
 import { type AssistantsHere, type Session, type SessionSnapshot, useServices, useToday } from "./services.ts"
@@ -88,6 +88,7 @@ export const SetupWithAssistant = ({ assistants, household, onWizard, session, s
   readonly onWizard: (at: "welcome" | "accounts") => void
 }) => {
   const { fresh } = useServices(), today = useToday(), page = useRef<HTMLElement>(null)
+  const putAway = usePutAway()
   const [step, setStep] = useState<Step>("assistant")
   const [looked, setLooked] = useState<ReadonlyArray<Looked>>([])
   const [said, setSaid] = useState<ReadonlyMap<AccountId, Pick<AccountSaid, "paidFrom" | "payment">>>(new Map())
@@ -127,7 +128,7 @@ export const SetupWithAssistant = ({ assistants, household, onWizard, session, s
       </SetupRail>
       <main ref={page}>
         <AssistantQuestions desk={assistants.desk} household={household} />
-        <Banner session={session} state={state} />
+        <Banner session={session} state={state} putAway={putAway} />
         <div className="setup-page">
           {step === "assistant"
             ? (

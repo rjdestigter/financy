@@ -119,7 +119,7 @@ const Rule = ({ household, n, onGone, rule, session }: Ruling & { readonly rule:
         onSave={(typed) => change({ contains: textsTyped(typed, rule) })}
       />
       <Picker
-        label="File it as" hidesLabel options={[none!, { id: transfer, name: "Transfer between my accounts" }, ...categories]}
+        label="File it as" hidesLabel searches options={[none!, { id: transfer, name: "Transfer between my accounts" }, ...categories]}
         value={rule.isTransfer ? transfer : rule.categoryID ?? unchosen} onPick={place}
       />
       <Button

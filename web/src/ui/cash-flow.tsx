@@ -5,17 +5,16 @@ import {
 } from "../application/cash-flow.ts"
 import { spendingLines } from "../application/budget/forecast-lines.ts"
 import type { Screen } from "../application/arrangement.ts"
-import { markAsDone } from "../application/dealing.ts"
 import { outlook } from "../application/household-forecast.ts"
 import { fileUnder } from "../application/review.ts"
 import type { Household } from "../contexts/household/index.ts"
-import { takesTypedIn } from "../contexts/ledger/index.ts"
+import { categoryPath, takesTypedIn } from "../contexts/ledger/index.ts"
 import { type AccountId, type CategoryId, type Day, Days, Money, type RowId } from "../shared-kernel/index.ts"
 import { dotColour } from "./category-colour.ts"
-import { dealNow, RowMenu } from "./dealing.tsx"
-import { Check, Chevron, More } from "./icons.tsx"
+import { dealNow, MarkButton, RowMenu } from "./dealing.tsx"
+import { Chevron, More } from "./icons.tsx"
 import { MoneyText } from "./money.tsx"
-import { Picker } from "./picker.tsx"
+import { noneNamed, Picker, Searched } from "./picker.tsx"
 import { learnsRules } from "./learns-rules.ts"
 import { type Session, useServices } from "./services.ts"
 import { useTransactions } from "./transaction-sheet.tsx"
@@ -61,7 +60,7 @@ const Filters = ({ categories, filter, onChange }: {
 }) => (
   <div className="controls" role="group" aria-label="Filters, for what's already happened">
     <Picker
-      label="Category" hidesLabel value={filter.category ?? anyCategory}
+      label="Category" hidesLabel searches value={filter.category ?? anyCategory}
       options={[{ id: anyCategory, name: "All categories" }, { id: "none", name: "No category" }, ...categories.map((c) => ({ id: c.id as string, name: c.name }))]}
       onPick={(id) => onChange({ ...filter, category: id === anyCategory ? undefined : id as CategoryId | "none" })}
     />
@@ -97,17 +96,20 @@ const Cells = ({ children, date, detail, name, row }: {
 )
 
 const ChooseCategory = ({ household, row, session }: Dealing & { readonly row: RowId }) => {
-  const { fresh, preferences } = useServices()
+  const { fresh, preferences } = useServices(), path = categoryPath(household.ledger.categories)
   return (
     <MenuTrigger>
       <Button className="link">Choose category</Button>
       <Popover className="popover list">
-        <Menu
-          items={household.ledger.categories.filter((c) => !c.archived && c.kind === "top" || c.kind === "inside" && !c.archived)}
-          onAction={(id) => dealNow(session, fileUnder(household, row, id as CategoryId, fresh(), { learns: learnsRules(preferences) }))}
-        >
-          {(c) => <MenuItem id={c.id} textValue={c.name} className={c.kind}>{c.name}</MenuItem>}
-        </Menu>
+        <Searched label="Find a category">
+          <Menu
+            renderEmptyState={noneNamed}
+            items={household.ledger.categories.filter((c) => !c.archived && c.kind === "top" || c.kind === "inside" && !c.archived)}
+            onAction={(id) => dealNow(session, fileUnder(household, row, id as CategoryId, fresh(), { learns: learnsRules(preferences) }))}
+          >
+            {(c) => <MenuItem id={c.id} textValue={path(c.id)} className={c.kind}>{c.name}</MenuItem>}
+          </Menu>
+        </Searched>
       </Popover>
     </MenuTrigger>
   )
@@ -158,17 +160,12 @@ const Past = ({ dealing, onDelete, onEdit, onOpenDay, row }: Asking & { readonly
 }
 
 const Expected = ({ dealing, onOpenDay, row }: Pick<Asking, "onOpenDay"> & { readonly row: AheadRow; readonly dealing: Dealing }) => {
-  const { household, session, today } = dealing, { fresh } = useServices(), { mark } = row.choices
+  const { mark } = row.choices
   return (
     <tr className={row.isSkipped ? "expected skipped" : "expected"}>
       <Cells row={row} date={Days.shortDate(row.day)} name={row.name} detail={row.detail}>
         {mark && (
-          <Button
-            className="button icon plain" aria-label={`Mark ${row.name} as ${mark}`}
-            onPress={() => dealNow(session, markAsDone(household, row.item, today, fresh()))}
-          >
-            <Check />
-          </Button>
+          <MarkButton {...dealing} item={row.item} verb={mark} />
         )}
         <RowMenu coming={row} {...dealing} links={[{ name: `Show ${Days.shortDate(row.day)} in Calendar`, onOpen: () => onOpenDay(row.day) }]} />
       </Cells>

@@ -185,7 +185,7 @@ const AddingCategory = ({ b, close, household, session, today }: Budgeting & { r
       {choices.length > 0 && (
         <div className="fields one">
           <Picker
-            label="Category" value={picked} onPick={setPicked}
+            label="Category" searches value={picked} onPick={setPicked}
             options={[{ id: newOne, name: "New category" }, ...(["Sharing a plan", "Under Bills and fixed", "Under Set aside"] as const).flatMap((under) => choices.filter((c) => c.under === under).map((c) => ({ id: c.category as string, name: c.path, under })))]}
           />
         </div>

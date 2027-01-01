@@ -42,7 +42,7 @@ import { ScheduledScreen } from "./scheduled.tsx"
 import { Sidebar } from "./sidebar.tsx"
 import { SidebarPlace } from "./sidebar-place.tsx"
 import { DownloadPage, pageChoices } from "./statements.tsx"
-import { Banner } from "./banner.tsx"
+import { Banner, usePutAway } from "./banner.tsx"
 import { ActivityScreen } from "./activity.tsx"
 import { AssistantQuestions } from "./assistant-questions.tsx"
 import { type Landing, SettingsScreen } from "./settings.tsx"
@@ -221,6 +221,7 @@ export const Window = ({ household, session, state }: {
     }
   }
   useCommands(shownScreens(screenOrder), hiddenScreens(screenOrder), run)
+  const putAway = usePutAway(), says = <Banner session={session} state={state} putAway={putAway} />
   const isElsewhere = screen === "cashFlow" && picked !== "all" && selected !== main
 
   return (
@@ -250,7 +251,6 @@ export const Window = ({ household, session, state }: {
           <HouseholdMenu household={household} session={session} state={state} />
         </div>
         {services.assistants && <AssistantQuestions desk={services.assistants.desk} household={household} />}
-        <Banner session={session} state={state} />
         <OpenSettings value={openSettings}>
         <OpenPrivacy value={() => { open("privacy"); whenFocusIsLost(() => document.getElementById("privacy-title")) }}>
         <OpenScheduled value={openScheduled}>
@@ -271,7 +271,7 @@ export const Window = ({ household, session, state }: {
             : screen === "budget"
             ? <BudgetScreen household={household} session={session} today={today} startsBuilding={builds} onEdit={onEdit} onOpen={open} onOpenAccount={openAccount} />
             : screen === "whereItWent"
-            ? <WhereItWentScreen groups={groups} household={household} session={session} today={today} onEdit={onEdit} />
+            ? <WhereItWentScreen says={says} groups={groups} household={household} session={session} today={today} onEdit={onEdit} />
             : screen === "pay"
             ? <PayScreen household={household} session={session} today={today} />
             : screen === "bills"
@@ -328,6 +328,7 @@ export const Window = ({ household, session, state }: {
         </OpenScheduled>
         </OpenPrivacy>
         </OpenSettings>
+        {says}
       </main>
       {paging && <DownloadPage account={paging} household={household} session={session} onClose={() => setPaging(undefined)} />}
       {isUpdated && <UpdateBalance account={isUpdated.account} balance={isUpdated.balance} session={session} onClose={() => setUpdating(undefined)} />}
