@@ -82,6 +82,8 @@ export const readHolding = (account: HeldAccount) => (p: unknown): Holding => {
   const security = at(p, "security"), securityID = textAt(security, "id")
   if (securityID === undefined) throw new Error("A holding came without what it's of.")
   const currency = textAt(p, "totalValue", "currency") ?? textAt(security, "currency") ?? "CAD", asPriced = money(at(p, "totalValue")), paid = money(at(p, "bookValue"))
+  // Its worth can come in Canadian dollars when it's traded in others. What crypto is traded in is no currency here.
+  const securityType = textAt(security, "securityType") ?? "", traded = securityType.toUpperCase().includes("CRYPTO") ? currency : textAt(security, "currency") ?? currency
   const percentage = number(at(p, "percentageOfAccount")), share = percentage === undefined || account.value === undefined ? undefined : Money.cents(Math.round((account.value * percentage) / 100))
   const value = asPriced === 0 || currency === "CAD" ? asPriced ?? share : share
   if (value === undefined) throw new Error("A holding came without what it's worth in Canadian dollars.")
@@ -89,7 +91,7 @@ export const readHolding = (account: HeldAccount) => (p: unknown): Holding => {
   const paidIn = textAt(p, "bookValue", "currency") ?? currency
   const bookValue = paid === undefined || paidIn === "CAD" ? paid : paidIn !== currency || asPriced === undefined || asPriced === 0 ? undefined : Money.cents(Math.round((paid * value) / asPriced))
   return {
-    accountID: account.id, securityID, symbol: textAt(security, "stock", "symbol") ?? securityID, name: textAt(security, "stock", "name") ?? "", securityType: textAt(security, "securityType") ?? "",
-    quantity: number(at(p, "quantity")) ?? 0, value, currency, ...(bookValue === undefined ? {} : { bookValue })
+    accountID: account.id, securityID, symbol: textAt(security, "stock", "symbol") ?? securityID, name: textAt(security, "stock", "name") ?? "", securityType,
+    quantity: number(at(p, "quantity")) ?? 0, value, currency: traded, ...(bookValue === undefined ? {} : { bookValue })
   }
 }

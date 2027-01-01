@@ -70,7 +70,9 @@ export interface ShareAfter { readonly before: number; readonly after: number; r
 export const shareAfter = (link: WealthsimpleLink, { amount, isNewMoney, thing, way }: Trade, { mostInOne }: TradeLimits = {}): ShareAfter | undefined => {
   if (thing.kind === "fund" || !isHeldRead(link) || link.accounts.some((a) => isInvested(a) && !isSavings(a.type) && a.value === undefined)) return undefined
   const total = investedIn(link), has = worthOf((link.holdings ?? []).filter(isSame(thing)))
-  const then = way === "buy" ? has + amount : Math.max(0, has - amount), all = way === "buy" && isNewMoney ? total + amount : total
+  const then = way === "buy" ? has + amount : Math.max(0, has - amount), fee = exchangeCost({ amount, thing }) ?? 0
+  // New money has its fee on top. Any other comes out of what's there.
+  const all = way === "buy" && isNewMoney ? total + amount : total - fee
   if (all <= 0) return undefined
   const after = then / all
   return { before: total > 0 ? has / total : 0, after, most: mostInOne, isOver: way === "buy" && mostInOne !== undefined && after > mostInOne + 1e-9 }

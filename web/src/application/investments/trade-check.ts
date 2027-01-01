@@ -83,12 +83,15 @@ const insideCheck = (link: WealthsimpleLink, trade: TradeIdea, name: string): Ch
     : check("cash", "fine", title, `About ${wholeMoney(has)} isn't invested there, and ${wholeMoney(Money.subtract(has, amount))} would be left.${fee}`)
 }
 
-/** Interest the money would have earned by then, which the forecast counts on. Rounded up. */
-const forgone = (from: Account, h: Household, amount: Cents, days: number): Cents => Money.cents(Math.ceil((amount * Math.max(0, rateFor(from, h.preferences.rateScenario ?? "expected") ?? 0) * days) / 365))
+/** Interest the forecast has paid out by a day that the money wouldn't have earned: it's paid on a month's last. Rounded up. */
+const forgone = (from: Account, h: Household, amount: Cents, today: Day, by: Day): Cents => {
+  const next = Days.civil(Days.addDays(by, 1)), paidThrough = Days.addDays(Days.day(next.year, next.month, 1), -1), days = Math.max(0, Days.addDays(paidThrough, 1) - today)
+  return Money.cents(Math.ceil((amount * Math.max(0, rateFor(from, h.preferences.rateScenario ?? "expected") ?? 0) * days) / 365))
+}
 const lowCheck = (h: Household, from: Account, trade: TradeIdea, today: Day): Check => {
   const { lowBalanceAlert: alert, name } = from, days = h.preferences.lookAheadDays, low = lowPoint(outlook(h, today), from.id, days, alert), title = `What's left in ${name}`
   if (!low || from.waitingForBalance) return check("low", "unknown", title, `Financy doesn't know ${name}'s balance yet.`)
-  const floor = alert ?? Money.zero, amount = toPay(trade), fee = withFee(trade), after = Money.subtract(low.balance, Money.add(amount, forgone(from, h, amount, low.day - today))), under = alert === undefined ? "below zero" : `under your ${wholeMoney(alert)} alert`, when = relativeDayInline(low.day, today)
+  const floor = alert ?? Money.zero, amount = toPay(trade), fee = withFee(trade), after = Money.subtract(low.balance, Money.add(amount, forgone(from, h, amount, today, low.day))), under = alert === undefined ? "below zero" : `under your ${wholeMoney(alert)} alert`, when = relativeDayInline(low.day, today)
   return after >= floor ? check("low", "fine", title, `Its lowest in the next ${days} days would be ${wholeMoney(after)}, ${when}, after the bills and pay ahead.${fee}`)
     : low.balance < floor ? check("low", "against", title, `It's already expected to drop to ${wholeMoney(low.balance)} ${when}, ${under}. This would make it ${wholeMoney(after)}.${fee}`)
     : check("low", "against", title, `It would drop to ${wholeMoney(after)} ${when}, ${under}, after the bills and pay ahead.${fee}`)

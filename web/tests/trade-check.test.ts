@@ -58,6 +58,11 @@ describe("a trade against someone's limits", () => {
     const untold = { ...link, accounts: link.accounts.map(({ value, ...a }) => (a.id === "rrsp" ? a : { ...a, value: value! })) }
     expect(one(home({ mostInOne: 0.05 }, untold), idea(), "share")?.stands).toBe("unknown")
   })
+  it("takes the fee for changing dollars out of what's left", () => {
+    const thing = { ...shop, currency: "USD" }
+    expect(one(home({ mostInOne: 0.05 }), idea({ thing }), "share")?.stands).toBe("against")
+    expect(shareAfter(link, { ...idea({ thing }), isNewMoney: true })?.after).toBeCloseTo(5000 / 101_000, 10)
+  })
   it("leaves savings out, and counts what comes from them as new", () => {
     const unsaid = { ...link, accounts: link.accounts.map(({ value, ...a }) => (a.id === "cash" ? a : { ...a, value: value! })) }
     expect(one(home({ mostInOne: 0.04 }, unsaid), idea(), "share")?.stands).toBe("against")

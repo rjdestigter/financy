@@ -296,6 +296,10 @@ describe("reading what happened", () => {
     expect(readHolding(held)(at)).toEqual({ accountID: "nr", securityID: "sec-1", symbol: "MPL", name: "Maple Inc.", securityType: "EQUITY", quantity: 3.5, value: $(2700), bookValue: $(2025), currency: "USD" })
     expect(readHolding(held)({ ...at, bookValue: { amount: "2025.00", currency: "CAD" } }).bookValue).toBe($(2025))
     expect(readHolding(held)({ ...at, bookValue: { amount: "2025.00", currency: "EUR" } })).not.toHaveProperty("bookValue")
+    // Priced in Canadian dollars, it's still traded in the others.
+    const priced = { ...at, totalValue: { amount: "2700.00", currency: "CAD" }, bookValue: { amount: "2025.00", currency: "CAD" }, security: { ...at.security, currency: "USD" } }
+    expect(readHolding(held)(priced)).toMatchObject({ value: $(2700), bookValue: $(2025), currency: "USD" })
+    expect(readHolding(held)({ ...priced, security: { ...priced.security, securityType: "CRYPTOCURRENCY", currency: "BTC" } })).toMatchObject({ currency: "CAD" })
     expect(() => readHolding(held)({ ...at, security: null })).toThrow("without what it's of")
     // US dollars are never taken for Canadian ones. One that's worth nothing is that in any currency.
     expect(() => readHolding(held)({ ...at, percentageOfAccount: null })).toThrow("without what it's worth")
