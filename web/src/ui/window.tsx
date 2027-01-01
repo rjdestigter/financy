@@ -214,6 +214,7 @@ export const Window = ({ household, session, state }: {
       if (id) setUpdating(id)
       else session.send({ type: "tell", notice: { kind: "problem", text: "There's no account to update the balance of yet." } })
     }
+    else if (command === "undo" || command === "redo") session.send({ type: command })
     else if (command === "assistants") openSettings("assistantsMenu")
     else {
       open(command.slice("open:".length) as Screen | "settings")

@@ -3,7 +3,7 @@ import { nameOf } from "../../contexts/assistance/index.ts"
 import { fileVersion, type Household, type HouseholdCommand } from "../../contexts/household/index.ts"
 import type { PartId } from "../../shared-kernel/index.ts"
 import type { Fresh } from "../dealing.ts"
-import type { SessionEvent, SessionSnapshot } from "../session.ts"
+import type { SessionEvent, SessionSnapshot, Step as UndoStep } from "../session.ts"
 import type { ActivityLog } from "./activity-log.ts"
 import { householdRecords } from "./household-records.ts"
 
@@ -43,10 +43,13 @@ const sentence = (text: string): string => (/[.!?]$/.test(text) ? text : `${text
 const saidOf = (e: Asked, changes: ReadonlyArray<RecordChange>): string =>
   e.type === "assisted" ? `${nameOf(e.by)} ${e.did}` : e.type === "try" ? `Tried ${sentence(e.what)}` : e.says ?? (e.type === "keepUp" ? e.asked : undefined) ?? inShort(changes)
 
-const saysUndone = (undo: NonNullable<SessionSnapshot["context"]["undo"]>): string =>
+export const undoneWords = (undo: UndoStep): string =>
   undo.opensAnother ? "Went back to the household that was open before."
     : undo.run && undo.run.count > 1 ? `Undid ${undo.run.count} changes ${undo.run.by ?? "an assistant"} made.`
     : `Undid: ${sentence(undo.of)}`
+
+const redoneWords = ({ of, run }: UndoStep): string =>
+  run && run.count > 1 ? `Redid ${run.count} changes ${run.by ?? "an assistant"} made.` : `Redid: ${sentence(of)}`
 
 // ── What happened ───────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -81,7 +84,11 @@ export const happened = (before: SessionSnapshot, event: { readonly type: string
   if (from === undefined) return undefined
   if (e.type === "undo") {
     const { undo } = before.context
-    return undo?.opensAnother ? opened(saysUndone(undo), "session/undo") : { actions: ["session/undo"], by: you, says: undo ? saysUndone(undo) : "Undid the last change.", changes: differ(from) }
+    return undo?.opensAnother ? opened(undoneWords(undo), "session/undo") : { actions: ["session/undo"], by: you, says: undo ? undoneWords(undo) : "Undid the last change.", changes: differ(from) }
+  }
+  if (e.type === "redo") {
+    const step = before.context.undone.at(-1)
+    return step?.opensAnother ? opened("Went back to the household that was opened after.", "session/redo") : { actions: ["session/redo"], by: you, says: step ? redoneWords(step) : "Did it again.", changes: differ(from) }
   }
   if (e.type === "putBack") return { actions: ["session/putBack"], by: you, says: "Put your plan back as it was before what you tried.", changes: differ(from) }
   if (!isAsked(e)) return undefined

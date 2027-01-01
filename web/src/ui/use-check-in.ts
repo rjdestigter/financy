@@ -25,25 +25,27 @@ export const useCheckIn = (household: Household, session: Session, today: Day): 
   const [answered, setAnswered] = useState<ReadonlyMap<AccountId, Day | undefined>>(new Map())
   const kept = useMemo(() => (account === undefined ? undefined : Days.fromIso(preferences.read(nameFor(account)) ?? "")), [preferences, account])
   const handled = account !== undefined && answered.has(account) ? answered.get(account) : kept
-  /** The move that was planned last, and what was handled before it, which is so again once that's undone. */
-  const moved = useRef<{ readonly planned: ScheduledItemId; readonly account: AccountId; readonly handled: Day | undefined }>(undefined)
+  /** The moves that were planned, and what was handled before each, which is so again once that one is undone. */
+  const moved = useRef<ReadonlyArray<{ readonly planned: ScheduledItemId; readonly account: AccountId; readonly payday: Day; readonly handled: Day | undefined }>>([])
   const handle = (of: AccountId, payday: Day | undefined) => {
     preferences.write(nameFor(of), payday === undefined ? "" : Days.toIso(payday))
     setAnswered((all) => new Map(all).set(of, payday))
   }
   /** Said after a move was planned, it stands, also when that move is undone. */
   const settle = (c: CheckIn) => {
-    if (moved.current?.account === c.account.id) moved.current = undefined
+    moved.current = moved.current.filter((m) => m.account !== c.account.id)
     handle(c.account.id, c.payday)
   }
-  const undone = useEffectEvent((from: Household, to: Household) => {
-    if (!moved.current || !isMoveUndone(moved.current.planned, from, to)) return
-    handle(moved.current.account, moved.current.handled)
-    moved.current = undefined
+  /** Undone, the payday isn't answered any more, and done again it is. Going to another household and back is the same. */
+  const stepped = useEffectEvent(({ from, to }: { readonly from: Household; readonly to: Household }) => {
+    for (const m of moved.current) {
+      if (isMoveUndone(m.planned, from, to)) handle(m.account, m.handled)
+      if (isMoveUndone(m.planned, to, from)) handle(m.account, m.payday)
+    }
   })
   useEffect(() => {
-    const on = session.on("undone", ({ from, to }) => undone(from, to))
-    return () => on.unsubscribe()
+    const on = [session.on("undone", (s) => stepped(s)), session.on("redone", (s) => stepped(s))]
+    return () => on.forEach((o) => o.unsubscribe())
   }, [session])
   const now = useMemo(() => checkIn(household, today, handled), [household, today, handled])
   return now && {
@@ -53,7 +55,7 @@ export const useCheckIn = (household: Household, session: Session, today: Day): 
       if (why !== undefined) return session.send({ type: "tell", notice: { kind: "problem", text: why } })
       // While another file is being opened nothing is changed, and it says so.
       if (Result.isFailure(move) || !session.getSnapshot().context.household?.scheduling.items.some((i) => i.id === move.success.planned)) return
-      moved.current = { planned: move.success.planned, account: now.account.id, handled }
+      moved.current = [...moved.current, { planned: move.success.planned, account: now.account.id, payday: now.payday, handled }]
       handle(now.account.id, now.payday)
     },
     onLeave: () => {
