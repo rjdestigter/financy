@@ -269,16 +269,25 @@ const pastOf = (h: Household, { account: id, filter, from, showsTransfers }: Cas
 export const lateWords = (i: ForecastItem): string | undefined =>
   i.isLate ? `Expected ${Days.shortDate(i.lateSince ?? i.moved?.to ?? i.nominal)}, not in your statements yet` : undefined
 
+/**
+ * What's recorded in an account, when something else is due by today. Not when the forecast starts from anything else, such as
+ * a mortgage's own schedule or a card's payment that has left the account it's paid from: what's due wouldn't lead to today's balance.
+ */
+const beforeDueIn = (h: Household, f: Forecast, account: Account, today: Day): Cents | undefined => {
+  const due = itemsFor(f, account.id).filter((i) => i.item.day <= today).map((i) => i.amount), recorded = balanceOn(h.ledger, account.id, today)
+  return due.length > 0 && Money.sum([recorded, ...due]) === balanceAt(f, account.id, today) ? recorded : undefined
+}
+
 const aheadOf = (h: Household, f: Forecast, account: Account, { showsTransfers, through }: CashFlowChoices, today: Day): ReadonlyArray<AheadRow> => {
   const { colour } = describing(h), isLow = isLowIn(account)
-  const all = itemsFor(f, account.id), due = all.filter((i) => i.item.day <= today)
+  const all = itemsFor(f, account.id), due = beforeDueIn(h, f, account, today) === undefined ? [] : all.filter((i) => i.item.day <= today)
   // Today's go on one by one from what's recorded, so the list can be held against the bank's. A later day's order isn't known.
   const sofar = new Map(due.map(({ item }, i) => [item, Money.subtract(balanceAt(f, account.id, today) ?? Money.zero, Money.sum(due.slice(i + 1).map((x) => x.amount)))]))
   const row = (isSkipped: boolean) => ({ amount, item }: { readonly amount: Cents; readonly item: ForecastItem }): AheadRow => {
-    const ends = isSkipped ? undefined : balanceAt(f, account.id, item.day), balance = isSkipped ? undefined : sofar.get(item) ?? ends
+    const balance = isSkipped ? undefined : sofar.get(item) ?? balanceAt(f, account.id, item.day)
     return {
       // Two alike on one day have the same id; the list tells them apart by place.
-      kind: "ahead", key: `${isSkipped ? "skipped|" : ""}${item.id}`, day: item.day, name: item.name, item, isSkipped, amount, balance, isLow: isLow(ends),
+      kind: "ahead", key: `${isSkipped ? "skipped|" : ""}${item.id}`, day: item.day, name: item.name, item, isSkipped, amount, balance, isLow: isLow(balance),
       detail: joined(isSkipped ? "Skipped" : undefined, item.detail, lateWords(item), item.movedReason), isWarning: item.isLate,
       choices: isSkipped ? { canSkip: false } : choicesFor(h, item, today),
       colour: colour(item.category, item.isTransfer),
@@ -394,7 +403,7 @@ export const cashFlow = (h: Household, choices: CashFlowChoices, today: Day): Ca
     months: monthsOf(past, aheadOf(h, f, account, choices, today), today, isFiltered, (last) =>
       last < today ? lines.findLast((l) => l.day <= last)?.balance : balanceAt(f, account.id, Days.earliest(last, choices.through))),
     balance: balanceAt(f, account.id, today),
-    beforeDue: itemsFor(f, account.id).some((i) => i.item.day <= today) ? balanceOn(h.ledger, account.id, today) : undefined,
+    beforeDue: beforeDueIn(h, f, account, today),
     notCounted: notCounted(h),
     shortDays: f.shortDays.filter((d) => d <= choices.through)
   }

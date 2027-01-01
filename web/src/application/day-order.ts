@@ -1,6 +1,6 @@
-import type { Household } from "../contexts/household/index.ts"
-import { inDayOrder, register, type RegisterRow } from "../contexts/ledger/index.ts"
-import { Days, type RowId } from "../shared-kernel/index.ts"
+import type { Household, HouseholdCommand } from "../contexts/household/index.ts"
+import { inDayOrder, isImported, register, type RegisterRow } from "../contexts/ledger/index.ts"
+import { type AccountId, Days, type RowId } from "../shared-kernel/index.ts"
 import { type Dealing, doing } from "./dealing.ts"
 
 const named = ({ payee }: RegisterRow): string => payee || "a transaction"
@@ -19,4 +19,24 @@ export const moveWithinDay = (h: Household, row: RowId, to: RowId | -1 | 1): Dea
     h, { domain: "ledger", command: { kind: "orderDay", account: it.account, day: it.day, rows: day.toSpliced(from, 1).toSpliced(at, 0, it).map((r) => r.row) } },
     `Moved ${named(it)} ${at < from ? "before" : "after"} ${named(onto)} on ${Days.shortDate(it.day)}.`
   )
+}
+
+const byDay = (h: Household) => Map.groupBy(inDayOrder(register(h.ledger)), (r) => `${r.account}|${r.day}`)
+
+/**
+ * What a file brought in, in the file's order: after what a statement showed of that day before, and before what none has.
+ * One that was recorded already, or is the other side of a transfer that was here, would be where that was otherwise. Only
+ * days where that differs are put in order, so what someone put in place elsewhere stays.
+ */
+export const inFileOrder = (before: Household, after: Household, file: ReadonlyArray<{ readonly account: AccountId; readonly fingerprint: string }>): ReadonlyArray<HouseholdCommand> => {
+  const at = new Map(file.map((f, i) => [`${f.account}|${f.fingerprint}`, i])), was = byDay(before)
+  return [...byDay(after)].flatMap(([key, rows]): ReadonlyArray<HouseholdCommand> => {
+    const shown = new Map((was.get(key) ?? []).filter((r) => isImported(r.posting)).map((r, i) => [r.row, i]))
+    const turn = (r: RegisterRow): number => shown.get(r.row) ?? shown.size + (at.get(`${r.account}|${r.posting.bank?.fingerprint}`) ?? file.length)
+    const seen = rows.filter((r) => isImported(r.posting)), sorted = seen.toSorted((a, b) => turn(a) - turn(b)), [first] = rows
+    return !first || sorted.every((r, i) => r === seen[i]) ? [] : [{
+      domain: "ledger",
+      command: { kind: "orderDay", account: first.account, day: first.day, rows: [...sorted, ...rows.filter((r) => !isImported(r.posting))].map((r) => r.row) }
+    }]
+  })
 }

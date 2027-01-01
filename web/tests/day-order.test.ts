@@ -2,6 +2,7 @@ import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { type CashFlow, cashFlow, noFilter } from "../src/application/cash-flow.ts"
 import { moveWithinDay } from "../src/application/day-order.ts"
+import { importFile } from "../src/application/import-file.ts"
 import { changeTransaction, openTransaction } from "../src/application/transactions.ts"
 import { change, type Household } from "../src/contexts/household/index.ts"
 import { type Account, type AccountPosting, balanceOn, type Entry, handle, Ledger, statement } from "../src/contexts/ledger/index.ts"
@@ -74,6 +75,25 @@ describe("the order within a day", () => {
   })
 })
 
+describe("a statement that comes in", () => {
+  const csv = (...rows: ReadonlyArray<string>) => ["Account,Date,Description,Amount", ...rows.map((r) => `Chequing 1234,${r}`)].join("\n")
+  const bring = (h: Household, a: Account, text: string): Household => {
+    const fresh = { now: 9 as Moment, id: () => `00000000-0000-4000-9200-${String(n += 1).padStart(12, "0")}` }
+    const file = { name: "bank.csv", text }, read = importFile(h, { ...file, whose: new Map([["Chequing 1234", a.id]]) }, today, fresh)
+    return Result.getOrThrow(change(h, Result.getOrThrow(read).command))
+  }
+  it("puts what was recorded already where the bank has it, and leaves what it hasn't shown last", () => {
+    const a = chequing(), h = home([a], [typed(a, -500, "Rent"), banked(a, -5, "Coffee"), typed(a, -8, "Lunch")])
+    const after = bring(h, a, csv("2026-12-09,MILK,-3.00", "2026-12-10,GROCER,-20.00", "2026-12-10,GAS,-30.00", "2026-12-10,RENT,-500.00"))
+    expect(names(after, a)).toEqual(["MILK", "Coffee", "GROCER", "GAS", "RENT", "Lunch"])
+  })
+  it("leaves a day alone where nothing it brings was here", () => {
+    const a = chequing(), h = move(home([a], [banked(a, -5, "Coffee"), typed(a, -8, "Lunch"), banked(a, -6, "Tea")]), a, "Lunch", -1).h
+    expect(names(h, a)).toEqual(["Coffee", "Lunch", "Tea"])
+    expect(names(bring(h, a, csv("2026-12-09,MILK,-3.00", "2026-12-10,GROCER,-20.00")), a)).toEqual(["MILK", "Coffee", "Lunch", "Tea", "GROCER"])
+  })
+})
+
 describe("on the account's page", () => {
   const flow = (h: Household, a: Account, more: object = {}): CashFlow =>
     cashFlow(h, { account: a.id, filter: noFilter, showsTransfers: true, from: d("2026-11-10"), through: Days.addDays(today, 60), ...more }, today)
@@ -93,10 +113,10 @@ describe("on the account's page", () => {
   })
   it("adds up in the sample household, whatever is due", () => {
     const h = demo()
-    for (const a of h.ledger.accounts.filter((x) => x.kind !== "mortgage")) for (const t of [d("2026-12-07"), d("2026-12-15"), d("2027-01-02")]) {
+    for (const a of h.ledger.accounts) for (const t of [d("2026-12-07"), d("2026-12-15"), d("2027-01-01"), d("2027-01-02")]) {
       const f = cashFlow(h, { account: a.id, filter: noFilter, showsTransfers: true, from: t, through: Days.addDays(t, 60) }, t)
       const due = f.months.flatMap((m) => m.ahead).filter((r) => r.day <= t && !r.isSkipped)
-      if (f.beforeDue === undefined) expect(due).toEqual([])
+      if (f.beforeDue === undefined) expect(due.every((r) => r.balance === f.balance)).toBe(true)
       else expect([due[0]!.balance, due.at(-1)!.balance]).toEqual([f.beforeDue + due[0]!.amount, f.balance])
     }
   })

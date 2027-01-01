@@ -35,6 +35,7 @@ account's rows of a day come in this one:
 
 1. where someone put them. The side of the entry in that account says so, as its `place`, with the day it's for. So a move
    can have another place in its other account, and a row that gets another day goes back to where it would be;
+   An import does this too, for a day where a row it brings in was recorded already: the file says where the bank has it;
 2. the rest as recorded, with what no statement has shown yet after what one has, unless someone put it earlier.
 
 The day's end is the same in any order, so no other balance depends on it.
