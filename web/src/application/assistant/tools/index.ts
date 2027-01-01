@@ -7,6 +7,7 @@ import { addingPay } from "./adding-pay.ts"
 import { seeingBills } from "./bills.ts"
 import { seeingBudget } from "./budget.ts"
 import { seeingInvestments } from "./investments.ts"
+import { checkingATrade } from "./trade-check.ts"
 import { tidyingTheCatalogue } from "./catalogue.ts"
 import { dealingWithPayments } from "./expected.ts"
 import { filingWhatWasSpent } from "./filing.ts"
@@ -31,7 +32,7 @@ import { seeingATransaction } from "./transaction.ts"
 /** The tools there are so far, by name, in the order they're listed. */
 export const tools: Readonly<Partial<Record<ToolName, Tool>>> = {
   ...looking, ...lookingAtTheSetup, ...addingBills, ...addingPay, ...addingReceipts, ...findingWhatRepeats, ...addingStatements, ...addingAccounts, ...schedulingWhatRepeats, ...settingUpTheMortgage,
-  ...seeingBalances, ...seeingBudget, ...seeingATransaction, ...seeingThePlan, ...seeingInvestments, ...seeingTheMortgage, ...seeingPay, ...seeingSpending, ...seeingBills,
+  ...seeingBalances, ...seeingBudget, ...seeingATransaction, ...seeingThePlan, ...seeingInvestments, ...checkingATrade, ...seeingTheMortgage, ...seeingPay, ...seeingSpending, ...seeingBills,
   ...dealingWithPayments, ...filingWhatWasSpent, ...settingABalance, ...recordingTransactions,
   ...schedulingByHand, ...tidyingTheCatalogue, ...planningTheBudget, ...recordingARaise, ...changingTheMortgage
 }

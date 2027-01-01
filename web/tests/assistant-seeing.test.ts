@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import { billersHere, estimateOf } from "../src/application/bills/history.ts"
 import { budgetFor } from "../src/application/budget/budget.ts"
 import { investmentReport } from "../src/application/investments/report.ts"
+import { checkTrade, setTradeLimits, tradeChoices } from "../src/application/investments/trade-check.ts"
 import { owedToday, payoffOf } from "../src/application/mortgage/payoff.ts"
 import { comingPays } from "../src/application/pay/coming.ts"
 import { period } from "../src/application/period.ts"
@@ -10,7 +11,7 @@ import { outByPayee, whereItWent } from "../src/application/where-it-went.ts"
 import { monthWith } from "../src/contexts/budgeting/index.ts"
 import { change, type Household, jobsOf } from "../src/contexts/household/index.ts"
 import { type Account, type Category, type Entry, type RecordedEntry, register } from "../src/contexts/ledger/index.ts"
-import type { CategoryId, Cents, ScheduledItemId } from "../src/shared-kernel/index.ts"
+import type { CategoryId, Cents, Moment, ScheduledItemId } from "../src/shared-kernel/index.ts"
 import { allowing, call, shown } from "./support/assistant.ts"
 import { d, row } from "./support/build.ts"
 import { demo } from "./support/fixtures.ts"
@@ -114,6 +115,51 @@ describe("the other screens", () => {
     expect(told.yearlyCosts).toMatchObject({ atLeast: true, accounts: [{ in: "RRSP", percentAYear: null, insideFundsPercent: null, atLeast: true }, { in: "TFSA", managementFeesPercent: 0.48 }, { in: "Group RRSP" }], typed: [] })
     expect(told.stocksAndBonds).toMatchObject({ atLeast: true, bondsPercent: 0, accounts: [{ in: "RRSP", stocksPercent: 58, notTyped: ["VFV", "ZAG", "CASH"], guidelineGrowthPercent: null }, { in: "TFSA", stocksPercent: null }, { in: "Group RRSP" }] })
     expect(told.holdings.groupPlans).toMatchObject([{ in: "Group RRSP", worth: 27_056.79 }])
+  })
+  it("checks a trade as the Investments screen does, and changes nothing", () => {
+    const home = Result.getOrThrow(change(h, Result.getOrThrow(setTradeLimits(h, { mostInOne: 0.05 })).command)), ask = { action: "buy", symbol: "shop", kind: "company", currency: "CAD", amount: 8000, paid_from: "everyday chequing" }
+    const told = shown(home, "check_trade", ask), { account } = tradeChoices(home)!.accounts[0]!, from = home.ledger.accounts.find((a) => a.name === "Everyday Chequing")!
+    const same = checkTrade(home, { way: "buy", thing: { symbol: "SHOP", kind: "company", currency: "CAD" }, amount: 800_000 as Cents, account, paidFrom: from.id }, today, () => today)!
+    expect(told).toMatchObject({ answer: same.answer, idea: { symbol: "SHOP", account: "RRSP", paidFrom: "Everyday Chequing" }, limits: "At most 5% in one company" })
+    expect(told.checks).toEqual(same.checks.map(({ says, stands, title }) => ({ stands, about: title, says })))
+    expect(told.checks[0].stands).toBe("against")
+    expect(call(home, "check_trade", ask).did).toBeUndefined()
+    // What's held needs neither its kind nor its currency, and money is in the account unless it's said.
+    expect(shown(home, "check_trade", { action: "sell", symbol: "VFV.TO", currency: "USD", amount: 400 }).idea).toMatchObject({ symbol: "VFV", kind: "fund", currency: "CAD" })
+    expect(shown(home, "check_trade", { ...ask, paid_from: undefined }).idea.paidFrom).toBe("what's in RRSP already")
+  })
+  it("asks for what a trade can't be checked without, rather than guess", () => {
+    const ask = { action: "buy", symbol: "SHOP", kind: "company", currency: "CAD", amount: 100 }, said = (more: object) => call(h, "check_trade", { ...ask, ...more })
+    expect(said({ kind: undefined }).text).toContain("`kind`")
+    expect(said({ currency: undefined }).text).toContain("`currency`")
+    expect(said({ amount: 0 }).text).toContain("more than zero")
+    expect(said({ account: "TFSA" }).text).toBe("They don't trade in an account called TFSA themselves. It can be RRSP.")
+    expect(said({ paid_from: "Nowhere" }).text).toContain("Everyday Chequing")
+    expect(said({ action: "sell" }).text).toBe("They don't hold SHOP in RRSP.")
+    for (const more of [{ kind: undefined }, { amount: 0 }, { account: "TFSA" }]) expect(said(more).ok).toBe(false)
+    const link = h.investments.wealthsimple!, t = { ...link.holdings![0]!, symbol: "T" }
+    const two = { ...h, investments: { ...h.investments, wealthsimple: { ...link, holdings: [{ ...t, securityID: "a", name: "TELUS Corp" }, { ...t, securityID: "b", name: "AT&T Inc", currency: "USD" }] } } }
+    expect(call(two, "check_trade", { action: "sell", symbol: "T", amount: 100 }).text).toContain("TELUS Corp (CAD) or AT&T Inc (USD)")
+    const alike = { ...two, investments: { ...two.investments, wealthsimple: { ...link, holdings: two.investments.wealthsimple.holdings.map((x) => ({ ...x, currency: "CAD" })) } } }
+    expect(call(alike, "check_trade", { action: "sell", symbol: "T", amount: 100 }).text).toContain("Say which by its `name`.")
+    expect(call(alike, "check_trade", { ...ask, symbol: "T", currency: "USD" }).ok).toBe(false)
+    expect(shown(alike, "check_trade", { action: "sell", symbol: "T", name: "AT&T", amount: 100 }).idea.name).toBe("AT&T Inc")
+    // Only one of them is held, and the other is bought.
+    const one = { ...two, investments: { ...two.investments, wealthsimple: { ...link, holdings: [{ ...t, securityType: "EQUITY", name: "AT&T Inc", currency: "USD" }] } } }, telus = { action: "buy", symbol: "T", kind: "company", currency: "CAD", amount: 100 }
+    expect(call(one, "check_trade", telus).text).toContain("say which is meant by its `name`")
+    expect(shown(one, "check_trade", { ...telus, name: "Telus" }).checks.map((c: { readonly says: string }) => c.says).join()).toContain("from 0.0%")
+    expect(shown(one, "check_trade", { ...telus, name: "AT&T" }).checks.map((c: { readonly says: string }) => c.says).join()).not.toContain("from 0.0%")
+    const unread = { ...h, investments: { ...h.investments, wealthsimple: { ...link, lastSync: 5 as Moment, holdingsAsOf: 1 as Moment } } }
+    expect(call(unread, "check_trade", { action: "sell", symbol: "SHOP", amount: 100 }).text).toContain("sync Wealthsimple first")
+    expect(shown(two, "check_trade", { action: "sell", symbol: "T", currency: "USD", amount: 100 }).idea.name).toBe("AT&T Inc")
+  })
+  it("sells what's held in that account, in the currency it's held in there", () => {
+    const link = h.investments.wealthsimple!, rrsp = link.accounts.find((a) => a.name === "RRSP")!, open = { ...rrsp, id: "open", name: "Open", type: "SELF_DIRECTED_NON_REGISTERED" }, shop = { ...link.holdings![0]!, symbol: "SHOP", name: "Shopify Inc", securityType: "EQUITY" }
+    const both = { ...h, investments: { ...h.investments, wealthsimple: { ...link, accounts: [rrsp, open], holdings: [{ ...shop, securityID: "cad" }, { ...shop, securityID: "usd", accountID: "open", currency: "USD" }] } } }
+    const sold = (account: string) => shown(both, "check_trade", { action: "sell", symbol: "SHOP", amount: 100, account })
+    expect([sold("RRSP").idea.currency, sold("Open").idea.currency]).toEqual(["CAD", "USD"])
+    expect(sold("Open").checks.map((c: { readonly about: string }) => c.about)).toContain("Changing dollars")
+    expect(call(both, "check_trade", { action: "buy", symbol: "SHOP", amount: 100, account: "RRSP" }).text).toContain("Say which by its `currency`.")
   })
   it("shows a biller's 13 newest bills and adds up the rest", () => {
     const told = shown(h, "get_bills", { biller: "enmax" }).billers[0], here = billersHere(h).find((b) => b.item.name === "Enmax")!
