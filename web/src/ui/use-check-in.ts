@@ -26,7 +26,7 @@ export const useCheckIn = (household: Household, session: Session, today: Day): 
   const kept = useMemo(() => (account === undefined ? undefined : Days.fromIso(preferences.read(nameFor(account)) ?? "")), [preferences, account])
   const handled = account !== undefined && answered.has(account) ? answered.get(account) : kept
   /** The move that was planned last, and what was handled before it, which is so again once that's undone. */
-  const moved = useRef<{ readonly planned: ScheduledItemId; readonly account: AccountId; readonly handled: Day | undefined }>(undefined)
+  const moved = useRef<{ readonly planned: ScheduledItemId; readonly account: AccountId; readonly payday: Day; readonly handled: Day | undefined }>(undefined)
   const handle = (of: AccountId, payday: Day | undefined) => {
     preferences.write(nameFor(of), payday === undefined ? "" : Days.toIso(payday))
     setAnswered((all) => new Map(all).set(of, payday))
@@ -39,11 +39,14 @@ export const useCheckIn = (household: Household, session: Session, today: Day): 
   const undone = useEffectEvent((from: Household, to: Household) => {
     if (!moved.current || !isMoveUndone(moved.current.planned, from, to)) return
     handle(moved.current.account, moved.current.handled)
-    moved.current = undefined
+  })
+  /** Done again, it's answered again. */
+  const redone = useEffectEvent((from: Household, to: Household) => {
+    if (moved.current && isMoveUndone(moved.current.planned, to, from)) handle(moved.current.account, moved.current.payday)
   })
   useEffect(() => {
-    const on = session.on("undone", ({ from, to }) => undone(from, to))
-    return () => on.unsubscribe()
+    const on = [session.on("undone", ({ from, to }) => undone(from, to)), session.on("redone", ({ from, to }) => redone(from, to))]
+    return () => on.forEach((o) => o.unsubscribe())
   }, [session])
   const now = useMemo(() => checkIn(household, today, handled), [household, today, handled])
   return now && {
@@ -53,7 +56,7 @@ export const useCheckIn = (household: Household, session: Session, today: Day): 
       if (why !== undefined) return session.send({ type: "tell", notice: { kind: "problem", text: why } })
       // While another file is being opened nothing is changed, and it says so.
       if (Result.isFailure(move) || !session.getSnapshot().context.household?.scheduling.items.some((i) => i.id === move.success.planned)) return
-      moved.current = { planned: move.success.planned, account: now.account.id, handled }
+      moved.current = { planned: move.success.planned, account: now.account.id, payday: now.payday, handled }
       handle(now.account.id, now.payday)
     },
     onLeave: () => {

@@ -43,7 +43,8 @@ test("a statement for an account that isn't here waits until someone says whose 
   await choose(page, file("newbank.ofx", cardOfx.replaceAll("4500000000005560", "4500000000001177")))
   await expect(banner(page)).toContainText("0 added, 3 already here")
   await banner(page).getByRole("button", { name: "Undo" }).click()
-  await expect(banner(page)).toHaveCount(0)
+  await expect(banner(page)).toContainText("Undid: ")
+  await expect(banner(page).getByRole("button", { name: "Undo another" })).toBeVisible()
 })
 
 test("a file dropped anywhere comes in, and one that doesn't say which way its amounts go asks", async ({ page }) => {

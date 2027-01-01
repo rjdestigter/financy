@@ -32,7 +32,7 @@ test("what just happened is in sight wherever the page is scrolled to, and cover
   const [over, last] = await Promise.all([banner(page).boundingBox(), page.locator(".register tbody tr").last().boundingBox()])
   expect(last!.y + last!.height).toBeLessThanOrEqual(over!.y)
   await banner(page).getByRole("button", { name: "Undo" }).click()
-  await expect(banner(page)).toHaveCount(0)
+  await expect(banner(page)).toContainText("Undid: ")
 })
 
 test("a payment that isn't due yet is never marked by one press, from its button or its menu", async ({ page }) => {
@@ -123,12 +123,15 @@ test("a payment that's due is marked by one press", async ({ page }) => {
 })
 
 test("what just happened is clear of what Plan asks while something is tried out", async ({ page }) => {
-  await open(page, "Cash flow")
+  await open(page, "Plan")
+  await page.getByRole("button", { name: "Find the Most I Can Spend" }).click()
+  const trial = page.locator(".trial")
+  await expect(trial).toBeVisible()
+  await expect(banner(page)).toHaveCount(0)
+  await page.getByRole("button", { name: "Cash flow", exact: true }).click()
   await page.locator("tr.expected").filter({ hasText: "Enmax" }).first().getByRole("button", { name: "Enmax, " }).click()
   await page.getByRole("menuitem", { name: "Skip this one" }).click()
   await page.getByRole("button", { name: "Plan", exact: true }).click()
-  await page.getByRole("button", { name: "Find the Most I Can Spend" }).click()
-  const trial = page.locator(".trial")
   await expect(trial).toBeVisible()
   // As long as it gets when many changes are tried together.
   await trial.locator("> div").evaluate((says) => says.append(" And one more change.".repeat(60)))

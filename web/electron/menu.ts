@@ -30,7 +30,9 @@ const build = (shown: ReadonlyArray<Screen>, hidden: ReadonlyArray<Screen>, isOp
       item("Import Statements…", "import", isOpen, "CmdOrCtrl+I"), line, ...(isMac ? [] : [...settings, line]), { role: isMac ? "close" : "quit" }
     ] },
     { label: "Edit", submenu: [
-      item("Find a Transaction…", "find", isOpen, "CmdOrCtrl+F"), line, { role: "undo" }, { role: "redo" }, line,
+      item("Find a Transaction…", "find", isOpen, "CmdOrCtrl+F"), line,
+      // With a household open the page decides: what was typed in a field, or else the last change. Before that there are only fields.
+      ...(isOpen ? [item("Undo", "undo", true, "CmdOrCtrl+Z"), item("Redo", "redo", true, isMac ? "Shift+Cmd+Z" : "CmdOrCtrl+Y")] : [{ role: "undo" as const }, { role: "redo" as const }]), line,
       { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }
     ] },
     { label: "View", submenu: [

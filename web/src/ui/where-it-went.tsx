@@ -75,7 +75,7 @@ const RowList = ({ household, onClose, onEdit, row, says, session, side, today, 
 }) => {
   const [isThen, setThen] = useState(false), shown = isThen && against ? against : period
   const entries = useMemo(() => entriesOf(household, row, side, shown, account), [household, row, side, shown, account])
-  const notice = useSelector(session, (s) => s.context.notice), undo = useSelector(session, (s) => s.context.undo), [atFirst] = useState({ notice, undo }), list = useRef<HTMLElement>(null)
+  const notice = useSelector(session, (s) => s.context.notice), told = useSelector(session, (s) => s.context.told), [atFirst] = useState({ notice, told }), list = useRef<HTMLElement>(null)
   // The one that was opened can be gone from here when its sheet closes.
   useEffect(() => whenFocusIsLost(() => list.current), [entries])
   const trend = useMemo(() => (side === "out" ? trendOf(household, row, shown, today, account) : undefined), [household, row, side, shown, today, account]), names = new Map(household.ledger.accounts.map((a) => [a.id, a.name]))
@@ -105,7 +105,7 @@ const RowList = ({ household, onClose, onEdit, row, says, session, side, today, 
         )}
         <div className="buttons"><Button className="button prominent" onPress={onClose}>Done</Button></div>
         {/* What was done from here is said here: the window's own is out of reach under this. */}
-        {(undo !== atFirst.undo || notice !== atFirst.notice) && says}
+        {(told !== atFirst.told || notice !== atFirst.notice) && says}
       </Dialog>
     </Modal>
   )

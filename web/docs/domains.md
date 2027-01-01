@@ -100,6 +100,8 @@ Every domain may use the shared kernel. A domain uses another only through its `
   answered. The household is worked out from it anew after each change. A regular item is looked at once the person has had it in front of them.
 - **Unsorted / unclear.** Money in with no category counts nowhere, since it may be pay or a refund: it's unsorted. A month that only looks over without
   it is unclear, and isn't called over.
+- **Step.** One change that can be taken back, with what was being tried before it. Each starts where the one before it ended, so they go back one
+  by one to exactly how it was. What the app does by itself is put before all of them, and stays.
 - **What follows.** What a change brings with it by itself, one with it and undone with it: receipts meet their payments, and a scheduled item with no
   category takes the one its payment was just filed under.
 - **Everyday account.** The chequing account with the most transactions. It's the one the first forecast is about, and that cards are taken to be paid from.

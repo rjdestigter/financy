@@ -17,12 +17,18 @@ import { CardGrid, LinkCard } from '@astrojs/starlight/components';
 	<LinkCard title="Sidebar" description="Your own sections, and the screens in the order you like." href="/financy/sidebar/" />
 </CardGrid>
 
-## Undo a change from its banner
+## Undo your last changes
 
 Many changes say what they did in a banner at the bottom of the window. Most have **Undo**.
 
-Undo never takes back what you did after it. An Undo that would do that goes as soon as anything else changes your
-data.
+On any screen, **⌘Z** on a Mac, or **Ctrl+Z**, takes back your last change, and pressed again the one before it. The
+banner names each one, and **Redo** there, or **⇧⌘Z** or **Ctrl+Y**, puts it back. While you're typing in a field, the
+keys take back what you typed.
+
+- Financy keeps your last 20 changes until you close it.
+- What it did by itself after a change, such as noting the day, stays. When it records a payment by itself, the changes
+  before that can't be taken back any more.
+- Changes an assistant made one after another go back together.
 
 [Activity](/financy/activity/) lists what was changed, also long after its banner is gone.
 
