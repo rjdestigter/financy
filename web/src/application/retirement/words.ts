@@ -36,7 +36,7 @@ export const answerNote = (view: PlanView, others: ReadonlyArray<PlanView>, plan
 
 /** "Plan to 92 · 2% inflation · CPP from 65, estimated from your pay · OAS from 65 · born Mar 14, 1987". `countsCpp` is whether there's any. */
 export const assumedWords = ({ birth, cppAt65, cppStartAge, inflation, lifeExpectancy, oasStartAge, partner, pensions }: RetirementPlan, countsCpp: boolean): string => [
-  `Plan to ${lifeExpectancy}`, `${Number((inflation * 100).toFixed(2))}% inflation`, countsCpp ? `CPP from ${cppStartAge}, ${cppAt65 === undefined ? "estimated from your pay" : "from your statement"}` : cppAt65 === undefined ? "no CPP, as your pay gives nothing to estimate it from" : "no CPP, by your statement", `OAS from ${oasStartAge}`,
+  `Plan to ${lifeExpectancy}`, `${Number((inflation * 100).toFixed(2))}% inflation`, countsCpp ? `CPP from ${cppStartAge}, ${cppAt65 === undefined ? "estimated from your pay" : "from your statement"}` : cppAt65 === undefined ? "no CPP, by the estimate from your pay" : "no CPP, by your statement", `OAS from ${oasStartAge}`,
   pensions.length > 0 && count(pensions.length, "other income"), partner && `with ${partner.name.trim() || "your partner"}${partner.cppAt65 === undefined ? ", without their CPP" : ""}`, `born ${Days.mediumDate(birth)}`
 ].filter((w) => w).join(" · ")
 

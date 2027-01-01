@@ -95,9 +95,10 @@ export const fromNowOn = (rules: ReadonlyArray<PayeeRule>, row: RegisterRow, wor
   if (now && !now.isTransfer && now.categoryID === category) return "already"
   const same = rules.find((r) => hasSameText(r, exact) || hasSameText(r, { ...exact, accountID: row.account }))
   if (same && (now === undefined || now === same)) return [{ kind: "changeRule", rule: { ...same, isTransfer: false, categoryID: category } }]
-  // It goes before the one that names them now, so it gives that name.
-  const name = same?.renameTo === undefined ? undefined : namingOf(rules, text, row.account)?.renameTo
-  return [...(same ? [{ kind: "removeRule", rule: same.id } as const] : []), { kind: "addRule", at: "first", rule: { ...(same ?? exact), ...(name === undefined ? {} : { renameTo: name }), id: id as PartId, isTransfer: false, categoryID: category } }]
+  // One that gives a name stays where it is when others that do go before it, so each account's are called what they were.
+  const stays = same?.renameTo !== undefined && rules.slice(0, rules.indexOf(same)).some((r) => r.renameTo !== undefined)
+  const { renameTo: _, ...files } = same ?? { ...exact, renameTo: undefined }
+  return [...(same && !stays ? [{ kind: "removeRule", rule: same.id } as const] : []), { kind: "addRule", at: "first", rule: { ...(stays ? files : same ?? exact), id: id as PartId, isTransfer: false, categoryID: category } }]
 }
 
 // ── A rule for a name ───────────────────────────────────────────────────────────────────────────────────────────────

@@ -83,7 +83,27 @@ export const usePlaces = (main: RefObject<HTMLElement | null>, opened: number) =
     lastOn.current.clear()
     scrollBack(main.current, [])
   }, [opened])
-  useLayoutEffect(() => scrollBack(main.current, downTo.get(key) ?? []), [key])
+  useLayoutEffect(() => {
+    const to = downTo.get(key) ?? [], page = main.current?.querySelector(".page"), isThere = () => scrolled(main.current).every((y, i) => y >= (to[i] ?? 0) - 1)
+    scrollBack(main.current, to)
+    if (!page || isThere()) return
+    // Some screens, such as Plan, have more to show a moment later. Once someone scrolls or types, it's theirs.
+    const stop = new AbortController(), began = performance.now(), grows = new ResizeObserver(() => {
+      scrollBack(main.current, to)
+      if (isThere()) stop.abort()
+    })
+    stop.signal.addEventListener("abort", () => grows.disconnect())
+    // Not by the press that led here, which may still be on its way or held down.
+    const onTheirs = (e: Event) => {
+      if (e.timeStamp >= began && !(e instanceof KeyboardEvent && e.repeat)) stop.abort()
+    }
+    for (const by of ["wheel", "touchstart", "pointerdown", "keydown"]) addEventListener(by, onTheirs, { signal: stop.signal, passive: true })
+    grows.observe(page)
+    // It may never be that long again.
+    const enough = setTimeout(() => stop.abort(), 30_000)
+    stop.signal.addEventListener("abort", () => clearTimeout(enough))
+    return () => stop.abort()
+  }, [key, opened])
   return {
     place: now.place, visit, amend, canGoBack: now.at > 0, canGoOn: now.at < now.last,
     /** It was open before, and is where it was left. */

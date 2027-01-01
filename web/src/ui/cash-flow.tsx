@@ -59,6 +59,20 @@ const back = [
 ] as const
 type Back = (typeof back)[number]["id"]
 
+/** Tells what's beside it how tall it is, since words may wrap. */
+const sizedAs = (name: string) => (e: HTMLElement | null) => {
+  const around = e?.parentElement
+  if (!e || !around) return undefined
+  const sized = new ResizeObserver(() => around.style.setProperty(name, `${e.offsetHeight}px`))
+  sized.observe(e)
+  return () => {
+    sized.disconnect()
+    around.style.removeProperty(name)
+  }
+}
+
+const sizedAsFiltered = sizedAs("--filtered")
+
 const everyAccount = "all", anyCategory = "any"
 
 const Filters = ({ categories, filter, onChange }: {
@@ -268,13 +282,14 @@ export const CashFlowScreen = ({ account, onOpen, onOpenDay, onPickAccount, at: 
   readonly onOpen: (screen: Screen) => void
 }) => {
   const { household, today } = dealing
-  const [range, setRange] = useKept<Ahead>("cashFlow.ahead", "60")
-  const [since, setSince] = useKept<Back>("cashFlow.back", "30")
-  const [showsTransfers, setShowsTransfers] = useKept("cashFlow.transfers", true)
+  const own = `cashFlow.${account ?? "all"}`
+  const [range, setRange] = useKept<Ahead>(`${own}.ahead`, "60")
+  const [since, setSince] = useKept<Back>(`${own}.back`, "30")
+  const [showsTransfers, setShowsTransfers] = useKept(`${own}.transfers`, true)
   // Each category it was opened for has its own, so that Back finds the one before.
-  const opened = openedFor(place), [filter, setFilter] = useKept(`cashFlow.filter ${opened ?? ""}`, noFilter)
+  const opened = openedFor(place), [filter, setFilter] = useKept(`${own}.filter ${opened ?? ""}`, noFilter)
   // Months opened or closed by hand. The rest are as they start: up to next month open.
-  const [toggled, setToggled] = useKept<ReadonlyMap<Day, boolean>>("cashFlow.months", new Map())
+  const [toggled, setToggled] = useKept<ReadonlyMap<Day, boolean>>(`${own}.months`, new Map())
   const { onDelete, onEdit, onRecord, sheet } = useTransactions(dealing, account)
   const { category, looking, on = looking?.day } = place
   // A day further off than was last looked at is brought in, and its month is open. What's filtered is all of it, ever.
@@ -291,7 +306,9 @@ export const CashFlowScreen = ({ account, onOpen, onOpenDay, onPickAccount, at: 
       setShowsTransfers(true)
       if (opened === undefined && back.find((b) => b.id === since)!.from(today) > on) setSince((back.find((b) => b.from(today) <= on) ?? back.at(-1)!).id)
       if (ahead.find((a) => a.id === range)!.through(today) < on) setRange((ahead.find((a) => a.through(today) >= on) ?? ahead.at(-1)!).id)
-      setToggled((now) => new Map(now).set(Days.addDays(on, 1 - Days.civil(on).day), true))
+      // With the month before it early in one, since what brings a balance down is in the days before.
+      const of = Days.addDays(on, 1 - Days.civil(on).day), opens = looking || on - of > 7 ? [of] : [Days.addMonths(of, -1), of]
+      setToggled((now) => new Map([...now, ...opens.map((m) => [m, true] as const)]))
     }
   }
   const span = back.find((b) => b.id === since)!
@@ -398,7 +415,7 @@ export const CashFlowScreen = ({ account, onOpen, onOpenDay, onPickAccount, at: 
         </p>
       )}
       {(view.isFiltered || !showsTransfers) && (
-        <p className="filtered">
+        <p className="filtered" ref={sizedAsFiltered}>
           <span>{view.isFiltered && <>Filtered to what's {filterWords(filter, view.categories)}. What's coming isn't filtered.</>}{!showsTransfers && " Transfers are hidden."}</span>{" "}
           <Button className="link" onPress={() => { setFilter(noFilter); setShowsTransfers(true) }}>Show everything</Button>
         </p>

@@ -89,7 +89,8 @@ describe("finding a transaction", () => {
   it("a category's whole name finds it, with the signs in it", () => {
     const h = home(...groceries)
     for (const typed of ["gas & parking", "Gas/parking", "gas parking"]) expect(names(h, typed)).toEqual(["Pump", "Superstore"])
-    for (const typed of ["&", "gas & zebra", "'"]) expect(names(h, typed)).toEqual([])
+    // Letters with a sign between them are a name of their own, such as a shop's, and not the start of two words.
+    for (const typed of ["&", "gas & zebra", "'", "g&p", "f-g"]) expect(names(h, typed)).toEqual([])
   })
   it("a month is found however it's written, and alone or with other words", () => {
     const h = home(...groceries)
