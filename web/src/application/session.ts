@@ -267,6 +267,10 @@ export const sessionMachine = setup({
       onSuccess: (back) => ({ household: back, trial: undefined, notice: undefined, ...stepped(context, { of: "Your plan is as it was before what you tried.", change: undoOf(household, back), trial }) })
       })
     }),
+    // What's kept stays kept: going back or on past it doesn't ask about it again.
+    keepTrial: assign(({ context: { earlier, undo, undone } }) => ({
+      trial: undefined, undo: undo && { ...undo, trial: undefined }, earlier: earlier.map((s) => ({ ...s, trial: undefined })), undone: undone.map((s) => ({ ...s, trial: undefined, triedAfter: undefined }))
+    })),
     keepUp: assign(({ context, event }) => {
       assertEvent(event, "keepUp")
       return context.household === undefined ? {} : Result.match(change(context.household, event.command), {
@@ -390,7 +394,7 @@ export const sessionMachine = setup({
         assisted: { target: ".waiting", actions: "assisted" },
         try: { target: ".waiting", actions: "try" },
         putBack: { target: ".waiting", actions: "putBack" },
-        keepTrial: { actions: assign({ trial: undefined }) },
+        keepTrial: { actions: "keepTrial" },
         keepUp: { target: ".waiting", actions: "keepUp" },
         undo: {
           target: ".waiting",

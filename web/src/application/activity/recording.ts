@@ -48,6 +48,9 @@ export const undoneWords = (undo: UndoStep): string =>
     : undo.run && undo.run.count > 1 ? `Undid ${undo.run.count} changes ${undo.run.by ?? "an assistant"} made.`
     : `Undid: ${sentence(undo.of)}`
 
+const redoneWords = ({ of, run }: UndoStep): string =>
+  run && run.count > 1 ? `Redid ${run.count} changes ${run.by ?? "an assistant"} made.` : `Redid: ${sentence(of)}`
+
 // ── What happened ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** What's written of a change, still without the time and an id. */
@@ -85,7 +88,7 @@ export const happened = (before: SessionSnapshot, event: { readonly type: string
   }
   if (e.type === "redo") {
     const step = before.context.undone.at(-1)
-    return step?.opensAnother ? opened("Went back to the household that was opened after.", "session/redo") : { actions: ["session/redo"], by: you, says: step ? `Redid: ${sentence(step.of)}` : "Did it again.", changes: differ(from) }
+    return step?.opensAnother ? opened("Went back to the household that was opened after.", "session/redo") : { actions: ["session/redo"], by: you, says: step ? redoneWords(step) : "Did it again.", changes: differ(from) }
   }
   if (e.type === "putBack") return { actions: ["session/putBack"], by: you, says: "Put your plan back as it was before what you tried.", changes: differ(from) }
   if (!isAsked(e)) return undefined

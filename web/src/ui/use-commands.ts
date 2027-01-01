@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect } from "react"
+import { useEffect, useLayoutEffect, useRef } from "react"
 import type { Screen } from "../application/arrangement.ts"
 
 /** What can be asked from the keyboard anywhere, and from the desktop app's menus. */
@@ -34,7 +34,11 @@ const commandOf = (e: KeyboardEvent, shown: ReadonlyArray<Screen>): Command | un
   return screen && `open:${screen}`
 }
 
+/** Two steps this close, in ms, are from keys that are held down. Nobody chooses from a menu that fast. */
+const heldWithin = 150
+
 export const useCommands = (shown: ReadonlyArray<Screen>, hidden: ReadonlyArray<Screen>, run: (command: Command) => void): void => {
+  const lastStep = useRef(0)
   // Before the screen is painted, so a key pressed the moment it shows is heard.
   useLayoutEffect(() => {
     // Nothing opens over a sheet that's up.
@@ -54,7 +58,12 @@ export const useCommands = (shown: ReadonlyArray<Screen>, hidden: ReadonlyArray<
       if (!e.repeat || (command !== "undo" && command !== "redo")) runNow(command)
     }
     addEventListener("keydown", onKey)
-    const stop = window.financyDesktop?.menu.onChosen((command) => runNow(command as Command))
+    const stop = window.financyDesktop?.menu.onChosen((command) => {
+      // A Mac's menu takes the keys too, and would go on for as long as they're held.
+      const isStep = command === "undo" || command === "redo", before = lastStep.current
+      if (isStep) lastStep.current = performance.now()
+      if (!isStep || lastStep.current - before > heldWithin) runNow(command as Command)
+    })
     return () => {
       removeEventListener("keydown", onKey)
       stop?.()

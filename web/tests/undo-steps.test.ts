@@ -101,6 +101,13 @@ describe("taking back more than one change", () => {
     actor.send({ type: "undo" })
     expect([h().retirement!.cppStartAge, now().trial, canUndo(now())]).toEqual([age, undefined, false])
   })
+  it("what was kept of what's tried isn't asked about again, whichever way it goes", async () => {
+    for (const isBackFirst of [false, true]) {
+      const { actor, h, now } = await start()
+      for (const e of [cppAt(h(), 66), balance(1), ...(isBackFirst ? [{ type: "undo" } as const] : []), { type: "keepTrial" } as const, { type: isBackFirst ? "redo" : "undo" } as const]) actor.send(e)
+      expect([now().trial, h().retirement!.cppStartAge]).toEqual([undefined, 66])
+    }
+  })
   it("another household that was opened is one step between the others", async () => {
     const { actor, h, known, now } = await start(), other = { ...household, preferences: { ...household.preferences, lookAheadDays: 9 } }
     actor.send(balance(1))
