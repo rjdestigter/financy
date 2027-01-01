@@ -24,6 +24,7 @@ import { Problem } from "./problem.tsx"
 import { useServices } from "./services.ts"
 import { Stepper } from "./stepper.tsx"
 import { useAskedFor, useWorkedOut } from "./use-planner.ts"
+import { useKept } from "./kept.ts"
 
 /* Plan: whether the money lasts, from what's really scheduled, and changes tried before they're kept. */
 
@@ -110,7 +111,7 @@ const Planned = ({ plan, ...rest }: OfHousehold & { readonly plan: RetirementPla
     conservative: useWorkedOut("view", unless("conservative"), today, "conservative"), expected: useWorkedOut("view", unless("expected"), today, "expected"), optimistic: useWorkedOut("view", unless("optimistic"), today, "optimistic")
   }
   const was = useWorkedOut("view", trial?.before, today, scenario), ends = jobsEnd(household, today), now = ageOn(plan.birth, today)
-  const [picked, setPicked] = useState<number>(), age = Math.min(Math.max(picked ?? (ends === undefined ? now + 1 : ageOn(plan.birth, ends)), now), Math.max(plan.lifeExpectancy, now))
+  const [picked, setPicked] = useKept<number | undefined>("plan.age", undefined), age = Math.min(Math.max(picked ?? (ends === undefined ? now + 1 : ageOn(plan.birth, ends)), now), Math.max(plan.lifeExpectancy, now))
   const view = its.latest, isStale = its.now === undefined, before = trial && was.now
   const others = scenarios.flatMap(({ id }) => (id === scenario ? [] : inOthers[id].now ?? [])), beside = (id: RateScenario) => (id === scenario ? its : inOthers[id]).latest
   return (

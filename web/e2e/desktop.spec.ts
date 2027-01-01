@@ -151,13 +151,17 @@ test("UA-13: the menus follow the sidebar, and what's chosen in them happens", a
   await page.getByRole("button", { name: "Try a sample household" }).click()
   await expect.poll(canFind).toBe(true)
   const view = () => app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.items.find((m) => m.label === "View")!.submenu!.items
-    .map((i) => (i.type === "separator" ? "" : `${i.label} ${i.accelerator ?? ""}`.trim())).slice(0, 5))
+    .map((i) => (i.type === "separator" ? "" : `${i.label} ${i.accelerator ?? ""}`.trim())).slice(3, 8))
   await page.locator(".screens .place").nth(1).click({ button: "right" })
   await page.getByRole("menuitem", { name: "Hide from Sidebar" }).click()
   await expect.poll(view).toEqual(["Overview CmdOrCtrl+1", "Where it went CmdOrCtrl+2", "Calendar CmdOrCtrl+3", "Scheduled CmdOrCtrl+4", "Budget CmdOrCtrl+5"])
   const choose = (menu: string, label: string) => app.evaluate(({ Menu }, [menu, label]) =>
     Menu.getApplicationMenu()!.items.find((m) => m.label === menu)!.submenu!.items.find((i) => i.label === label)!.click(), [menu, label])
   await choose("View", "Cash flow")
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Cash flow")
+  await choose("View", "Back")
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Overview")
+  await choose("View", "Forward")
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Cash flow")
   await choose("Edit", "Find a Transaction…")
   await expect(page.getByRole("dialog", { name: "Find a transaction" })).toBeVisible()

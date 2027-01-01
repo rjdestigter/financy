@@ -20,6 +20,7 @@ import { MoneyText } from "./money.tsx"
 import { OpenDocument, tellNow } from "./open-document.tsx"
 import { type Session, useServices } from "./services.ts"
 import { useSheet } from "./use-sheet.ts"
+import { useKept } from "./kept.ts"
 
 /* Bills: what a utility's bills are really made of, how prices and use move, and what the next one is likely to be. */
 
@@ -138,7 +139,7 @@ const BillTable = ({ of, onEdit, ...rest }: Omit<Of, "today"> & { readonly of: B
 interface Editing { readonly bill?: Bill }
 
 const Bills = (here: Of) => {
-  const { household, session, today } = here, billers = billersHere(household), [picked, setPicked] = useState<ScheduledItemId>(), [sheet, setSheet] = useSheet<Editing>(session)
+  const { household, session, today } = here, billers = billersHere(household), [picked, setPicked] = useKept<ScheduledItemId | undefined>("bills.biller", undefined), [sheet, setSheet] = useSheet<Editing>(session)
   const of = billers.find((b) => b.item.id === picked) ?? billers[0]
   if (!of) {
     return (

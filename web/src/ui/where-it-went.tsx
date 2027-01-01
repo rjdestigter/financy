@@ -16,6 +16,7 @@ import { Picker } from "./picker.tsx"
 import type { Session } from "./services.ts"
 import { TrendChart } from "./trend-chart.tsx"
 import { useSheet } from "./use-sheet.ts"
+import { useKept } from "./kept.ts"
 
 /* Looking back: what came in and went out over a period, against another. It changes nothing. */
 
@@ -121,8 +122,8 @@ export const WhereItWentScreen = ({ groups, household, onEdit, says, session, to
   /** What just happened, with its Undo. */
   readonly says: ReactNode
 }) => {
-  const [span, setSpan] = useState<Span>("month"), [back, setBack] = useState(0), [chosen, setChosen] = useState({ from: monthOf(today), to: today }), [wanted, setAgainst] = useState<Against>("before")
-  const [picked, setPicked] = useState<AccountId>(), [byPayee, setByPayee] = useState(false), [open, setOpen] = useState<ReadonlySet<string>>(new Set()), [shown, setShown] = useSheet<{ readonly row: PeriodRow; readonly side: Side }>(session)
+  const [span, setSpan] = useKept<Span>("went.span", "month"), [back, setBack] = useKept("went.back", 0), [chosen, setChosen] = useKept("went.chosen", { from: monthOf(today), to: today }), [wanted, setAgainst] = useKept<Against>("went.against", "before")
+  const [picked, setPicked] = useKept<AccountId | undefined>("went.account", undefined), [byPayee, setByPayee] = useKept("went.byPayee", false), [open, setOpen] = useKept<ReadonlySet<string>>("went.open", new Set()), [shown, setShown] = useSheet<{ readonly row: PeriodRow; readonly side: Side }>(session)
   // An account that's gone since is every account.
   const account = household.ledger.accounts.find((a) => a.id === picked), against: Against = span === "year" && wanted === "yearBefore" ? "before" : wanted
   const w = useMemo(() => {

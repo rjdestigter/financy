@@ -142,6 +142,13 @@ interface Fit {
 export const isFilterOn = ({ category, direction, payee }: PastFilter): boolean =>
   category !== undefined || direction !== "both" || payee.trim() !== ""
 
+/** What a filter leaves, as in "only what's …". */
+export const filterWords = ({ category, direction, payee }: PastFilter, categories: CashFlow["categories"]): string => [
+  ...(direction === "both" ? [] : [direction === "in" ? "money in" : "money out"]),
+  ...(category === undefined ? [] : [category === "none" ? "in no category" : `in ${categories.find((c) => c.id === category)?.name ?? "one category"}`]),
+  ...(payee.trim() === "" ? [] : [`from or to “${payee.trim()}”`])
+].join(" ")
+
 /** Tells what of a row fits a filter, or that nothing does. */
 const fitting = (filter: PastFilter, categories: ReadonlyArray<Category>) => {
   const up = lineage(categories), words = fold(filter.payee).split(/\s+/).filter((w) => w)

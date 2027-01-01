@@ -41,6 +41,7 @@ const build = (shown: ReadonlyArray<Screen>, hidden: ReadonlyArray<Screen>, isOp
       { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }
     ] },
     { label: "View", submenu: [
+      item("Back", "back", isOpen, isMac ? "Cmd+[" : "Alt+Left"), item("Forward", "forward", isOpen, isMac ? "Cmd+]" : "Alt+Right"), line,
       ...shown.map(open), ...(hidden.length > 0 ? [line, ...hidden.map((id) => open(id))] : []), line,
       // Reloading and the developer's tools are for whoever is building it.
       ...(app.isPackaged ? [] : [{ role: "reload" as const }, { role: "toggleDevTools" as const }, line]),

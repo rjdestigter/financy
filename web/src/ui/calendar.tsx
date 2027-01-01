@@ -19,7 +19,8 @@ import { useOpenScheduled } from "./open-scheduled.ts"
 import { Picker } from "./picker.tsx"
 import type { Session } from "./services.ts"
 import { useTransactions } from "./transaction-sheet.tsx"
-import { isCommandKey } from "./use-commands.ts"
+import { isApple, isCommandKey } from "./use-commands.ts"
+import { useKept } from "./kept.ts"
 import { relativeDay, relativeDayInline } from "../application/relative-day.ts"
 
 /* A day, a week or a month at a glance, past or ahead. */
@@ -114,7 +115,8 @@ const Header = ({ day, firstWeekday, household, onLook, span, today }: Looking &
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!isCommandKey(e) || e.shiftKey || e.altKey || document.querySelector("[role=dialog], [role=alertdialog], [role=menu]")) return
-      const keys: Readonly<Record<string, () => void>> = { "[": () => step(-1), "]": () => canGoOn && step(1), t: () => onLook(today) }
+      const keys: Readonly<Record<string, () => void>> = { // On a Mac these go Back and Forward.
+        ...(isApple ? {} : { "[": () => step(-1), "]": () => canGoOn && step(1) }), t: () => onLook(today) }
       const go = keys[e.key]
       if (!go) return
       e.preventDefault()
@@ -309,7 +311,7 @@ const WhatMoved = ({ dealing, onOpenAccount, onOpenDay, over, span }: {
   readonly over: Period; readonly dealing: Dealing; readonly onOpenAccount: (id: AccountId) => void
 }) => {
   const { today } = dealing
-  const [showsTransfers, setShowsTransfers] = useState(true)
+  const [showsTransfers, setShowsTransfers] = useKept("calendar.transfers", true)
   const { onDelete, onEdit, sheet } = useTransactions(dealing)
   const shown = over.movements.filter((m) => showsTransfers || !m.isTransfer)
   const count = shown.filter((m) => m.kind !== "skipped").length, hidden = over.movements.length - shown.length

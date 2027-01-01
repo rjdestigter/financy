@@ -1,5 +1,5 @@
 import { Result } from "effect"
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Button, Menu, MenuItem, MenuTrigger, Popover } from "react-aria-components"
 import { groupsToday, mainAccount, moveAccount } from "../application/account-view.ts"
 import { hiddenScreens, isUsual, type Screen, shownScreens, usualArrangement, usualScreens, withAScreen } from "../application/arrangement.ts"
@@ -9,6 +9,7 @@ import { suggestedWith } from "../application/review.ts"
 import { type HeadingId, isSection, sidebarGroups } from "../application/sections.ts"
 import { groupFrom, linksToSettings, type LinkToSettings, placeNamed, type SettingsGroup } from "../application/settings-groups.ts"
 import type { Span } from "../application/period.ts"
+import type { Page } from "../application/places.ts"
 import { isSaving } from "../application/session.ts"
 import type { Household } from "../contexts/household/index.ts"
 import type { SuggestedName } from "../contexts/importing/index.ts"
@@ -22,11 +23,12 @@ import { ItemsScreen } from "./items.tsx"
 import { WhereItWentScreen } from "./where-it-went.tsx"
 import { useImporting } from "./use-importing.tsx"
 import { CashFlowScreen } from "./cash-flow.tsx"
-import { Magnifier, More, Stacked } from "./icons.tsx"
+import { Chevron, Magnifier, More, Stacked } from "./icons.tsx"
 import { dealNow } from "./dealing.tsx"
 import { FindTransaction } from "./find.tsx"
 import { whenFocusIsLost } from "./focus.ts"
 import { KeptCopies } from "./kept-copies.tsx"
+import { Kept } from "./kept.ts"
 import { useOpenFile } from "./open-file.ts"
 import { type Session, type SessionSnapshot, useServices, useToday } from "./services.ts"
 import { OpenScheduled } from "./open-scheduled.ts"
@@ -50,6 +52,7 @@ import { useCopyOut } from "./taking-out.tsx"
 import { SuggestName } from "./suggest-name.ts"
 import { useTransactions } from "./transaction-sheet.tsx"
 import { useIsNarrow } from "./use-narrow.ts"
+import { usePlaces } from "./use-places.ts"
 import { useSheet } from "./use-sheet.ts"
 import { useDownloads } from "./use-downloads.ts"
 import { useWealthsimple } from "./use-wealthsimple.ts"
@@ -78,13 +81,16 @@ const NoAccount = ({ says, screen, title }: { readonly screen: string; readonly 
 }
 
 /** Settings opens where it was last on this computer, or where a link says. */
-const useSettingsAt = () => {
-  const { preferences } = useServices(), [at, setAt] = useState<{ readonly group: SettingsGroup; readonly landing: Landing | undefined }>(() => ({ group: groupFrom(preferences.read("settingsGroup")), landing: undefined }))
+const useSettingsAt = ({ place, visit }: Pick<ReturnType<typeof usePlaces>, "place" | "visit">) => {
+  const { preferences } = useServices(), [landing, setLanding] = useState<Landing>(), group = place.group ?? groupFrom(preferences.read("settingsGroup"))
   const go = (group: SettingsGroup, landing?: Landing) => {
     preferences.write("settingsGroup", group)
-    setAt({ group, landing })
+    setLanding(landing)
+    visit({ page: "settings", group }, { fromTop: true })
   }
-  return { ...at, go, land: (link: LinkToSettings, account?: AccountId) => go(placeNamed(linksToSettings[link]).group, { place: linksToSettings[link], account }) }
+  // What a link opened there is for once.
+  if (landing && (place.page !== "settings" || group !== placeNamed(landing.place).group)) setLanding(undefined)
+  return { group, landing, go, land: (link: LinkToSettings, account?: AccountId) => go(placeNamed(linksToSettings[link]).group, { place: linksToSettings[link], account }) }
 }
 
 const HouseholdMenu = ({ household, session, state }: {
@@ -122,12 +128,13 @@ export const Window = ({ household, session, state }: {
   readonly household: Household; readonly session: Session; readonly state: SessionSnapshot
 }) => {
   const services = useServices(), today = useToday(), { dayOf } = services
-  const [screen, setScreen] = useState<Screen | "settings" | "privacy">("overview"), settings = useSettingsAt()
-  const [picked, setPicked] = useState<AccountId | "all">()
-  const [looking, setLooking] = useState<{ readonly day: Day; readonly span: Span }>({ day: today, span: "day" })
+  /** Where the keyboard was before finding, to go back to when what was found is closed. */
+  const before = useRef<Element>(null), page = useRef<HTMLElement>(null)
+  const places = usePlaces(page, state.context.opened), { amend, place, visit } = places, { account: picked, page: screen, scheduled = [] } = place, settings = useSettingsAt(places)
+  const looking = place.looking ?? { day: today, span: "day" }, kept = useMemo(() => new Map<string, unknown>(), [state.context.opened])
   /** Sent to the budget to build one. */
   const [builds, setBuilds] = useState(false)
-  const [scheduled, setScheduled] = useState<ReadonlyArray<ScheduledItemId>>([])
+  if (builds && screen !== "budget") setBuilds(false)
   const [updating, setUpdating] = useState<AccountId>()
   useDownloads(session, services.downloads, household.preferences.importFromDownloads === true, state.context.opened)
   const wealthsimple = useWealthsimple(session, household)
@@ -144,8 +151,6 @@ export const Window = ({ household, session, state }: {
     setShowsSidebar(false)
     go(...of)
   }
-  /** Where the keyboard was before finding, to go back to when what was found is closed. */
-  const before = useRef<Element>(null), page = useRef<HTMLElement>(null)
   // A balance half typed was for the household that was here. It isn't carried over to another one.
   if (updating && !state.matches("ready")) setUpdating(undefined)
   const groups = useMemo(() => groupsToday(household, today), [household, today])
@@ -160,35 +165,17 @@ export const Window = ({ household, session, state }: {
   const over = useMemo(() => overview(household, today), [household, today])
   const payday = useCheckIn(household, session, today)
   const menuBar = useMenuBar(household, statements, today)
-  const openAccount = (id: AccountId) => {
-    setPicked(id)
-    setScreen("cashFlow")
-  }
-  const openDay = (day: Day, span: Span = "day") => {
-    setLooking({ day, span })
-    setScreen("calendar")
-  }
-  const openScheduled = (id: ScheduledItemId) => {
-    setScheduled([id])
-    setScreen("scheduled")
-  }
-  const open = (to: Screen | "settings" | "privacy") => {
-    // What a link opened there is for once.
-    if (to === "settings") settings.go(settings.group)
-    setScreen(to)
+  // The main account's is the one without a name, so that Back knows the two ways to it as one.
+  const openAccount = (id: AccountId) => visit({ page: "cashFlow", account: id === main ? undefined : id })
+  const openDay = (day: Day, span: Span = "day") => visit({ page: "calendar", looking: { day, span } }, { fromTop: true })
+  const openScheduled = (id: ScheduledItemId) => visit({ page: "scheduled", scheduled: [id] }, { fromTop: true })
+  /** A page the way it was last seen. Cash flow is the main account's or every account's: the others have a place of their own. */
+  const open = (to: Page) => {
     setBuilds(false)
-    setPicked(undefined)
+    const last = places.lastOn(to)
+    visit(to === "settings" ? { page: to, group: last.group ?? settings.group } : to === "cashFlow" && last.account !== "all" ? { page: to } : last)
   }
-  const openSettings = (link: LinkToSettings, account?: AccountId) => {
-    open("settings")
-    settings.land(link, account)
-  }
-  // Each screen opens at its top, whatever the last one was scrolled to.
-  useLayoutEffect(() => {
-    page.current?.scrollTo(0, 0)
-    // On a phone it's the whole page that scrolls.
-    scrollTo(0, 0)
-  }, [screen, settings.group])
+  const openSettings = settings.land
   const isDealing = finding !== undefined || sheet !== null
   useEffect(() => {
     if (isDealing || !(before.current instanceof HTMLElement)) return
@@ -214,6 +201,8 @@ export const Window = ({ household, session, state }: {
       if (id) setUpdating(id)
       else session.send({ type: "tell", notice: { kind: "problem", text: "There's no account to update the balance of yet." } })
     }
+    else if (command === "back") history.back()
+    else if (command === "forward") history.forward()
     else if (command === "undo" || command === "redo") session.send({ type: command })
     else if (command === "assistants") openSettings("assistantsMenu")
     else {
@@ -226,6 +215,7 @@ export const Window = ({ household, session, state }: {
   const isElsewhere = screen === "cashFlow" && picked !== "all" && selected !== main
 
   return (
+    <Kept value={kept}>
     <SuggestName value={(s) => setSuggested((all = []) => suggestedWith(all, s))}>
     <div className="window">
       <SidebarPlace isNarrow={isNarrow} isOpen={isNarrow && showsSidebar} onOpenChange={setShowsSidebar}>
@@ -246,7 +236,11 @@ export const Window = ({ household, session, state }: {
       </SidebarPlace>
       <main ref={page} tabIndex={-1}>
         <div className="toolbar">
-          {isNarrow && <Button className="button icon to-sidebar" aria-label="Screens and accounts" aria-haspopup="dialog" aria-expanded={showsSidebar} onPress={() => setShowsSidebar(true)}><Stacked /></Button>}
+          <div className="ways">
+            {isNarrow && <Button className="button icon to-sidebar" aria-label="Screens and accounts" aria-haspopup="dialog" aria-expanded={showsSidebar} onPress={() => setShowsSidebar(true)}><Stacked /></Button>}
+            <Button className="button icon" aria-label="Back" isDisabled={!places.canGoBack} onPress={() => history.back()}><span className="back"><Chevron /></span></Button>
+            <Button className="button icon" aria-label="Forward" isDisabled={!places.canGoOn} onPress={() => history.forward()}><Chevron /></Button>
+          </div>
           {isSaving(state) && <span className="saving">Saving…</span>}
           <Button className="button icon" aria-label="Find a transaction" onPress={findNow}><Magnifier /></Button>
           <HouseholdMenu household={household} session={session} state={state} />
@@ -255,7 +249,7 @@ export const Window = ({ household, session, state }: {
         <OpenSettings value={openSettings}>
         <OpenPrivacy value={() => { open("privacy"); whenFocusIsLost(() => document.getElementById("privacy-title")) }}>
         <OpenScheduled value={openScheduled}>
-        <div className="page">
+        <div key={state.context.opened} className="page">
           {screen === "overview"
             ? over
               ? <OverviewScreen view={over} payday={payday} household={household} session={session} today={today} onOpenAccount={openAccount} onOpenDay={openDay} onReview={() => open("import")} freshness={statements} onImport={importing.onChoose} onPage={setPaging} onOpen={open} onBuild={() => { open("budget"); setBuilds(true) }} />
@@ -263,12 +257,12 @@ export const Window = ({ household, session, state }: {
             : screen === "calendar"
             ? (
               <CalendarScreen
-                {...looking} household={household} session={session} today={today} onLook={(day, span = looking.span) => setLooking({ day, span })}
+                {...looking} household={household} session={session} today={today} onLook={(day, span = looking.span) => amend({ page: "calendar", looking: { day, span } })}
                 onOpenAccount={openAccount}
               />
             )
             : screen === "scheduled"
-            ? <ScheduledScreen household={household} session={session} today={today} picked={scheduled} onPick={setScheduled} />
+            ? <ScheduledScreen wasHere={places.wasHere} household={household} session={session} today={today} picked={scheduled} onPick={(scheduled) => amend({ page: "scheduled", scheduled })} />
             : screen === "budget"
             ? <BudgetScreen household={household} session={session} today={today} startsBuilding={builds} onEdit={onEdit} onOpen={open} onOpenAccount={openAccount} />
             : screen === "whereItWent"
@@ -319,7 +313,7 @@ export const Window = ({ household, session, state }: {
             ? (
               <CashFlowScreen
                 account={picked === "all" ? undefined : selected} household={household} session={session} today={today}
-                onPickAccount={(id) => setPicked(id ?? "all")} onUpdateBalance={() => setUpdating(selected)} onOpenDay={openDay} onOpen={open}
+                wasHere={places.wasHere} onPickAccount={(id) => amend({ page: "cashFlow", account: id === undefined ? "all" : id === main ? undefined : id })} onUpdateBalance={() => setUpdating(selected)} onOpenDay={openDay} onOpen={open}
               />
             )
             : (
@@ -346,5 +340,6 @@ export const Window = ({ household, session, state }: {
       {sheet}
     </div>
     </SuggestName>
+    </Kept>
   )
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useMemo } from "react"
 import { Button } from "react-aria-components"
 import { activitySince, incomeYears, investmentIncome, investmentReport, type InvestmentReport, type PerformanceRow } from "../application/investments/report.ts"
 import { aLot, byAccountSays, feesSay, gainSays, inOnePlaceSays, percent, returnSays, untaxedSays, untoldSays, wholeMoney, withoutHistorySays } from "../application/investments/words.ts"
@@ -17,6 +17,7 @@ import { MoneyText } from "./money.tsx"
 import { useOpenSettings } from "./open-settings.ts"
 import { Segments } from "./plan-parts.tsx"
 import { type Session, useServices } from "./services.ts"
+import { useKept } from "./kept.ts"
 
 /* Investments: what they're worth, what was put in, what they earned and cost, and what room is left. It looks back, and never advises. */
 
@@ -41,7 +42,7 @@ const Figures = ({ household, today, whole: { growth, growthRate, netDeposits, t
 
 const ranges = [{ id: "1", name: "1 year", years: 1 }, { id: "3", name: "3 years", years: 3 }, { id: "5", name: "5 years", years: 5 }, { id: "all", name: "All", years: undefined }] as const
 const OverTime = ({ history, today, withoutHistory }: Pick<InvestmentReport, "history" | "withoutHistory"> & Pick<Of, "today">) => {
-  const [range, setRange] = useState<(typeof ranges)[number]["id"]>("3"), points = weeksOf(history, ranges.find((r) => r.id === range)?.years, today)
+  const [range, setRange] = useKept<(typeof ranges)[number]["id"]>("investments.range", "3"), points = weeksOf(history, ranges.find((r) => r.id === range)?.years, today)
   return (
     <Section id="over-time" title="Value and what you put in" says="Week by week, across your Wealthsimple accounts. The gap between the lines is growth." controls={<Segments label="Range" options={ranges} value={range} onPick={setRange} />}>
       {points.length < 2 ? <p className="none">The history comes in with the next sync.</p> : <ValueChart key={range} points={points} />}
@@ -86,7 +87,7 @@ const ByAccount = ({ rows, today }: { readonly rows: ReadonlyArray<PerformanceRo
 // ── Paid and charged ────────────────────────────────────────────────────────────────────────────────────────────────
 
 const PaidAndCharged = ({ household, today }: Pick<Of, "household" | "today">) => {
-  const years = incomeYears(household, today), [picked, setPicked] = useState<number>(), year = picked !== undefined && years.includes(picked) ? picked : years.at(-1)!, since = activitySince(household, year)
+  const years = incomeYears(household, today), [picked, setPicked] = useKept<number | undefined>("investments.year", undefined), year = picked !== undefined && years.includes(picked) ? picked : years.at(-1)!, since = activitySince(household, year)
   const income = useMemo(() => investmentIncome(household, year), [household, year])
   const line = (name: string, amount: Cents, isTotal = false) => <tr className={isTotal ? "total" : ""}><th scope="row">{name}</th><td><MoneyText cents={amount} /></td></tr>
   return (

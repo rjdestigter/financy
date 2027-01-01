@@ -17,6 +17,7 @@ import { MoneyText } from "./money.tsx"
 import { Picker } from "./picker.tsx"
 import { PriceChart } from "./price-chart.tsx"
 import { type Session, useServices } from "./services.ts"
+import { useKept } from "./kept.ts"
 
 interface Shared {
   readonly household: Household
@@ -207,8 +208,8 @@ const Unknown = ({ household, onAdd, pageTitle, session, unknown }: Shared & {
 
 export const ItemsScreen = ({ household, onEdit, session, today }: Shared & { readonly today: Day; readonly onEdit: (row: RowId) => void }) => {
   const { fresh } = useServices()
-  const [search, setSearch] = useState(""), [picked, setCategory] = useState<ItemCategory>("all"), [order, setOrder] = useState<ItemOrder>("recent")
-  const [period, setPeriod] = useState<ItemPeriod>({ kind: "month", back: 0 }), [open, setOpen] = useState<CatalogueItemId>()
+  const [search, setSearch] = useKept("items.search", ""), [picked, setCategory] = useKept<ItemCategory>("items.category", "all"), [order, setOrder] = useKept<ItemOrder>("items.order", "recent")
+  const [period, setPeriod] = useKept<ItemPeriod>("items.period", { kind: "month", back: 0 }), [open, setOpen] = useKept<CatalogueItemId | undefined>("items.open", undefined)
   /** The keyboard goes on from here: in the name of an item just added, or at the one that took another in. */
   const [goTo, setGoTo] = useState<{ readonly item: CatalogueItemId; readonly isNew: boolean }>(), title = useRef<HTMLHeadingElement>(null)
   const here = useMemo(() => itemsHere(household, { search, category: picked, order, period }, today), [household, search, picked, order, period, today])

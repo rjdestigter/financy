@@ -24,6 +24,7 @@ import { useOpenSettings } from "./open-settings.ts"
 import { Picker } from "./picker.tsx"
 import { useServices } from "./services.ts"
 import { useSheet } from "./use-sheet.ts"
+import { useKept } from "./kept.ts"
 
 /* Budget: what's yours to spend this month, and planning it. */
 
@@ -189,7 +190,7 @@ export const BudgetScreen = ({ household, onEdit, session, startsBuilding = fals
   /** Opens with building one, for someone who was sent here to. */
   readonly startsBuilding?: boolean
 }) => {
-  const now = monthOf(today), [month, setMonth] = useState(now), [isUntilPayday, setUntilPayday] = useState(false), [building, setBuilding] = useState(startsBuilding)
+  const now = monthOf(today), [looksAt, lookAt] = useKept<Day | undefined>("budget.month", undefined), month = looksAt ?? now, setMonth = (m: Day) => lookAt(m === now ? undefined : m), [isUntilPayday, setUntilPayday] = useKept("budget.untilPayday", false), [building, setBuilding] = useState(startsBuilding)
   const [sheet, setSheet] = useSheet<BudgetSheet>(session)
   const b = useMemo(() => budgetFor(household, today)(month), [household, today, month]), p = pace(b, today), last = useMemo(() => monthToClose(household, today), [household, today])
   const payday = useMemo(() => untilPayday(household, today), [household, today]), props = { household, session, today, b }, rows: RowProps = { ...props, onEdit }, close = () => setSheet(undefined)

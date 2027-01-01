@@ -82,7 +82,9 @@ export const letAssistantsIn = ({ household, isOwnPage, isQuitting, window }: As
     const { sender } = event
     if (!heard.has(sender)) {
       heard.add(sender)
-      sender.on("render-process-gone", gone(sender)).on("destroyed", gone(sender)).on("did-start-loading", gone(sender))
+      sender.on("render-process-gone", gone(sender)).on("destroyed", gone(sender))
+        // Going back to a screen is the same page still.
+        .on("did-start-navigation", ({ isMainFrame, isSameDocument }) => { if (isMainFrame && !isSameDocument) gone(sender)() })
     }
     page = sender
     for (const go of [...forPage]) go()

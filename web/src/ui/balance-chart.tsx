@@ -7,6 +7,7 @@ import { type Cents, type Day, Days, Money } from "../shared-kernel/index.ts"
 import { MoneyText } from "./money.tsx"
 import { scaleOf } from "./chart-scale.ts"
 import { useWidth } from "./use-width.ts"
+import { useKept } from "./kept.ts"
 
 const ranges = [{ days: 90, name: "3 months" }, { days: 182, name: "6 months" }, { days: 365, name: "1 year" }] as const
 
@@ -125,7 +126,7 @@ export const BalanceChart = ({ account, household, onOpenDay, today }: {
   readonly onOpenDay: (day: Day) => void
   readonly household: Household; readonly account: Account; readonly today: Day
 }) => {
-  const [days, setDays] = useState<number>(ranges[0].days)
+  const [days, setDays] = useKept<number>("overview.days", ranges[0].days)
   const [box, width] = useWidth()
   const line = useMemo(() => balanceLine(household, account, today, days), [household, account, today, days])
   return (
