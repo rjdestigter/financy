@@ -166,10 +166,11 @@ const Past = ({ dealing, onDelete, onEdit, onOpenDay, row }: Asking & { readonly
   )
 }
 
+/** One that's skipped changes no balance, so it's never what a day was opened for. */
 const Expected = ({ dealing, isAsked, onOpenDay, row }: Pick<Asking, "onOpenDay"> & { readonly isAsked: boolean; readonly row: AheadRow; readonly dealing: Dealing }) => {
   const { mark } = row.choices
   return (
-    <tr data-day={row.day} className={`expected${row.isSkipped ? " skipped" : ""}${isAsked ? " asked" : ""}`}>
+    <tr data-day={row.isSkipped ? undefined : row.day} className={`expected${row.isSkipped ? " skipped" : isAsked ? " asked" : ""}`}>
       <Cells row={row} date={Days.shortDate(row.day)} name={row.name} detail={row.detail}>
         {mark && (
           <MarkButton {...dealing} item={row.item} verb={mark} />

@@ -60,6 +60,8 @@ export interface Overview {
 // ── The lowest point ────────────────────────────────────────────────────────────────────────────────────────────────
 
 const whole = (c: Cents): string => Money.formatMoney(c, { decimals: false })
+/** In whole dollars, unless it's only cents: those aren't nothing. */
+const nearly = (c: Cents): string => (c !== 0 && Math.abs(c) < 100 ? Money.formatMoney(c) : whole(c))
 const words = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
 const count = (n: number): string => words[n] ?? String(n)
 const list = (parts: ReadonlyArray<string>): string => new Intl.ListFormat("en").format(parts)
@@ -84,8 +86,8 @@ const isPay = ({ amount, item }: { readonly amount: Cents; readonly item: Foreca
 const whySoLow = (f: Forecast, { id, lowBalanceAlert: alert }: Account, low: LowPoint): string => {
   const against = alert === undefined ? [] : [
     low.balance < alert
-      ? `That's ${whole(Money.subtract(alert, low.balance))} under your ${whole(alert)} alert.`
-      : `${whole(Money.subtract(low.balance, alert))} above your ${whole(alert)} alert.`
+      ? `That's ${nearly(Money.subtract(alert, low.balance))} under your ${whole(alert)} alert.`
+      : `${nearly(Money.subtract(low.balance, alert))} above your ${whole(alert)} alert.`
   ]
   const large = low.day > f.today ? largeOnes(f, id, low) : []
   const pay = itemsFor(f, id).find((i) => isPay(i) && i.item.day > low.day)?.item
@@ -107,7 +109,7 @@ const answerOf = (f: Forecast, { id, lowBalanceAlert: alert }: Account, low: Low
   const isLater = low.day > f.today + left, first = firstDayBelow(f, id, floor)
   if (low.balance >= floor || soon === undefined || first === undefined) return { says: days <= left ? `It stays ${above(low)} until ${Days.monthDay(ends)}.` : `${month} stays ${above(low)}, and so do the days until ${Days.monthDay(ends)}.` }
   // A few cents under it is still under it.
-  const dip = whole(low.balance) === whole(floor) ? Money.formatMoney(low.balance) : whole(low.balance)
+  const dip = whole(low.balance) === whole(floor) ? Money.formatMoney(low.balance) : nearly(low.balance)
   if (soon.balance >= floor) return { says: `${month} stays ${above(soon)}. ${Days.monthDay(low.day)} dips to ${dip}.`, day: low.day }
   const now = first === f.today ? `It's under ${line} today already.` : `${month} dips under ${line} on ${Days.monthDay(first)}.`
   return { says: isLater ? `${now} ${Days.monthDay(low.day)} is lower still.` : now, day: first === f.today ? low.day : first }

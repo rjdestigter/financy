@@ -50,6 +50,7 @@ describe("the headline", () => {
     expect(answers([rent(3100, "2027-01-12")], plain)).toEqual(["December stays above $0. Jan 12 dips to −$100.", d("2027-01-12")])
     // A few cents under it doesn't read as being at it.
     expect(answers([rent(2500.19, "2027-01-12")])[0]).toBe("December stays above your $500 alert. Jan 12 dips to $499.81.")
+    expect(answers([rent(3000.19, "2027-01-12")], plain)[0]).toBe("December stays above $0. Jan 12 dips to −$0.19.")
   })
   it("warns of the first later day it ends below zero, past the days looked at", () => {
     const h = home([chequing], [bill("Rent", 700, monthly(1), chequing)])
