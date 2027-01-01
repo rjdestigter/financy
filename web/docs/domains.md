@@ -106,6 +106,7 @@ Every domain may use the shared kernel. A domain uses another only through its `
   places. How a page was set and scrolled is kept with the page, so it's found the same whichever way someone gets there.
 - **Alike.** A payee's other transactions that are filed where one of them was, before someone filed that one elsewhere. Changing them too, and a rule
   for the ones to come, is offered and never done by itself.
+- **Shortcut.** Somewhere to go that Find's words name: a category, an account, a month, a screen, a section of Settings or a scheduled item.
 - **Usual category.** Where a payee's money went before, or else where money that way went lately. It's listed first, and not picked.
 - **What follows.** What a change brings with it by itself, one with it and undone with it: receipts meet their payments, and a scheduled item with no
   category takes the one its payment was just filed under.

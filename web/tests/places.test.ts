@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { isSamePlace, pageOf, type Place, spotFrom } from "../src/application/places.ts"
-import type { AccountId, ScheduledItemId } from "../src/shared-kernel/index.ts"
+import type { AccountId, CategoryId, ScheduledItemId } from "../src/shared-kernel/index.ts"
 import { Days } from "../src/shared-kernel/index.ts"
 
 const day = Days.day(2026, 12, 7), calendar: Place = { page: "calendar", looking: { day, span: "week" } }, account = "a1" as AccountId
@@ -23,5 +23,7 @@ describe("where someone is", () => {
   it("scrolls as one page whichever day is looked at, and apart for each account", () => {
     expect(pageOf(calendar)).toBe(pageOf({ page: "calendar" }))
     expect(pageOf({ page: "cashFlow" })).not.toBe(pageOf({ page: "cashFlow", account }))
+    expect(pageOf({ page: "cashFlow" })).toBe(pageOf({ page: "cashFlow", category: "any" }))
+    expect(pageOf({ page: "cashFlow" })).not.toBe(pageOf({ page: "cashFlow", category: "c1" as CategoryId }))
   })
 })
