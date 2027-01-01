@@ -199,10 +199,11 @@ const Past = ({ dealing, onDelete, onEdit, onOpenDay, row }: Asking & { readonly
   )
 }
 
-const Expected = ({ dealing, onOpenDay, row }: Pick<Asking, "onOpenDay"> & { readonly row: AheadRow; readonly dealing: Dealing }) => {
+/** One that's skipped changes no balance, so it's never what a day was opened for. */
+const Expected = ({ dealing, isAsked, onOpenDay, row }: Pick<Asking, "onOpenDay"> & { readonly isAsked: boolean; readonly row: AheadRow; readonly dealing: Dealing }) => {
   const { mark } = row.choices
   return (
-    <tr className={row.isSkipped ? "expected skipped" : "expected"}>
+    <tr data-day={row.isSkipped ? undefined : row.day} className={`expected${row.isSkipped ? " skipped" : isAsked ? " asked" : ""}`}>
       <Cells row={row} date={Days.shortDate(row.day)} name={row.name} detail={row.detail}>
         {mark && (
           <MarkButton {...dealing} item={row.item} verb={mark} />
@@ -215,10 +216,9 @@ const Expected = ({ dealing, onOpenDay, row }: Pick<Asking, "onOpenDay"> & { rea
 
 // ── Months ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const Month = ({ balance, beforeDue, dealing, isOpen, month, onToggle, showsAhead, ...asking }: Asking & {
+const Month = ({ balance, beforeDue, dealing, isOpen, month, on, onToggle, showsAhead, ...asking }: Asking & {
   readonly month: CashFlowMonth; readonly isOpen: boolean; readonly onToggle: () => void; readonly dealing: Dealing
-  readonly balance: CashFlow["balance"]
-  readonly beforeDue: CashFlow["beforeDue"]
+  readonly balance: CashFlow["balance"]; readonly beforeDue: CashFlow["beforeDue"]; readonly on: Day | undefined
   /** For one account: its balances, and what's still to come. */
   readonly showsAhead: boolean
 }) => {
@@ -247,16 +247,18 @@ const Month = ({ balance, beforeDue, dealing, isOpen, month, onToggle, showsAhea
       )}
       {isNow && toCome && <tr className="to-come"><td colSpan={5} className="detail">Still to come this month, not filtered: {inAndOut(toCome)}</td></tr>}
       {/* Two alike on one day have the same key. */}
-      {isOpen && month.ahead.map((r, i) => <Expected key={`${r.key}|${i}`} row={r} dealing={dealing} onOpenDay={asking.onOpenDay} />)}
+      {isOpen && month.ahead.map((r, i) => <Expected key={`${r.key}|${i}`} isAsked={r.day === on} row={r} dealing={dealing} onOpenDay={asking.onOpenDay} />)}
     </tbody>
   )
 }
 
 // ── The screen ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export const CashFlowScreen = ({ account, onOpen, onOpenDay, onPickAccount, onUpdateBalance, wasHere, ...dealing }: Dealing & {
+export const CashFlowScreen = ({ account, onOpen, onOpenDay, onPickAccount, on, onUpdateBalance, wasHere, ...dealing }: Dealing & {
   /** Every account without. */
   readonly account: AccountId | undefined
+  /** The day to open at, rather than today. */
+  readonly on: Day | undefined
   /** It was open before, and is as far down as it was left. */
   readonly wasHere: boolean
   readonly onPickAccount: (id: AccountId | undefined) => void
@@ -272,6 +274,17 @@ export const CashFlowScreen = ({ account, onOpen, onOpenDay, onPickAccount, onUp
   // Months opened or closed by hand. The rest are as they start: up to next month open.
   const [toggled, setToggled] = useKept<ReadonlyMap<Day, boolean>>("cashFlow.months", new Map())
   const { onDelete, onEdit, onRecord, sheet } = useTransactions(dealing, account)
+  // A day further off than was last looked at is brought in, and its month is open.
+  const [asked, setAsked] = useState<Day>()
+  if (on !== asked) {
+    setAsked(on)
+    if (on !== undefined && !wasHere) {
+      // What it's for may be a transfer, such as a card's payment.
+      setShowsTransfers(true)
+      if (ahead.find((a) => a.id === range)!.through(today) < on) setRange((ahead.find((a) => a.through(today) >= on) ?? ahead.at(-1)!).id)
+      setToggled((now) => new Map(now).set(Days.addDays(on, 1 - Days.civil(on).day), true))
+    }
+  }
   const span = back.find((b) => b.id === since)!
   const view = useMemo(() => cashFlow(household, {
     account, filter, showsTransfers, from: span.from(today), through: ahead.find((a) => a.id === range)!.through(today)
@@ -286,12 +299,14 @@ export const CashFlowScreen = ({ account, onOpen, onOpenDay, onPickAccount, onUp
   // The list opens at today, a fifth of the way down.
   useEffect(() => {
     if (wasHere) return
-    const row = list.current?.querySelector("tr.today"), page = list.current?.closest("main")
-    if (row && page) page.scrollTop = Math.max(0, row.getBoundingClientRect().top - page.getBoundingClientRect().top + page.scrollTop - page.clientHeight / 5)
+    const days = [...list.current?.querySelectorAll<HTMLElement>("tr[data-day]") ?? []], at = on === undefined ? undefined : days.findLast((r) => Number(r.dataset["day"]) <= on)
+    // What brings it there is in the days before, so there's more of those.
+    const part = at ? 2 : 5, row = at ?? list.current?.querySelector("tr.today"), page = list.current?.closest("main")
+    if (row && page) page.scrollTop = Math.max(0, row.getBoundingClientRect().top - page.getBoundingClientRect().top + page.scrollTop - page.clientHeight / part)
     // On a phone it's the whole page that scrolls, with the toolbar and the month's name staying at its top.
     const over = [page?.querySelector<HTMLElement>(".toolbar"), row?.closest("tbody")?.querySelector<HTMLElement>("tr.month")].reduce((sum, e) => sum + (e?.offsetHeight ?? 0), 0)
-    if (row) scrollTo(0, row.getBoundingClientRect().top + scrollY - Math.max(innerHeight / 5, over))
-  }, [account])
+    if (row) scrollTo(0, row.getBoundingClientRect().top + scrollY - Math.max(innerHeight / part, over))
+  }, [account, on])
 
   const name = view.account?.name, budgetAccount = outlook(household, today).dayToDay?.account
   const isSpentFrom = view.account !== undefined && (view.account.kind === "chequing" || view.account.kind === "creditCard" || view.account.id === budgetAccount)
@@ -384,7 +399,7 @@ export const CashFlowScreen = ({ account, onOpen, onOpenDay, onPickAccount, onUp
             <Fragment key={m.start}>
               <Month
                 month={m} isOpen={isOpen(m)} onToggle={() => setToggled((now) => new Map(now).set(m.start, !isOpen(m)))} dealing={dealing}
-                balance={view.balance} beforeDue={view.beforeDue} showsAhead={view.account !== undefined} onEdit={onEdit} onDelete={onDelete} onOpenDay={onOpenDay}
+                balance={view.balance} beforeDue={view.beforeDue} on={on} showsAhead={view.account !== undefined} onEdit={onEdit} onDelete={onDelete} onOpenDay={onOpenDay}
               />
             </Fragment>
           ))}

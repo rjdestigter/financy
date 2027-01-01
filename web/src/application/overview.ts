@@ -1,6 +1,7 @@
 import {
   balanceAt, canMark, firstDayBelow, type Forecast, type ForecastItem, itemsFor, type LowPoint, lowPoint
 } from "../contexts/forecast/index.ts"
+import { lastDayOf, monthOf } from "../contexts/budgeting/index.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { type Account, type AccountKind, findAccount, register } from "../contexts/ledger/index.ts"
 import { payoffSchedule } from "../contexts/mortgage/index.ts"
@@ -29,6 +30,8 @@ export interface Headline {
   readonly low: LowPoint
   /** How far ahead was looked. */
   readonly days: number
+  /** Whether this month is fine, and if it isn't or a later day isn't, when: "December stays above your $500 alert. Jan 12 dips to $420." */
+  readonly answer: Answer
   /** Why it gets that low, in sentences. */
   readonly why: string
   /** The first later day it ends below zero, and whether extra mortgage payments come out of it before then. */
@@ -57,6 +60,8 @@ export interface Overview {
 // ── The lowest point ────────────────────────────────────────────────────────────────────────────────────────────────
 
 const whole = (c: Cents): string => Money.formatMoney(c, { decimals: false })
+/** In whole dollars, unless it's only cents: those aren't nothing. */
+const nearly = (c: Cents): string => (c !== 0 && Math.abs(c) < 100 ? Money.formatMoney(c) : whole(c))
 const words = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
 const count = (n: number): string => words[n] ?? String(n)
 const list = (parts: ReadonlyArray<string>): string => new Intl.ListFormat("en").format(parts)
@@ -81,8 +86,8 @@ const isPay = ({ amount, item }: { readonly amount: Cents; readonly item: Foreca
 const whySoLow = (f: Forecast, { id, lowBalanceAlert: alert }: Account, low: LowPoint): string => {
   const against = alert === undefined ? [] : [
     low.balance < alert
-      ? `That's ${whole(Money.subtract(alert, low.balance))} under your ${whole(alert)} alert.`
-      : `${whole(Money.subtract(low.balance, alert))} above your ${whole(alert)} alert.`
+      ? `That's ${nearly(Money.subtract(alert, low.balance))} under your ${whole(alert)} alert.`
+      : `${nearly(Money.subtract(low.balance, alert))} above your ${whole(alert)} alert.`
   ]
   const large = low.day > f.today ? largeOnes(f, id, low) : []
   const pay = itemsFor(f, id).find((i) => isPay(i) && i.item.day > low.day)?.item
@@ -90,12 +95,32 @@ const whySoLow = (f: Forecast, { id, lowBalanceAlert: alert }: Account, low: Low
   return [...against, ...(large.length === 0 ? [] : [`It reaches that after ${list(large)}${before}.`])].join(" ")
 }
 
+/** Whether it's enough, and the day it isn't. */
+export interface Answer {
+  readonly says: string
+  readonly day?: Day
+}
+
+/** This month and the days after it each get a word, so that it agrees with what the budget says of the month. */
+const answerOf = (f: Forecast, { id, lowBalanceAlert: alert }: Account, low: LowPoint, days: number): Answer => {
+  const floor = alert ?? Money.zero, line = alert === undefined ? "$0" : `your ${whole(alert)} alert`, month = Days.monthName(f.today), ends = Days.addDays(f.today, days)
+  const left = lastDayOf(monthOf(f.today)) - f.today, soon = lowPoint(f, id, Math.min(left, days))
+  const above = ({ balance }: LowPoint) => (balance > floor ? `above ${line}` : `at ${line} or above`)
+  const isLater = low.day > f.today + left, first = firstDayBelow(f, id, floor)
+  if (low.balance >= floor || soon === undefined || first === undefined) return { says: days <= left ? `It stays ${above(low)} until ${Days.monthDay(ends)}.` : `${month} stays ${above(low)}, and so do the days until ${Days.monthDay(ends)}.` }
+  // A few cents under it is still under it.
+  const dip = whole(low.balance) === whole(floor) ? Money.formatMoney(low.balance) : nearly(low.balance)
+  if (soon.balance >= floor) return { says: `${month} stays ${above(soon)}. ${Days.monthDay(low.day)} dips to ${dip}.`, day: low.day }
+  const now = first === f.today ? `It's under ${line} today already.` : `${month} dips under ${line} on ${Days.monthDay(first)}.`
+  return { says: isLater ? `${now} ${Days.monthDay(low.day)} is lower still.` : now, day: first === f.today ? low.day : first }
+}
+
 const headline = (f: Forecast, account: Account, days: number, until: Day): Headline | undefined => {
   const low = lowPoint(f, account.id, days, account.lowBalanceAlert)
   if (!low) return undefined
   const below = firstDayBelow(f, account.id, Money.zero)
   return {
-    low, days, why: whySoLow(f, account, low),
+    low, days, why: whySoLow(f, account, low), answer: answerOf(f, account, low, days),
     belowZero: below === undefined || below <= f.today || below > until ? undefined : {
       day: below,
       withExtras: f.items.some((i) => i.source.kind === "mortgageExtra" && i.account === account.id && i.day <= below)
