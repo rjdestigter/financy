@@ -295,6 +295,11 @@ export const totalsOf = (rows: ReadonlyArray<CashFlowRow>): Totals => {
   }
 }
 
+/** What a filter keeps of every account's past, or of some days of it: the same as its list adds up to. */
+export const pastTotals = (h: Household, filter: PastFilter, during: { readonly first: Day; readonly last: Day } | undefined, today: Day): Totals =>
+  totalsOf(pastOf(h, { account: undefined, filter, from: Days.day(1900, 1, 1), showsTransfers: true, through: today }, today)
+    .filter((r) => !during || (r.day >= during.first && r.day <= during.last)))
+
 const startOfMonth = (d: Day): Day => {
   const { month, year } = Days.civil(d)
   return Days.day(year, month, 1)

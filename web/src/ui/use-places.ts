@@ -36,7 +36,12 @@ export const usePlaces = (main: RefObject<HTMLElement | null>, opened: number) =
   /** Goes on to a place, which begins at its top if it was asked for by name. */
   const visit = (place: Place, { fromTop = false } = {}) => {
     const { at } = latest.current
-    if (isSamePlace(latest.current.place, place)) return
+    if (isSamePlace(latest.current.place, place)) {
+      // Asked for again, as it would be from elsewhere.
+      if (!fromTop) return
+      amend(place)
+      return void downTo.delete(pageOf(place))
+    }
     history.pushState({ at: at + 1, of: opened, place } satisfies Spot, "")
     move({ at: at + 1, last: at + 1, place })
     if (fromTop) downTo.delete(pageOf(place))

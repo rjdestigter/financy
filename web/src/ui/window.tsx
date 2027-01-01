@@ -8,7 +8,7 @@ import { downloadsStatements, freshness } from "../application/freshness.ts"
 import { overview } from "../application/overview.ts"
 import { suggestedWith } from "../application/review.ts"
 import { type HeadingId, isSection, sidebarGroups } from "../application/sections.ts"
-import { groupFrom, linksToSettings, type LinkToSettings, placeNamed, type SettingsGroup } from "../application/settings-groups.ts"
+import { groupFrom, linksToSettings, type LinkToSettings, placeNamed, type SettingsGroup, type SettingsPlace } from "../application/settings-groups.ts"
 import type { Span } from "../application/period.ts"
 import type { Page } from "../application/places.ts"
 import { isSaving } from "../application/session.ts"
@@ -27,7 +27,7 @@ import { CashFlowScreen } from "./cash-flow.tsx"
 import { Chevron, Magnifier, More, Stacked } from "./icons.tsx"
 import { AlikeSheet } from "./alike-sheet.tsx"
 import { dealNow } from "./dealing.tsx"
-import { FindTransaction } from "./find.tsx"
+import { Find } from "./find.tsx"
 import { whenFocusIsLost } from "./focus.ts"
 import { KeptCopies } from "./kept-copies.tsx"
 import { Kept } from "./kept.ts"
@@ -92,7 +92,8 @@ const useSettingsAt = ({ place, visit }: Pick<ReturnType<typeof usePlaces>, "pla
   }
   // What a link opened there is for once.
   if (landing && (place.page !== "settings" || group !== placeNamed(landing.place).group)) setLanding(undefined)
-  return { group, landing, go, land: (link: LinkToSettings, account?: AccountId) => go(placeNamed(linksToSettings[link]).group, { place: linksToSettings[link], account }) }
+  const show = (to: SettingsPlace, account?: AccountId) => go(placeNamed(to).group, { place: to, account })
+  return { group, landing, go, show, land: (link: LinkToSettings, account?: AccountId) => show(linksToSettings[link], account) }
 }
 
 const HouseholdMenu = ({ household, session, state }: {
@@ -250,7 +251,7 @@ export const Window = ({ household, session, state }: {
             <Button className="button icon" aria-label="Forward" isDisabled={!places.canGoOn} onPress={() => history.forward()}><Chevron /></Button>
           </div>
           {isSaving(state) && <span className="saving">Saving…</span>}
-          <Button className="button icon" aria-label="Find a transaction" onPress={findNow}><Magnifier /></Button>
+          <Button className="button icon" aria-label="Find" onPress={findNow}><Magnifier /></Button>
           <HouseholdMenu household={household} session={session} state={state} />
         </div>
         {services.assistants && <AssistantQuestions desk={services.assistants.desk} household={household} />}
@@ -321,7 +322,7 @@ export const Window = ({ household, session, state }: {
             ? (
               <CashFlowScreen
                 account={picked === "all" ? undefined : selected} household={household} session={session} today={today}
-                wasHere={places.wasHere} on={place.on} onPickAccount={(id) => amend({ page: "cashFlow", account: id === undefined ? "all" : id === main ? undefined : id })} onUpdateBalance={() => setUpdating(selected)} onOpenDay={openDay} onOpen={open}
+                wasHere={places.wasHere} at={place} onPickAccount={(id) => amend({ page: "cashFlow", account: id === undefined ? "all" : id === main ? undefined : id })} onUpdateBalance={() => setUpdating(selected)} onOpenDay={openDay} onOpen={open}
               />
             )
             : (
@@ -338,11 +339,19 @@ export const Window = ({ household, session, state }: {
       {importing.over}
       {filingAlike && <AlikeSheet alike={filingAlike} household={household} session={session} onClose={() => setFilingAlike(undefined)} onDone={setFiledAlike} />}
       {finding && (
-        <FindTransaction
-          household={household} onClose={() => setFinding(undefined)}
+        <Find
+          household={household} today={today} onClose={() => setFinding(undefined)}
           onOpen={(row) => {
             setFinding(undefined)
             onEdit(row)
+          }}
+          onGo={(to) => {
+            setFinding(undefined)
+            if ("setting" in to) settings.show(to.setting)
+            else if (to.page === "cashFlow" && to.account === main) visit({ ...to, account: undefined }, { fromTop: true })
+            else if (to.page === "cashFlow" || to.looking || to.scheduled) visit(to, { fromTop: true })
+            else open(to.page)
+            whenFocusIsLost(() => page.current)
           }}
         />
       )}
