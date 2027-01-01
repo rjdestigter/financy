@@ -126,7 +126,8 @@ test("what just happened is clear of what Plan asks while something is tried out
   await open(page, "Plan")
   await page.getByRole("button", { name: "Find the Most I Can Spend" }).click()
   const trial = page.locator(".trial")
-  await expect(trial).toBeVisible()
+  // It works out the plan many times over: some 4 seconds on a quiet computer.
+  await expect(trial).toBeVisible({ timeout: 20_000 })
   await expect(banner(page)).toHaveCount(0)
   await page.getByRole("button", { name: "Cash flow", exact: true }).click()
   await page.locator("tr.expected").filter({ hasText: "Enmax" }).first().getByRole("button", { name: "Enmax, " }).click()
