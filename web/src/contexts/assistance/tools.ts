@@ -38,6 +38,7 @@ export const tools = {
   get_transaction: { kind: "sees", askedTo: "see a transaction", may: "see one transaction in full", did: "looked at a transaction" },
   get_retirement: { kind: "sees", askedTo: "see your retirement plan", may: "see your retirement plan and its forecast", did: "looked at your retirement plan" },
   get_investments: { kind: "sees", askedTo: "see your investments", may: "see your investments and how they've done", did: "looked at your investments" },
+  check_trade: { kind: "sees", askedTo: "check a trade against your money and limits", may: "check an idea for buying or selling against your own limits, your bills ahead and your contribution room", did: "checked an idea for a trade" },
   get_mortgage: { kind: "sees", askedTo: "see your mortgage", may: "see your mortgage and when it's paid off", did: "looked at your mortgage" },
   get_pay: { kind: "sees", askedTo: "see your pay", may: "see your pay, pay days and pay statements", did: "looked at your pay" },
   get_spending: { kind: "sees", askedTo: "see where your money went", may: "see where your money went, by category, payee and item", did: "looked at where your money went" },

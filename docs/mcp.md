@@ -91,6 +91,7 @@ wherever that conversation goes, usually off your computer. They change nothing.
 | `get_transaction` | See one transaction in full |
 | `get_retirement` | See your retirement plan and its forecast |
 | `get_investments` | See your investments and how they've done |
+| `check_trade` | Check an idea for buying or selling against your own limits, your bills ahead and your contribution room |
 | `get_mortgage` | See your mortgage and when it's paid off |
 | `get_pay` | See your pay, pay days and pay statements |
 | `get_spending` | See where your money went, by category, payee and item |

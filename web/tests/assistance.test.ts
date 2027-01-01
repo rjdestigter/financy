@@ -11,16 +11,16 @@ const did = (a: Assistance, tool: string, minutes: number, assistant?: string): 
 const historyOf = ({ activity = [] }: Assistance) => activity
 
 describe("what an assistant can do", () => {
-  it("has 47 tools, each with words for the switches and for the history", () => {
-    expect(toolNames).toHaveLength(47)
+  it("has 48 tools, each with words for the switches and for the history", () => {
+    expect(toolNames).toHaveLength(48)
     for (const t of toolNames) {
       expect(wordsOf(t).may, t).not.toBe("")
       expect(didWords(t), t).not.toBe(didWords("gone_since"))
       if (switchFor(t)) expect(wordsOf(t).askedTo, t).toBeDefined()
     }
   })
-  it("needs a switch for ten that show money and twenty-two that change what's recorded", () => {
-    expect(toolNames.filter((t) => switchFor(t) === "reading")).toHaveLength(10)
+  it("needs a switch for eleven that show money and twenty-two that change what's recorded", () => {
+    expect(toolNames.filter((t) => switchFor(t) === "reading")).toHaveLength(11)
     expect(toolNames.filter((t) => switchFor(t) === "changing")).toHaveLength(22)
     expect(toolNames.filter((t) => switchFor(t) === undefined && onlyLooks(t))).toHaveLength(5)
     expect(allowedBy("reading").length + alwaysAllowed.length).toBeGreaterThan(20)
