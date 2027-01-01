@@ -72,8 +72,8 @@ export const scheduledIn = (h: Household, items: Forecast["items"]): ByMonth => 
   })
   const months = byMonth(
     all.filter((x) => !x.saves).flatMap(({ isRegular, item }) => partsOf(h, item)
-      // With nothing to say what it's for, only a payment somebody scheduled counts: interest and growth don't.
-      .filter((p) => p.category !== undefined || (item.source.kind === "scheduled" && !item.isTransfer && p.amount < 0))
+      // With nothing to say what it's for, only what somebody scheduled counts: interest and growth don't.
+      .filter((p) => p.category !== undefined || (item.source.kind === "scheduled" && !item.isTransfer))
       .map((p): CountedPart => ({ payment: item.id, day: item.day, out: Money.negate(p.amount), category: p.category, isRegular }))),
     all.flatMap(({ item, saves }) => (saves ? [{ payment: item.id, name: saves.name, day: item.day, amount: Money.negate(item.amount), to: item.to }] : []))
   )

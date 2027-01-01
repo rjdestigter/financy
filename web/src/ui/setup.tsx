@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Button, FileTrigger } from "react-aria-components"
 import { build, dropped, emptyDraft, saying, type SetupDraft } from "../application/setup/draft.ts"
-import { finish, foundItems, type Looked, lookedAt, turned } from "../application/setup/reviewing.ts"
+import { filed, finish, foundItems, type Looked, lookedAt, turned } from "../application/setup/reviewing.ts"
 import type { Province } from "../contexts/calendar/index.ts"
 import type { AccountId } from "../shared-kernel/index.ts"
 import { Eye, Hand, Lock, Tray } from "./icons.tsx"
@@ -170,7 +170,7 @@ export const Setup = ({ isOpening, problem, session, startsAt }: {
           {step === "welcome" ? <Welcome stillWanted={stillWanted} isReading={reading > 0} session={session} problem={problem} onFiles={(some) => void add(some)} onStart={() => go("accounts")} onAssistant={assistants && withAssistant} />
             : step === "accounts" ? <SetupAccounts draft={draft} built={built} onChange={setDraft} onFiles={(some) => void add(some)} />
             : step === "regular"
-            ? <SetupRegular found={found} household={household} hasFiles={accounts.some((a) => a.transactions > 0)} onTurn={(one, isOn) => setLooked(lookedAt(looked, turned(found, one, isOn)))} />
+            ? <SetupRegular found={found} household={household} hasFiles={accounts.some((a) => a.transactions > 0)} onTurn={(one, isOn) => setLooked(lookedAt(looked, turned(found, one, isOn)))} onFile={(one, category) => setLooked(lookedAt(looked, filed(household, found, one, category)))} />
             : ready && <SetupForecast household={ready} accounts={accounts} province={draft.province} unseen={unseen} onSay={(card, more) => setDraft(saying(draft, card.key, more))} today={today} onAccounts={() => go("accounts")} onProvince={(province: Province) => setDraft({ ...draft, province })} />}
         </div>
         {step !== "welcome" && (

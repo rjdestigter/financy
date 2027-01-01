@@ -404,6 +404,10 @@ main:focus { outline: none; }
 .regular .what { flex: 1; min-width: 0; }
 .regular .what > * { display: block; }
 .regular.off :is(strong, .money) { color: var(--mute); }
+.found { display: flex; align-items: center; gap: 16px; }
+.found .regular { flex: 1; min-width: 0; }
+.found .picker { flex: none; width: 210px; }
+@media (max-width: 760px) { .found { display: block; padding-bottom: 10px; } .found .picker { width: auto; margin-left: 30px; } }
 .setup-notes { display: grid; gap: 10px; }
 .setup-note { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 8px; background: var(--side); }
 .setup-note.warn { background: var(--warnSoft); }

@@ -4,7 +4,7 @@ export { type BudgetingCommand, BudgetingRefusal, type CloseTo, handleBudgeting,
 export { type Counted, type CountedPart, nothingCounted, type SavingsMove } from "./counted.ts"
 export { mergedPlans, movesMoneyOf, withoutPlanOf } from "./merging.ts"
 export * from "./month.ts"
-export { type BudgetInput, type BudgetMonth, budgetsOf, type BudgetNode, flattened } from "./month-budget.ts"
+export { type BudgetInput, type BudgetMonth, budgetsOf, type BudgetNode, flattened, isUnclear, unsorted } from "./month-budget.ts"
 export { type Pace, pace, type PaceStatus } from "./pace.ts"
 export { basePlan, isPlannedAlone, plannedIn, planOf, standingPlan } from "./plans.ts"
 export { coverAmount, coverSources, elsewhereIn, notInBudget, type Place, placeOf, type PlanRow, planRows, takesCovering } from "./rows.ts"

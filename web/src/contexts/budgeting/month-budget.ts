@@ -65,6 +65,9 @@ export interface BudgetMonth {
   /** Of those, with no category yet. */
   readonly unfiledSpent: Cents
   readonly unfiledScheduled: Cents
+  /** Money in with no category yet, which counts nowhere: it may be pay, or a refund. */
+  readonly unsortedReceived: Cents
+  readonly unsortedExpected: Cents
   /** It doesn't come from the plans: planning more for one thing changes the rows, not this. */
   readonly left: Cents
   /** The day-to-day plans. */
@@ -74,6 +77,11 @@ export interface BudgetMonth {
   /** Day-to-day spending on each day of the month. */
   readonly spentByDay: ReadonlyArray<Cents>
 }
+
+/** Money in that counts nowhere until it has a category. */
+export const unsorted = (b: Pick<BudgetMonth, "unsortedExpected" | "unsortedReceived">): Cents => Money.add(b.unsortedReceived, b.unsortedExpected)
+/** Whether a month is over can't be told: what came in, or will, without a category could be enough. */
+export const isUnclear = (b: Pick<BudgetMonth, "left" | "unsortedExpected" | "unsortedReceived">): boolean => b.left < 0 && b.left + unsorted(b) >= 0
 
 export const flattened = (n: BudgetNode): ReadonlyArray<BudgetNode> => [n, ...n.inside.flatMap(flattened)]
 export const hasOwnActivity = (n: BudgetNode): boolean => n.planned !== 0 || n.spent !== 0 || n.scheduled !== 0
@@ -140,6 +148,7 @@ export const budgetsOf = (input: BudgetInput): ((day: Day) => BudgetMonth) => {
     const tops = nodes(month, spentOn, scheduledFor, byCategory([...spending, ...coming].filter((p) => p.isRegular))), all = tops.flatMap(flattened)
     const under = (s: Section) => all.filter((n) => n.section === s), daily = under("dayToDay"), bills = under("fixed")
     const earned = (parts: ReadonlyArray<CountedPart>): Cents => Money.negate(total(parts.filter(isEarned), (p) => p.out))
+    const withoutCategory = (parts: ReadonlyArray<CountedPart>): Cents => Money.negate(total(parts.filter((p) => p.category === undefined && p.out < 0), (p) => p.out))
     const received = earned(done.parts), expected = earned(toCome.parts), income = Money.add(received, expected)
     const fixed = total(bills, (n) => Money.cents(Math.max(n.planned, n.spent + n.scheduled)))
     const saved = [...done.savings.map((s) => ({ ...s, isDone: true })), ...toCome.savings.map((s) => ({ ...s, isDone: false }))].toSorted((a, b) => a.day - b.day)
@@ -155,7 +164,7 @@ export const budgetsOf = (input: BudgetInput): ((day: Day) => BudgetMonth) => {
     const byDay = Map.groupBy(spending.filter((p) => isDaily.has(p.category)), (p) => p.day)
     return {
       month, tops, nodes: all, received, expected, income, fixed, fixedPaid: total(bills, (n) => n.spent), saved, savings, forLater, setAside, carried, sinceClosing,
-      yoursToSpend, spent, scheduled, unfiledSpent, unfiledScheduled, left: Money.cents(yoursToSpend - spent - scheduled), planned, unplanned: Money.subtract(yoursToSpend, planned),
+      yoursToSpend, spent, scheduled, unfiledSpent, unfiledScheduled, unsortedReceived: withoutCategory(done.parts), unsortedExpected: withoutCategory(toCome.parts), left: Money.cents(yoursToSpend - spent - scheduled), planned, unplanned: Money.subtract(yoursToSpend, planned),
       spentByDay: Array.from({ length: daysIn(month) }, (_, i) => total(byDay.get(Days.addDays(month, i)) ?? [], (p) => p.out))
     }
   }

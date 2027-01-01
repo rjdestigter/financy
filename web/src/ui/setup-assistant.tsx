@@ -3,7 +3,7 @@ import { Button } from "react-aria-components"
 import { liveIn } from "../application/days-off.ts"
 import { type ChecklistRow, type SetupChecklist, setupChecklist } from "../application/setup/checklist.ts"
 import { type AccountSaid, paymentOf } from "../application/setup/draft.ts"
-import { finish, finishing, foundItems, type Looked, lookedAt, turned } from "../application/setup/reviewing.ts"
+import { filed, finish, finishing, foundItems, type Looked, lookedAt, turned } from "../application/setup/reviewing.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { balanceOn, isImported, register } from "../contexts/ledger/index.ts"
 import type { AccountId } from "../shared-kernel/index.ts"
@@ -149,6 +149,7 @@ export const SetupWithAssistant = ({ assistants, household, onWizard, session, s
               <SetupRegular
                 found={found} household={household} hasFiles={register(household.ledger).some((r) => isImported(r.posting))}
                 onTurn={(one, isOn) => setLooked(lookedAt(looked, turned(found, one, isOn)))}
+                onFile={(one, category) => setLooked(lookedAt(looked, filed(household, found, one, category)))}
               />
             )
             : (

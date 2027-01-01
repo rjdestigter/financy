@@ -3,6 +3,7 @@ import { jobsOf } from "../../contexts/household/index.ts"
 import { isImported, register } from "../../contexts/ledger/index.ts"
 import { type AccountId, Days } from "../../shared-kernel/index.ts"
 import type { Dealt } from "../dealing.ts"
+import { utility } from "./likely-category.ts"
 
 /* What's left to do once a household is set up, going by what its statements show. */
 
@@ -17,7 +18,6 @@ export interface NextStep {
 
 /** In less than three months a monthly bill isn't seen often enough to be found. */
 export const enoughDays = 88
-const utility = /hydro|electric|power|energy|natural gas|utilit|water/i
 const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? "" : "s"}`
 
 /** The ones that are done come first: the list starts part of the way through. */

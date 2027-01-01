@@ -98,6 +98,10 @@ Every domain may use the shared kernel. A domain uses another only through its `
   scheduled on is quiet instead: an old statement can't change its forecast.
 - **Set up / draft / looked at.** Setting up makes a household from its statements. Until it's opened there's only a draft: the files and what was
   answered. The household is worked out from it anew after each change. A regular item is looked at once the person has had it in front of them.
+- **Unsorted / unclear.** Money in with no category counts nowhere, since it may be pay or a refund: it's unsorted. A month that only looks over without
+  it is unclear, and isn't called over.
+- **What follows.** What a change brings with it by itself, one with it and undone with it: receipts meet their payments, and a scheduled item with no
+  category takes the one its payment was just filed under.
 - **Everyday account.** The chequing account with the most transactions. It's the one the first forecast is about, and that cards are taken to be paid from.
 - **Section / placement.** A category's section (day to day, set aside, bills and fixed) follows from its plan and payments. A placement is
   the person's own choice of one, and wins.

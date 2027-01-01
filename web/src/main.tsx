@@ -6,7 +6,7 @@ import { recordActivity } from "./application/activity/recording.ts"
 import { openDesk } from "./application/assistant/desk.ts"
 import { HouseholdRepository } from "./application/household-repository.ts"
 import { FileUnreadable } from "./application/refusals.ts"
-import { receiptsAfter } from "./application/receipts.ts"
+import { whatFollows } from "./application/what-follows.ts"
 import { finishSaving, hasUnsaved, type Session, sessionMachine, type SessionSnapshot } from "./application/session.ts"
 import { guessProvince } from "./contexts/calendar/index.ts"
 import type { Household } from "./contexts/household/index.ts"
@@ -38,6 +38,12 @@ const using = <A, E>(work: (r: HouseholdRepository["Service"]) => Effect.Effect<
 const newId = (): string => crypto.randomUUID().toUpperCase()
 const fresh = () => ({ now: momentFromDate(new Date()), id: newId })
 
+/** Checks and pictures open the app on a chosen day with `?today=2026-12-07`, on this computer only. */
+const isLocal = location.protocol === "app:" || ["localhost", "127.0.0.1"].includes(location.hostname)
+const chosenDay = isLocal ? Days.fromIso(new URLSearchParams(location.search).get("today") ?? "") : undefined
+const localDay = (at: Date): Days.Day => Days.day(at.getFullYear(), at.getMonth() + 1, at.getDate())
+const today = (): Days.Day => chosenDay ?? localDay(new Date())
+
 /** Sees every change the session makes, as middleware would. */
 const activity = recordActivity({ log: activityIn(desktop ? desktop.activity : browserLines()), fresh, isShared: !desktop })
 
@@ -50,7 +56,7 @@ const session: Session = createActor(sessionMachine, {
     save: (household: Household) => using((r) => r.save(household)),
     putInPlace: (household: Household) => using((r) => r.putInPlace(household)),
     fileNow: () => using((r) => r.fileNow),
-    whatFollows: (household: Household) => receiptsAfter(household, fresh())?.command
+    whatFollows: (before: Household, after: Household) => whatFollows(before, after, today(), fresh())
   }
 })
 // On its own: what sees the first step looks for the session by its name, which it only has by now.
@@ -77,19 +83,13 @@ if (!desktop) {
   })
 }
 
-/** Checks and pictures open the app on a chosen day with `?today=2026-12-07`, on this computer only. */
-const isLocal = location.protocol === "app:" || ["localhost", "127.0.0.1"].includes(location.hostname)
-const chosenDay = isLocal ? Days.fromIso(new URLSearchParams(location.search).get("today") ?? "") : undefined
-
 /** Years of a busy account are a few megabytes. */
 const largestStatement = 30_000_000
-
-const localDay = (at: Date): Days.Day => Days.day(at.getFullYear(), at.getMonth() + 1, at.getDate())
 
 const timeOf = (at: Date): string => at.toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit", hour12: true }).replace("a.m.", "AM").replace("p.m.", "PM")
 
 const outside: Omit<Services, "assistants"> = {
-  today: () => chosenDay ?? localDay(new Date()),
+  today,
   dayOf: (at) => localDay(dateFromMoment(at)),
   now: () => momentFromDate(new Date()),
   sayWhen: (at) => {
