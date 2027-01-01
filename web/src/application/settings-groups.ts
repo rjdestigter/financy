@@ -39,6 +39,8 @@ export const linksToSettings = {
   accountRate: "accounts",
   planAccounts: "accounts",
   connectWealthsimple: "wealthsimple",
+  /** What a trade that's checked leaves in an account. */
+  tradeAlerts: "lowBalances",
   editCategories: "categories",
   /** The notice that a province's own tax isn't built. */
   provinceRules: "province",

@@ -18,6 +18,7 @@ import { MoneyText } from "./money.tsx"
 import { useOpenSettings } from "./open-settings.ts"
 import { Segments } from "./plan-parts.tsx"
 import { type Session, useServices } from "./services.ts"
+import { TradeCheckSection } from "./trade-check.tsx"
 import { useKept } from "./kept.ts"
 
 /* Investments: what they're worth, what was put in, what they earned and cost, and what room is left. It looks back, and never advises. */
@@ -186,6 +187,7 @@ export const InvestmentsScreen = ({ household, onOpenPlan, session, today }: Of 
           <OverTime history={report.history} withoutHistory={report.withoutHistory} today={today} />
           <ByAccount rows={report.rows} today={today} />
           <HoldingsSection household={household} holdings={report.holdings} inOnePlace={report.inOnePlace} />
+          <TradeCheckSection household={household} session={session} today={today} />
           <PlanSection household={household} report={report} today={today} onOpenPlan={onOpenPlan} />
           <MadeOfSection madeOf={report.madeOf} onType={typeThem} />
           <CostsSection costs={report.costs} onType={typeThem} />

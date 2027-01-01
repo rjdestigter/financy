@@ -1453,6 +1453,22 @@ button.item-row[data-hovered] { background: var(--soft); }
 .room .left.warn strong { color: var(--warn); }
 .room .react-aria-TextField { display: grid; justify-items: start; gap: 6px; margin-top: 8px; }
 .room label { font-size: 12px; color: var(--mute); }
+.trade-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 14px 16px; align-items: start; max-width: 900px; margin: 14px 0 0; }
+.trade-form :is(.react-aria-TextField, .picker) { display: grid; align-content: start; gap: 6px; }
+.trade-form .react-aria-Label { font-size: 12px; color: var(--mute); }
+.trade-limits { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin-top: 12px; }
+.trade-form .picker > button { min-width: 0; max-width: 100%; }
+.trade-limits + div > .hint { margin-top: 12px; }
+.trade-wont { display: grid; gap: 6px; justify-items: start; }
+.trade-wont > span { font-size: 12px; color: var(--mute); }
+.trade-result { max-width: 900px; margin-top: 20px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; }
+.trade-result.warn { border-color: var(--warn); }
+.trade-result > ul { display: grid; gap: 12px; margin: 14px 0 0; padding: 0; list-style: none; }
+.trade-result li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 2px 10px; }
+.trade-result li > svg { margin-top: 2px; color: var(--mute); }
+.trade-result li.against > svg, .trade-result li.against strong { color: var(--warn); }
+.trade-result li.fine > svg { color: var(--acc); }
+.trade-result .hint { margin-top: 12px; }
 .investments .plan-lasts { margin: 0 0 16px; }
 .room-sum { display: grid; gap: 4px; margin: 4px 0; font-size: 12px; }
 .room-sum > div { display: flex; justify-content: space-between; gap: 16px; }

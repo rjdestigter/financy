@@ -33,7 +33,7 @@ describe("finding one's way", () => {
       firstAccount: "Settings › Accounts", accountRate: "Settings › Accounts", planAccounts: "Settings › Accounts", connectWealthsimple: "Settings › Accounts › Wealthsimple",
       editCategories: "Settings › Categories", provinceRules: "Settings › Where you live › Province",
       mortgageAssistant: "Settings › AI assistants › Connect an assistant", assistantsMenu: "Settings › AI assistants › Connect an assistant",
-      privacyBack: "Settings › Privacy and data › Who can see your data"
+      privacyBack: "Settings › Privacy and data › Who can see your data", tradeAlerts: "Settings › Alerts and forecast › Low-balance alerts"
     })
     expect(settingsPlaces.filter((p) => sharesHeading(p.id)).map((p) => p.name)).toEqual(["Accounts", "Categories", "About Financy"])
   })

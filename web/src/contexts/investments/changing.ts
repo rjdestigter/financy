@@ -3,7 +3,7 @@ import type { AccountId, Cents, Day } from "../../shared-kernel/index.ts"
 import { afterSync, newLink, type SyncedBy, type SyncRead } from "./syncing.ts"
 import { type CostOf, mostCost } from "./costs.ts"
 import type { Split, SplitOf } from "./made-of.ts"
-import type { Investments, WealthsimpleLink } from "./link.ts"
+import type { Investments, TradeLimits, WealthsimpleLink } from "./link.ts"
 
 /* What changes in what's known of the investments: by hand, and by a sync. */
 
@@ -14,6 +14,8 @@ export type InvestmentsCommand =
   | { readonly kind: "setCost"; readonly rate: number | undefined; readonly on: Day } & CostOf
   /** How much of a fund, or of an account as one, is in stocks and in bonds. Undefined when it isn't known any more. */
   | { readonly kind: "setSplit"; readonly split: Split | undefined; readonly on: Day } & SplitOf
+  /** What a trade is checked against. Each is as it's given; what's left out isn't a limit any more. */
+  | { readonly kind: "setTradeLimits"; readonly limits: TradeLimits }
   /** This household is the one that a sign-in on this computer is for. */
   | { readonly kind: "connect"; readonly signIn: string; readonly email: string | undefined }
   /** What was read stays. */
@@ -64,6 +66,11 @@ export const handleInvestments = (investments: Investments, command: Investments
       if (split && split.stocks + split.bonds > 1 + 1e-9) return refuse("badFigure", "Stocks and bonds together can be 100% at most, such as 60/40.")
       const { splits = [], ...others } = investments, kept = splits.filter((s) => s.of !== of || s.id !== id), now = split ? [...kept, { of, id, ...split, on }] : kept
       return Result.succeed({ ...others, ...(now.length > 0 ? { splits: now } : {}) })
+    },
+    setTradeLimits: ({ limits: { mostInOne, wontBuy = [] } }): Result.Result<Investments, InvestmentsRefusal> => {
+      if (mostInOne !== undefined && !(mostInOne > 0 && mostInOne <= 1)) return refuse("badFigure", "Type a percentage above 0 and up to 100, such as 5.")
+      const { limits: _, ...others } = investments, limits = { ...(mostInOne === undefined ? {} : { mostInOne }), ...(wontBuy.length > 0 ? { wontBuy: [...new Set(wontBuy)] } : {}) }
+      return Result.succeed({ ...others, ...(Object.keys(limits).length > 0 ? { limits } : {}) })
     },
     setTfsaRoom: ({ room, year }): Result.Result<Investments, InvestmentsRefusal> => {
       if (!investments.wealthsimple) return notConnected()
