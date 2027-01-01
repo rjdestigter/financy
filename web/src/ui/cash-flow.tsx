@@ -3,7 +3,7 @@ import { Button, Checkbox, Header, Input, Menu, MenuItem, MenuSection, MenuTrigg
 import {
   type AheadRow, type CashFlow, cashFlow, type CashFlowMonth, filterWords, isFilterOn, noFilter, type PastFilter, type PastRow, type Totals
 } from "../application/cash-flow.ts"
-import type { Place } from "../application/places.ts"
+import { openedFor, type Place } from "../application/places.ts"
 import { spendingLines } from "../application/budget/forecast-lines.ts"
 import type { Screen } from "../application/arrangement.ts"
 import { outlook } from "../application/household-forecast.ts"
@@ -236,7 +236,8 @@ export const CashFlowScreen = ({ account, onOpen, onOpenDay, onPickAccount, at: 
   const [range, setRange] = useKept<Ahead>("cashFlow.ahead", "60")
   const [since, setSince] = useKept<Back>("cashFlow.back", "30")
   const [showsTransfers, setShowsTransfers] = useKept("cashFlow.transfers", true)
-  const [filter, setFilter] = useKept("cashFlow.filter", noFilter)
+  // Each category it was opened for has its own, so that Back finds the one before.
+  const opened = openedFor(place), [filter, setFilter] = useKept(`cashFlow.filter ${opened ?? ""}`, noFilter)
   // Months opened or closed by hand. The rest are as they start: up to next month open.
   const [toggled, setToggled] = useKept<ReadonlyMap<Day, boolean>>("cashFlow.months", new Map())
   const { onDelete, onEdit, onRecord, sheet } = useTransactions(dealing, account)
@@ -246,10 +247,10 @@ export const CashFlowScreen = ({ account, onOpen, onOpenDay, onPickAccount, at: 
   if (place !== asked) {
     setAsked(place)
     if (!wasHere && (category !== undefined || looking)) {
-      setFilter(category === undefined || category === "any" ? noFilter : { ...noFilter, category })
+      setFilter(opened === undefined ? noFilter : { ...noFilter, category: opened })
       setShowsTransfers(true)
     }
-    if (!wasHere && category !== undefined && category !== "any") setSince("all")
+    if (!wasHere && opened !== undefined) setSince("all")
     if (on !== undefined && !wasHere) {
       // What it's for may be a transfer, such as a card's payment.
       setShowsTransfers(true)

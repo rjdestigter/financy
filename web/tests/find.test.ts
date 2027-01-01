@@ -82,6 +82,14 @@ describe("finding a transaction", () => {
     expect(moneyOut).toBe(tally.moneyOut)
     // A word of a category counts from its start: "ing" isn't "parking", and "roceries" is nothing.
     expect(names(h, "roceries")).toEqual([])
+    // Its name in the note doesn't make it all of the payment.
+    const noted = home(paid("2026-11-03", 60, "Superstore", { memo: "weekly groceries", parts: [line("Olive oil", 40), { amount: $(-20), category: gas }] }))
+    expect(find(noted, readSought("groceries"), later)).toMatchObject({ tally: { moneyOut: $(40) }, found: [{ line: { amount: $(-40) } }] })
+  })
+  it("a category's whole name finds it, with the signs in it", () => {
+    const h = home(...groceries)
+    for (const typed of ["gas & parking", "Gas/parking", "gas parking"]) expect(names(h, typed)).toEqual(["Pump", "Superstore"])
+    for (const typed of ["&", "gas & zebra", "'"]) expect(names(h, typed)).toEqual([])
   })
   it("a month is found however it's written, and alone or with other words", () => {
     const h = home(...groceries)
@@ -105,6 +113,8 @@ describe("finding a transaction", () => {
     expect(sums("groceries")).toEqual(shown({ ...noFilter, category: food }))
     expect(sums("nov 2026")).toEqual(shown(noFilter, { first: d("2026-11-01"), last: d("2026-11-30") }))
     expect(sums("corner")).toEqual(shown({ ...noFilter, payee: "corner" }))
+    // An account is where to look: nothing is filtered there.
+    expect([sums("chequing nov 2026"), sums("chequing")]).toEqual([[0, 0], [0, 0]])
     expect(sums("loan")).toEqual(shown({ ...noFilter, payee: "loan" }))
     // A move that leaves in one month and arrives in the next is in the one it left.
     const across = { ...row(chequing, -900, "2026-10-31", undefined, visa) }
@@ -140,6 +150,7 @@ describe("somewhere to go, from what's typed", () => {
     expect(ways("low bal")[0]).toMatchObject({ to: { setting: "lowBalances" } })
     expect(ways("low-bal")[0]).toMatchObject({ to: { setting: "lowBalances" } })
     expect(ids("rewards")).toContain("account")
+    expect([ways("where it's kept")[0]?.name, ways("where it’s kept")[0]?.name, ways("gas & parking")[0]?.name]).toEqual(["Where it's kept", "Where it's kept", expect.stringContaining("Gas & parking")])
     expect([ids(""), ids("zebra"), ids("b")]).toEqual([[], [], []])
   })
   it("a transaction is lit before a scheduled item of its name", () => {

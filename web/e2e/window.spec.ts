@@ -143,6 +143,12 @@ test("a category in a month is found with its total, and opens in Cash flow with
   await seek("groceries nov 2026")
   await page.keyboard.press("Enter")
   await expect(page.locator(".filtered")).toContainText("Food › Groceries")
+  // Another one, and Back to the first as it was.
+  await seek("gas & parking")
+  await page.keyboard.press("Enter")
+  await expect(page.locator(".filtered")).toContainText("Gas & parking")
+  await page.getByRole("button", { name: "Back", exact: true }).click()
+  await expect(page.locator(".filtered")).toContainText("Food › Groceries")
   // A screen, a section of Settings and a scheduled item.
   await seek("investm")
   await page.keyboard.press("Enter")

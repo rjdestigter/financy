@@ -32,8 +32,12 @@ export const fold = (text: string): string => text.normalize("NFD").replace(acce
 /** Whether every word typed is somewhere in the name, whatever its capitals and accents. Nothing typed is in every name. */
 export const isNamed = (name: string, typed: string): boolean => fold(typed).split(/\s+/).every((w) => fold(name).includes(w))
 
-/** Whether a word of the name starts with what's typed: "gas" is in "Gas & parking", and "ate" isn't in "Water". Takes folded words. */
-export const startsIn = (name: string, typed: string): boolean => name.split(/[^\p{L}\p{N}]+/u).some((w) => w.startsWith(typed))
+const wordsOf = (text: string): ReadonlyArray<string> => text.split(/[^\p{L}\p{N}]+/u).filter((w) => w !== "")
+/** Whether words of the name start with what's typed: "gas" is in "Gas & parking", and so are "gas/park" and "&", and "ate" isn't in "Water". Takes folded words. */
+export const startsIn = (name: string, typed: string): boolean => {
+  const sought = wordsOf(typed), words = wordsOf(name)
+  return sought.length === 0 ? typed !== "" && name.includes(typed) : sought.every((s) => words.some((w) => w.startsWith(s)))
+}
 
 // ── Months ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -127,14 +131,18 @@ export const find = (h: Household, words: ReadonlyArray<Sought>, today: Day): Fi
 const findings = (h: Household, asked: ReadonlyArray<Asked>, today: Day): Findings => {
   const { categories } = h.ledger, path = categoryPath(categories), up = lineage(categories)
   if (asked.length === 0) return { tally: tallyOf([], false, today), found: [] }
+  // A letter or a sign by itself names nothing, but the sign in "gas & parking" is part of it.
+  const canName = ({ text }: Asked) => text.length > 1 || (asked.length > 1 && wordsOf(text).length === 0)
   // Worked out once for each word, and not for every transaction.
   const wanted = asked.map((w) => ({
-    ...w, accounts: new Set(h.ledger.accounts.filter((a) => w.text.length > 1 && startsIn(fold(a.name), w.text)).map((a) => a.id)),
-    under: new Set(categories.filter((c) => w.text.length > 1 && startsIn(fold(path(c.id)), w.text)).map((c) => c.id))
+    ...w, accounts: new Set(h.ledger.accounts.filter((a) => canName(w) && startsIn(fold(a.name), w.text)).map((a) => a.id)),
+    under: new Set(categories.filter((c) => canName(w) && startsIn(fold(path(c.id)), w.text)).map((c) => c.id))
   }))
   const hits = texts(h.ledger).flatMap(({ lines, own, row }): ReadonlyArray<Hit> => {
+    // A category that only some of it is filed under finds those parts, also when its name is in the payee or the note.
+    const isSome = (w: typeof wanted[number]) => { const some = row.parts.filter((p) => p.category !== undefined && w.under.has(p.category)).length; return some > 0 && some < row.parts.length }
     // The words that the payment as a whole hasn't are in some of its parts.
-    const inParts = wanted.filter((w) => !(isThen(w, row.day) || w.accounts.has(row.account) || (!w.isMonth && (own.includes(w.text) || isAmount(w, row.amount)))))
+    const inParts = wanted.filter((w) => !(isThen(w, row.day) || w.accounts.has(row.account) || (!w.isMonth && (isAmount(w, row.amount) || (own.includes(w.text) && !isSome(w))))))
     if (inParts.length === 0) return [{ row }]
     if (inParts.some((w) => w.isMonth)) return []
     const isLine = (w: Sought, p: RowPart): boolean => lines.some((l) => l.part === p && (l.text.includes(w.text) || isAmount(w, p.amount)))
@@ -150,7 +158,8 @@ const findings = (h: Household, asked: ReadonlyArray<Asked>, today: Day): Findin
     return [...new Set(parts.map((p) => (p.category === undefined ? undefined : up(p.category)[0]?.name) ?? "No category"))].join(", ")
   }
   return {
-    tally: tallyOf(hits, asked.some((w) => !w.isMonth), today),
+    // An account and a month are where to look. Anything else narrows it down, as Cash flow's filters do.
+    tally: tallyOf(hits, wanted.some((w) => !w.when && (w.accounts.size === 0 || w.under.size > 0)), today),
     found: hits.slice(0, mostFound).map(({ parts, row }) => ({
       row: row.row, day: row.day, payee: row.payee, amount: row.amount,
       detail: [findAccount(h.ledger, row.account)?.name ?? "An account that's gone", under(row, parts), row.memo].filter((w) => w).join(" · "),

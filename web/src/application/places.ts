@@ -33,8 +33,11 @@ export interface Spot {
   readonly place: Place
 }
 
-/** What scrolls as one: another day of the calendar is the same page. */
-export const pageOf = ({ account, group, page }: Place): string => [page, account ?? group].filter((x) => x !== undefined).join(" ")
+/** The category that the cash flow was opened for, if it was. */
+export const openedFor = ({ category }: Place): CategoryId | undefined => (category === "any" ? undefined : category)
+
+/** What scrolls as one: another day of the calendar is the same page, and another category's cash flow isn't. */
+export const pageOf = (place: Place): string => [place.page, place.account ?? place.group, openedFor(place)].filter((x) => x !== undefined).join(" ")
 
 /** Somewhere else, rather than the same place again. */
 export const isSamePlace = (a: Place, b: Place): boolean =>
