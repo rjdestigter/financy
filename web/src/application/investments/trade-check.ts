@@ -3,7 +3,7 @@ import type { Household } from "../../contexts/household/index.ts"
 import {
   type Avoidable, exchangeCost, exchangeRate, gainOnSale, hasTaxedInvesting, type HeldAccount, heldNamed, heldRegistration, heldThere, isAvoided, isSavings, isTaxed, shareAfter, type Thing, type ThingKind, thingOf, type Trade, tradedIn, type TradeLimits, uninvestedIn, type WealthsimpleLink
 } from "../../contexts/investments/index.ts"
-import { type Account, findAccount } from "../../contexts/ledger/index.ts"
+import { type Account, findAccount, rateFor } from "../../contexts/ledger/index.ts"
 import { type AccountId, type Cents, type Day, Days, type Moment, Money } from "../../shared-kernel/index.ts"
 import { canRunLow } from "../alerts.ts"
 import { type Dealing, doing } from "../dealing.ts"
@@ -72,43 +72,55 @@ const shareCheck = (link: WealthsimpleLink, trade: Trade, limits: TradeLimits | 
     : check("share", "fine", title, `${goes}, within your limit of ${tidyPercent(share.most)}.`)]
 }
 
-const insideCheck = (link: WealthsimpleLink, { account, amount }: TradeIdea, name: string): Check => {
-  const has = uninvestedIn(link, account), title = `Money in ${name}`
+/** What has to be there for it: the fee for changing dollars comes on top. */
+const toPay = (trade: TradeIdea): Cents => Money.add(trade.amount, exchangeCost(trade) ?? Money.zero)
+const withFee = (trade: TradeIdea): string => { const fee = exchangeCost(trade); return fee === undefined ? "" : ` That counts ${wholeMoney(fee)} for changing dollars.` }
+
+const insideCheck = (link: WealthsimpleLink, trade: TradeIdea, name: string): Check => {
+  const { account } = trade, amount = toPay(trade), fee = withFee(trade), has = uninvestedIn(link, account), title = `Money in ${name}`
   return has === undefined ? check("cash", "unknown", title, "Financy can't tell how much isn't invested there. Sync Wealthsimple first.")
-    : amount > has ? check("cash", "against", title, `About ${wholeMoney(has)} isn't invested there, ${wholeMoney(Money.subtract(amount, has))} short of this.`)
-    : check("cash", "fine", title, `About ${wholeMoney(has)} isn't invested there, and ${wholeMoney(Money.subtract(has, amount))} would be left.`)
+    : amount > has ? check("cash", "against", title, `About ${wholeMoney(has)} isn't invested there, ${wholeMoney(Money.subtract(amount, has))} short of this.${fee}`)
+    : check("cash", "fine", title, `About ${wholeMoney(has)} isn't invested there, and ${wholeMoney(Money.subtract(has, amount))} would be left.${fee}`)
 }
 
-const lowCheck = (h: Household, from: Account, amount: Cents, today: Day): Check => {
+/** Interest the money would have earned by then, which the forecast counts on. Rounded up. */
+const forgone = (from: Account, h: Household, amount: Cents, days: number): Cents => Money.cents(Math.ceil((amount * Math.max(0, rateFor(from, h.preferences.rateScenario ?? "expected") ?? 0) * days) / 365))
+const lowCheck = (h: Household, from: Account, trade: TradeIdea, today: Day): Check => {
   const { lowBalanceAlert: alert, name } = from, days = h.preferences.lookAheadDays, low = lowPoint(outlook(h, today), from.id, days, alert), title = `What's left in ${name}`
   if (!low || from.waitingForBalance) return check("low", "unknown", title, `Financy doesn't know ${name}'s balance yet.`)
-  const floor = alert ?? Money.zero, after = Money.subtract(low.balance, amount), under = alert === undefined ? "below zero" : `under your ${wholeMoney(alert)} alert`, when = relativeDayInline(low.day, today)
-  return after >= floor ? check("low", "fine", title, `Its lowest in the next ${days} days would be ${wholeMoney(after)}, ${when}, after the bills and pay ahead.`)
-    : low.balance < floor ? check("low", "against", title, `It's already expected to drop to ${wholeMoney(low.balance)} ${when}, ${under}. This would make it ${wholeMoney(after)}.`)
-    : check("low", "against", title, `It would drop to ${wholeMoney(after)} ${when}, ${under}, after the bills and pay ahead.`)
+  const floor = alert ?? Money.zero, amount = toPay(trade), fee = withFee(trade), after = Money.subtract(low.balance, Money.add(amount, forgone(from, h, amount, low.day - today))), under = alert === undefined ? "below zero" : `under your ${wholeMoney(alert)} alert`, when = relativeDayInline(low.day, today)
+  return after >= floor ? check("low", "fine", title, `Its lowest in the next ${days} days would be ${wholeMoney(after)}, ${when}, after the bills and pay ahead.${fee}`)
+    : low.balance < floor ? check("low", "against", title, `It's already expected to drop to ${wholeMoney(low.balance)} ${when}, ${under}. This would make it ${wholeMoney(after)}.${fee}`)
+    : check("low", "against", title, `It would drop to ${wholeMoney(after)} ${when}, ${under}, after the bills and pay ahead.${fee}`)
 }
 
 /** What can still go into the plan an account is in, and how sure that is. Undefined when Financy doesn't keep track of it. */
-const roomFor = (h: Household, account: HeldAccount, today: Day, dayOf: (at: Moment) => Day): { readonly left: Cents; readonly isWorkedOut: boolean } | undefined => {
+const roomFor = (h: Household, account: HeldAccount, today: Day, dayOf: (at: Moment) => Day): { readonly left: Cents; readonly unsure?: "workedOut" | "unread" } | undefined => {
   const of = heldRegistration(account), { year } = Days.civil(today)
   // A spousal RRSP goes by the room of whoever puts the money in, which the sign-in doesn't say.
   if ((of !== "tfsa" && of !== "rrsp") || account.type.includes("SPOUSAL")) return undefined
   const { rrsp, tfsa } = contributionRoom(h, year), typed = (of === "tfsa" ? tfsa : rrsp).left
-  if (typed !== undefined) return { left: typed, isWorkedOut: false }
+  if (typed !== undefined) {
+    // What went in this year comes from Wealthsimple, so without a sync this year there can be less left than this.
+    const read = h.investments.wealthsimple?.lastSync
+    return read !== undefined && Days.civil(dayOf(read)).year === year ? { left: typed } : { left: typed, unsure: "unread" }
+  }
   const before = carriedOver(h, today, dayOf), left = of === "tfsa" ? before.tfsa && Money.subtract(before.tfsa.room, tfsa.used) : before.rrsp?.left
-  return left === undefined ? undefined : { left, isWorkedOut: true }
+  return left === undefined ? undefined : { left, unsure: "workedOut" }
 }
-const roomCheck = (h: Household, { account, amount }: TradeIdea, name: string, today: Day, dayOf: (at: Moment) => Day): ReadonlyArray<Check> => {
+const roomCheck = (h: Household, trade: TradeIdea, name: string, today: Day, dayOf: (at: Moment) => Day): ReadonlyArray<Check> => {
+  const { account } = trade, amount = toPay(trade)
   if (isTaxed(account)) return []
   const title = "Contribution room", of = heldRegistration(account)
   if (of === "rrif" || of === "lira" || of === "lif") return [check("room", "against", title, `New money can't go into a ${of.toUpperCase()}: only what's moved from another plan can.`)]
   if (account.type.includes("RESP")) return [check("room", "unknown", title, "Financy doesn't keep track of what went into an RESP. Each child has a lifetime limit of $50,000, over all plans.")]
   const room = roomFor(h, account, today, dayOf), plan = of?.toUpperCase()
   if (!room) return [check("room", "unknown", title, `Financy doesn't know how much you can still put into ${name}. Check CRA My Account first: going over is taxed each month.`)]
-  const { isWorkedOut, left } = room, after = Money.subtract(left, amount), how = isWorkedOut ? " Financy worked that out from last year, so check it with CRA My Account." : ""
+  const { left, unsure } = room, after = Money.subtract(left, amount)
+  const how = `${withFee(trade)}${unsure === "workedOut" ? " Financy worked that out from last year, so check it with CRA My Account." : unsure === "unread" ? " What you put in this year hasn't come in, so sync Wealthsimple first." : ""}`
   return [after < 0
-    ? check("room", isWorkedOut ? "unknown" : "against", title, left > 0 ? `You have ${wholeMoney(left)} of ${plan} room left, so this goes ${wholeMoney(Money.negate(after))} over.${how}` : `You have no ${plan} room left.${how}`)
-    : check("room", isWorkedOut ? "unknown" : "fine", title, `You have ${wholeMoney(left)} of ${plan} room left, and ${wholeMoney(after)} after this.${how}`)]
+    ? check("room", unsure ? "unknown" : "against", title, left > 0 ? `You have ${wholeMoney(left)} of ${plan} room left, so this goes ${wholeMoney(Money.negate(after))} over.${how}` : `You have no ${plan} room left.${how}`)
+    : check("room", unsure ? "unknown" : "fine", title, `You have ${wholeMoney(left)} of ${plan} room left, and ${wholeMoney(after)} after this.${how}`)]
 }
 
 const exchangeCheck = (trade: TradeIdea): ReadonlyArray<Check> => {
@@ -126,12 +138,13 @@ const taxCheck = (link: WealthsimpleLink, trade: TradeIdea, name: string): Check
   const gain = gainOnSale(link, trade), title = "Tax"
   return gain === "sheltered" ? check("tax", "fact", title, `Nothing is taxed for selling inside ${name}.`)
     : gain === "otherMoney" ? check("tax", "unknown", title, "Tax goes by the exchange rate on the day you bought it, which Financy doesn't have, so it can't tell how much of this is gain.")
+    : gain === "shared" ? check("tax", "unknown", title, "Some of it is in a joint account, and Financy doesn't know which part is yours, so it can't tell how much of this is gain.")
     : gain === undefined ? check("tax", "unknown", title, "Financy doesn't know what you paid for all of it, so it can't tell how much of this is gain.")
-    : gain < 0 ? check("tax", "fact", title, `About ${wholeMoney(Money.negate(gain))} of loss, which can lower tax on other gains. It doesn't count if you or your spouse buy the same thing within 30 days before or after, in any account.`)
+    : gain < 0 ? check("tax", "fact", title, `About ${wholeMoney(Money.negate(gain))} of loss, which can lower tax on other gains. Some or all of it doesn't count if you or your spouse buy the same thing within 30 days before or after, in any account, and still hold it 30 days after the sale.`)
     : check("tax", "fact", title, `About ${wholeMoney(gain)} of this is gain, and half of that counts as income.`)
 }
 const lossRule = (link: WealthsimpleLink): ReadonlyArray<Check> => hasTaxedInvesting(link)
-  ? [check("lossRule", "fact", "If you sold it at a loss", "Buying it within 30 days of selling it at a loss, in any account of yours or your spouse's, means the loss doesn't count for tax. Financy doesn't see past trades.")] : []
+  ? [check("lossRule", "fact", "If you sold it at a loss", "If you or your spouse sold it at a loss within 30 days of buying it, in any account, and still hold it 30 days after that sale, some or all of the loss doesn't count for tax. Financy doesn't see past trades.")] : []
 
 // ── The answer ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -158,10 +171,10 @@ const notesOn = (h: Household, link: WealthsimpleLink, { thing, way }: TradeIdea
 export const checkTrade = (h: Household, idea: TradeIdea, today: Day, dayOf: (at: Moment) => Day): TradeCheck | undefined => {
   const link = h.investments.wealthsimple
   if (!link) return undefined
-  const { account, amount, paidFrom, way } = idea, name = nameOf(h, account), { limits } = h.investments, from = paidFrom === "inside" ? undefined : findAccount(h.ledger, paidFrom)
+  const { account, paidFrom, way } = idea, name = nameOf(h, account), { limits } = h.investments, from = paidFrom === "inside" ? undefined : findAccount(h.ledger, paidFrom)
   const trade: Trade = { ...idea, isNewMoney: from !== undefined && !link.accounts.some((a) => !isSavings(a.type) && h.investments.links.some((l) => l.account === from.id && l.wealthsimple === a.id)) }
   const all = way === "sell" ? [heldCheck(link, idea, name), ...shareCheck(link, trade, limits), ...exchangeCheck(idea), taxCheck(link, idea, name)] : [
-    ...avoidedCheck(idea, limits), ...shareCheck(link, trade, limits), ...(from ? [lowCheck(h, from, amount, today), ...roomCheck(h, idea, name, today, dayOf)] : [insideCheck(link, idea, name)]), ...exchangeCheck(idea), ...lossRule(link)
+    ...avoidedCheck(idea, limits), ...shareCheck(link, trade, limits), ...(from ? [lowCheck(h, from, idea, today), ...roomCheck(h, idea, name, today, dayOf)] : [insideCheck(link, idea, name)]), ...exchangeCheck(idea), ...lossRule(link)
   ]
   const checks = all.toSorted((a, b) => order.indexOf(a.stands) - order.indexOf(b.stands))
   return { checks, answer: answerFor(checks), isAgainst: checks.some((c) => c.stands === "against"), notes: notesOn(h, link, idea, today, dayOf) }
@@ -186,10 +199,10 @@ export const tradeChoices = (h: Household): TradeChoices | undefined => {
   }
 }
 
-/** What's typed, as what's held when it has that symbol. */
+/** What's typed, as what's held when it has that symbol. Of two companies with it, the one that trades in those dollars; else it counts as both. */
 export const thingTyped = (h: Household, typed: Thing): Thing => {
-  const held = h.investments.wealthsimple && heldNamed(h.investments.wealthsimple, typed.symbol)
-  return held ? { symbol: held.symbol, kind: thingOf(held).kind, currency: typed.currency } : { ...typed, symbol: typed.symbol.trim().toUpperCase() }
+  const all = h.investments.wealthsimple ? heldNamed(h.investments.wealthsimple, typed.symbol) : [], fit = all.length > 1 ? all.filter((x) => x.currency === typed.currency) : all, held = fit[0] ?? all[0]
+  return held && fit.length === 1 ? { ...thingOf(held), currency: typed.currency } : held ? { symbol: held.symbol, kind: thingOf(held).kind, currency: typed.currency } : { ...typed, symbol: typed.symbol.trim().toUpperCase() }
 }
 
 export const setTradeLimits = (h: Household, limits: TradeLimits): Dealing => doing(h, { domain: "investments", command: { kind: "setTradeLimits", limits } }, "Changed your limits for buying.")

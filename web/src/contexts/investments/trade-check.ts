@@ -46,8 +46,9 @@ export const thingOf = ({ currency, name, securityType, symbol }: Holding): Thin
 const firstWord = (name = ""): string => name.trim().toUpperCase().split(/[^\p{L}\p{N}&]+/u).find((w) => w !== "" && w !== "THE") ?? ""
 const isSameName = (a: string | undefined, b: string): boolean => firstWord(a) === "" || firstWord(b) === "" || firstWord(a) === firstWord(b)
 const isSame = (thing: Thing) => (h: Holding): boolean => symbolOf(h.symbol) === symbolOf(thing.symbol) && thingKindOf(h) === thing.kind && isSameName(thing.name, h.name)
-/** Something that's held, by its symbol, so that what's typed isn't taken for something new. */
-export const heldNamed = (link: WealthsimpleLink, symbol: string): Holding | undefined => (link.holdings ?? []).find((h) => h.value > 0 && symbolOf(h.symbol) === symbolOf(symbol))
+/** What's held with a symbol, so that what's typed isn't taken for something new. Each company once: two can have one symbol. */
+export const heldNamed = (link: WealthsimpleLink, symbol: string): ReadonlyArray<Holding> =>
+  (link.holdings ?? []).filter((h) => h.value > 0 && symbolOf(h.symbol) === symbolOf(symbol)).filter((h, i, all) => all.findIndex((x) => isSame(thingOf(h))(x)) === i)
 
 /** Where someone picks what to buy and sell themselves. */
 export const isTradedIn = (a: HeldAccount): boolean => isInvested(a) && !isSavings(a.type) && !isManaged(a) && !isGroup(a) && !a.status.toLowerCase().includes("closed")
@@ -67,7 +68,7 @@ export interface ShareAfter { readonly before: number; readonly after: number; r
 
 /** A fund is many things, so it has no share to keep to. Undefined for one, and while what's held isn't all known. */
 export const shareAfter = (link: WealthsimpleLink, { amount, isNewMoney, thing, way }: Trade, { mostInOne }: TradeLimits = {}): ShareAfter | undefined => {
-  if (thing.kind === "fund" || !isHeldRead(link) || link.accounts.some((a) => isInvested(a) && a.value === undefined)) return undefined
+  if (thing.kind === "fund" || !isHeldRead(link) || link.accounts.some((a) => isInvested(a) && !isSavings(a.type) && a.value === undefined)) return undefined
   const total = investedIn(link), has = worthOf((link.holdings ?? []).filter(isSame(thing)))
   const then = way === "buy" ? has + amount : Math.max(0, has - amount), all = way === "buy" && isNewMoney ? total + amount : total
   if (all <= 0) return undefined
@@ -88,13 +89,15 @@ export const hasTaxedInvesting = ({ accounts }: WealthsimpleLink): boolean => ac
 /**
  * About how much of a sale is gain, below zero for a loss: "sheltered" where that isn't taxed. What was paid is averaged over every taxed
  * account, as CRA has it. Undefined when it isn't known for all of it. "otherMoney" when some of it is priced in other dollars: tax goes by
- * the rate on the day it was bought, and the sync only has today's.
+ * the rate on the day it was bought, and the sync only has today's. "shared" when some of it is in a joint account: each owner has their own share of what was paid, and the sync
+ * doesn't say whose is what.
  */
-export const gainOnSale = (link: WealthsimpleLink, { account, amount, thing }: Pick<Trade, "account" | "amount" | "thing">): Cents | "sheltered" | "otherMoney" | undefined => {
+export const gainOnSale = (link: WealthsimpleLink, { account, amount, thing }: Pick<Trade, "account" | "amount" | "thing">): Cents | "sheltered" | "otherMoney" | "shared" | undefined => {
   if (!countsForTax(account)) return "sheltered"
-  const taxed = new Set(link.accounts.filter(countsForTax).map((a) => a.id)), held = (link.holdings ?? []).filter((h) => taxed.has(h.accountID) && isSame(thing)(h)), worth = worthOf(held)
+  const counted = link.accounts.filter(countsForTax), taxed = new Set(counted.map((a) => a.id)), held = (link.holdings ?? []).filter((h) => taxed.has(h.accountID) && isSame(thing)(h)), worth = worthOf(held)
   const paid = held.flatMap((h) => h.bookValue ?? [])
   if (!isHeldRead(link)) return undefined
+  if (counted.some((a) => a.type.includes("JOINT") && held.some((h) => h.accountID === a.id))) return "shared"
   if (held.some((h) => h.currency !== "CAD")) return "otherMoney"
   return worth <= 0 || paid.length !== held.length ? undefined : Money.cents(Math.round(amount * (1 - Money.sum(paid) / worth)))
 }
