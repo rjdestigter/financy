@@ -130,5 +130,5 @@ test("the screen fits a narrow window", async ({ page }) => {
   await open(page)
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(row(page, "Groceries").locator(".progress-bar")).toBeVisible()
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
