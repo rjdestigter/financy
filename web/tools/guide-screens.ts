@@ -11,14 +11,16 @@ import { Days } from "../src/shared-kernel/index.ts"
 
 const into = join(import.meta.dirname, "../../site/src/assets/screens"), size = { width: 1280, height: 720 }, today = "2026-12-07"
 
-const withApp = async (work: (page: Page, take: (name: string) => Promise<void>) => Promise<void>): Promise<void> => {
+const withApp = async (work: (page: Page, take: (name: string) => Promise<void>) => Promise<void>, on = today): Promise<void> => {
   const folder = await mkdtemp(join(tmpdir(), "fin-"))
   const app = await _electron.launch({
     args: [...(process.getuid?.() === 0 ? ["--no-sandbox"] : []), "--force-device-scale-factor=2", "--lang=en-CA", "."],
-    env: { ...process.env as Record<string, string>, FINANCY_FOLDER: folder, FINANCY_TODAY: today }
+    env: { ...process.env as Record<string, string>, FINANCY_FOLDER: folder, FINANCY_TODAY: on }
   })
   try {
     const page = await app.firstWindow()
+    // Activity says when things were done, which FINANCY_TODAY doesn't change.
+    await page.clock.setFixedTime(new Date(`${on}T10:24:00`))
     await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" })
     await app.evaluate(({ BrowserWindow }, { height, width }) => {
       const window = BrowserWindow.getAllWindows()[0]!
@@ -123,13 +125,15 @@ await withApp(async (page, take) => {
     Calendar: () => page.getByText("Fri", { exact: true }).first().click(),
     // It opens at today, with the past above it.
     "Cash flow": () => page.locator("main").evaluate((e) => e.scrollTo(0, 0)),
+    // Next to your plan takes a moment.
+    Investments: () => page.getByText("Working it out…").waitFor({ state: "hidden" }),
     Plan: () => page.locator(".river svg").first().waitFor(),
     Import: () => press(page, "Show rules")
   }
   await take("overview")
   for (const [screen, name] of [
     ["Cash flow", "cashflow"], ["Calendar", "calendar"], ["Where it went", "where-it-went"], ["Scheduled", "scheduled"], ["Bills", "bills"], ["Pay", "pay"], ["Investments", "investments"],
-    ["Items", "items"], ["Mortgage", "mortgage"], ["Plan", "plan"], ["Import", "import"], ["Activity", "activity"], ["Settings", "settings"]
+    ["Items", "items"], ["Mortgage", "mortgage"], ["Plan", "plan"], ["Import", "import"], ["Settings", "settings"]
   ] as const) {
     await open(screen)
     await ready[screen]?.()
@@ -139,3 +143,44 @@ await withApp(async (page, take) => {
   await toTop(page.getByRole("heading", { name: "Day to day" }))
   await take("budget")
 })
+
+/** A card's statement with payees that Financy hasn't seen. Its number ends as the sample's Rewards Visa does. */
+const card = { name: "card.qfx", mimeType: "text/plain", buffer: Buffer.from(ofx("card", "4500000000004510", "-3606.88", [
+  [day("2026-12-04"), -31, "BOOK NOOK"], [day("2026-12-03"), -18.5, "NOODLE HOUSE"], [day("2026-12-02"), -64.25, "GARDEN SHED"], [day("2026-12-01"), -98.65, "SAFEWAY 1204"]
+])) }
+
+await withApp(async (page, take) => {
+  await press(page, "Try a sample household")
+  await page.getByRole("heading", { level: 1, name: "Overview" }).waitFor()
+  const choose = async (of: Locator, choice: string): Promise<void> => {
+    await of.click({ button: "right" })
+    await page.getByRole("menuitem", { name: choice, exact: true }).click()
+  }
+  const sidebarToTop = (): Promise<void> => page.locator(".sidebar").evaluate((e) => e.scrollTo(0, 0))
+  const account = (name: string): Locator => page.locator(".account", { hasText: name })
+  await choose(account("High-Interest Savings"), "Move to a new section…")
+  await page.getByRole("textbox", { name: "Name" }).fill("Savings")
+  await page.getByRole("button", { name: "Add", exact: true }).click()
+  await choose(account("Wealthsimple Cash"), "Move to Savings")
+  await page.locator(".new-section").scrollIntoViewIfNeeded()
+  await take("sidebar-section")
+  await press(page, "Import")
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Choose files…" }).click()])
+  await chooser.setFiles(card)
+  await page.locator(".to-review").first().waitFor()
+  await page.locator("main").evaluate((e) => e.scrollTo(0, 0))
+  await sidebarToTop()
+  await take("to-review")
+  await page.locator(".to-review", { hasText: "NOODLE HOUSE" }).getByRole("button", { name: /^File as/ }).click()
+  await page.getByRole("menuitem", { name: /Takeout|Restaurants/ }).first().click()
+  await press(page, "Activity")
+  await page.getByRole("heading", { level: 1, name: "Activity" }).waitFor()
+  await sidebarToTop()
+  await take("activity")
+})
+
+await withApp(async (page, take) => {
+  await press(page, "Try a sample household")
+  await page.getByRole("region", { name: "Payday check-in" }).waitFor()
+  await take("payday-check-in")
+}, "2026-12-11")
