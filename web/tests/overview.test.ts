@@ -38,6 +38,19 @@ describe("the headline", () => {
     expect(see(home([plain], [bill("Gym", 45, on("2026-12-21"), plain)])).headline.why).toBe("")
     expect(see(home([chequing], [income("Pay", 45, on("2026-12-21"), chequing)])).headline).toMatchObject({ low: { day: d(today) }, why: "$2,500 above your $500 alert." })
   })
+  it("answers for this month first, and then for the days after it", () => {
+    const answers = (items: ReadonlyArray<ScheduledItem>, of = chequing) => { const { day, says } = see(home([of], items)).headline.answer; return [says, day] }
+    const rent = (amount: number, day: string) => bill("Rent", amount, on(day), chequing), { lowBalanceAlert: _, ...plain } = chequing
+    expect(answers([])).toEqual(["December stays above your $500 alert, and so do the days until Jan 21.", undefined])
+    expect(answers([rent(2580, "2027-01-12")])).toEqual(["December stays above your $500 alert. Jan 12 dips to $420.", d("2027-01-12")])
+    expect(answers([rent(2580, "2026-12-18")])).toEqual(["December dips under your $500 alert on Dec 18.", d("2026-12-18")])
+    expect(answers([rent(2580, "2026-12-18"), rent(100, "2027-01-12")])).toEqual(["December dips under your $500 alert on Dec 18. Jan 12 is lower still.", d("2026-12-18")])
+    expect(answers([rent(2580, "2026-12-07")])).toEqual(["It's under your $500 alert today already.", d("2026-12-07")])
+    expect(answers([rent(2580, "2027-01-12")], plain)).toEqual(["December stays above $0, and so do the days until Jan 21.", undefined])
+    expect(answers([rent(3100, "2027-01-12")], plain)).toEqual(["December stays above $0. Jan 12 dips to −$100.", d("2027-01-12")])
+    // A few cents under it doesn't read as being at it.
+    expect(answers([rent(2500.19, "2027-01-12")])[0]).toBe("December stays above your $500 alert. Jan 12 dips to $499.81.")
+  })
   it("warns of the first later day it ends below zero, past the days looked at", () => {
     const h = home([chequing], [bill("Rent", 700, monthly(1), chequing)])
     expect(see(h).headline).toMatchObject({ low: { balance: $(2300) }, belowZero: { day: d("2027-05-01"), withExtras: false } })

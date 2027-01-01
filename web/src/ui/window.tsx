@@ -170,6 +170,8 @@ export const Window = ({ household, session, state }: {
   const menuBar = useMenuBar(household, statements, today)
   // The main account's is the one without a name, so that Back knows the two ways to it as one.
   const openAccount = (id: AccountId) => visit({ page: "cashFlow", account: id === main ? undefined : id })
+  /** Cash flow with what moves money around a day in sight. */
+  const openCause = (id: AccountId, on: Day) => visit({ page: "cashFlow", account: id === main ? undefined : id, on }, { fromTop: true })
   const openDay = (day: Day, span: Span = "day") => visit({ page: "calendar", looking: { day, span } }, { fromTop: true })
   const openScheduled = (id: ScheduledItemId) => visit({ page: "scheduled", scheduled: [id] }, { fromTop: true })
   /** A page the way it was last seen. Cash flow is the main account's or every account's: the others have a place of their own. */
@@ -258,7 +260,7 @@ export const Window = ({ household, session, state }: {
         <div key={state.context.opened} className="page">
           {screen === "overview"
             ? over
-              ? <OverviewScreen view={over} payday={payday} household={household} session={session} today={today} onOpenAccount={openAccount} onOpenDay={openDay} onReview={() => open("import")} freshness={statements} onImport={importing.onChoose} onPage={setPaging} onOpen={open} onBuild={() => { open("budget"); setBuilds(true) }} />
+              ? <OverviewScreen view={over} payday={payday} household={household} session={session} today={today} onOpenAccount={openAccount} onOpenCause={openCause} onOpenDay={openDay} onReview={() => open("import")} freshness={statements} onImport={importing.onChoose} onPage={setPaging} onOpen={open} onBuild={() => { open("budget"); setBuilds(true) }} />
               : <NoAccount screen="Overview" title="Add a chequing account" says="Overview follows your main chequing account." />
             : screen === "calendar"
             ? (
@@ -319,7 +321,7 @@ export const Window = ({ household, session, state }: {
             ? (
               <CashFlowScreen
                 account={picked === "all" ? undefined : selected} household={household} session={session} today={today}
-                wasHere={places.wasHere} onPickAccount={(id) => amend({ page: "cashFlow", account: id === undefined ? "all" : id === main ? undefined : id })} onUpdateBalance={() => setUpdating(selected)} onOpenDay={openDay} onOpen={open}
+                wasHere={places.wasHere} on={place.on} onPickAccount={(id) => amend({ page: "cashFlow", account: id === undefined ? "all" : id === main ? undefined : id })} onUpdateBalance={() => setUpdating(selected)} onOpenDay={openDay} onOpen={open}
               />
             )
             : (

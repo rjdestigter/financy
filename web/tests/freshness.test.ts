@@ -1,6 +1,6 @@
 import { Result } from "effect"
 import { describe, expect, it } from "vitest"
-import { type AccountFreshness, freshness, lateBehind, mayBeOff, quietReason, setDownloadPage } from "../src/application/freshness.ts"
+import { type AccountFreshness, freshness, lateBehind, mayBeOff, oldestBehind, quietReason, setDownloadPage } from "../src/application/freshness.ts"
 import { importFiles } from "../src/application/import-file.ts"
 import { change, type Household } from "../src/contexts/household/index.ts"
 import { downloadPage, freshnessOf, type ImportRecord, readDownloadPage } from "../src/contexts/importing/index.ts"
@@ -65,6 +65,16 @@ describe("how far statements go", () => {
     expect(lateBehind(household, savings.id, all(household))).toEqual([])
     const { cardHabit: _, ...noHabit } = visa, without = { ...household, ledger: { ...household.ledger, accounts: household.ledger.accounts.map((a) => (a.id === visa.id ? noHabit : a)) } }
     expect(lateBehind(without, chequing.id, all(without))).toEqual([])
+  })
+
+  it("says how far what the headline rests on goes, by files and not by a balance that was typed in", () => {
+    const behind = (h: Household) => oldestBehind(h, chequing.id, all(h), today)
+    expect(behind(household)).toEqual({ says: "through Oct 28", name: "Visa" })
+    const alone = { ...household, ledger: { ...household.ledger, accounts: household.ledger.accounts.filter((a) => a.id !== visa.id) } }
+    expect(behind(alone)).toEqual({ says: "through Nov 28", name: undefined })
+    // A card without any isn't passed over.
+    const none = { ...household, ledger: { ...household.ledger, entries: household.ledger.entries.filter((e) => e.kind !== "recorded" || !e.postings.some((p) => p.to === "account" && p.account === visa.id)) } }
+    expect(behind(none)).toEqual({ says: "through Nov 28", name: "Chequing" })
   })
 
   it("goes by how often an account's files usually come", () => {

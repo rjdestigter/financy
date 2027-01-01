@@ -90,11 +90,22 @@ export const freshness = (h: Household, today: Day, dayOf: (at: Moment) => Day):
   }).toSorted((a, b) => (a.through ?? Infinity) - (b.through ?? Infinity) || 0)
 }
 
-/** What an account's forecast rests on that's out of date: itself and the cards it pays. */
-export const lateBehind = (h: Household, account: AccountId, all: ReadonlyArray<AccountFreshness>): ReadonlyArray<AccountFreshness> => all.filter((f) => {
+/** What an account's forecast rests on: itself and the cards it pays. */
+const behind = (h: Household, account: AccountId, all: ReadonlyArray<AccountFreshness>): ReadonlyArray<AccountFreshness> => all.filter((f) => {
   const a = findAccount(h.ledger, f.account)
-  return f.isLate && a !== undefined && (a.id === account || (a.kind === "creditCard" && a.paidFrom === account && a.cardHabit !== undefined))
+  return a !== undefined && (a.id === account || (a.kind === "creditCard" && a.paidFrom === account && a.cardHabit !== undefined))
 })
+/** The ones of those that are out of date. */
+export const lateBehind = (h: Household, account: AccountId, all: ReadonlyArray<AccountFreshness>): ReadonlyArray<AccountFreshness> => behind(h, account, all).filter((f) => f.isLate)
+
+/** How far what comes from the bank goes for those: of the one that goes the least far, and whose it is unless it's all of them. */
+export const oldestBehind = (h: Household, account: AccountId, all: ReadonlyArray<AccountFreshness>, today: Day): { readonly says: string; readonly name: string | undefined } | undefined => {
+  // A balance that was typed in says nothing of what happened before it.
+  const counted = behind(h, account, all).filter((f) => !f.isQuiet), files = statementsThrough(h, today)
+  const known = counted.flatMap((f) => { const through = f.kind === "synced" ? f.through : files.get(f.account); return through === undefined ? [] : [{ f, through }] }).toSorted((a, b) => a.through - b.through)
+  const [oldest] = known
+  return oldest && { says: `${oldest.f.kind === "synced" ? "updated" : "through"} ${dayIn(oldest.through, today)}`, name: oldest.f.account === account && known.length === counted.length ? undefined : oldest.f.name }
+}
 
 /** "This may be off: Rewards Visa only has statements up to Oct 28." */
 export const mayBeOff = (late: ReadonlyArray<AccountFreshness>, today: Day): string | undefined => {
