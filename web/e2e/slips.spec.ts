@@ -129,11 +129,10 @@ test("what just happened is clear of what Plan asks while something is tried out
   await expect(trial).toBeVisible()
   for (const width of [1360, 900, 800]) {
     await page.setViewportSize({ width, height: 800 })
-    await page.locator(".window > main").evaluate((m) => {
-      m.scrollTo(0, 300)
-      scrollTo(0, 300)
-    })
-    const [over, under] = [await banner(page).boundingBox(), await trial.boundingBox()]
-    expect(over!.y + over!.height, `at ${width}`).toBeLessThanOrEqual(under!.y)
+    for (const top of [300, 1_000_000]) {
+      await page.locator(".window > main").evaluate((m, to) => m.scrollTo(0, to), top)
+      const [over, under] = [await banner(page).boundingBox(), await trial.boundingBox()]
+      expect(over!.y + over!.height, `at ${width}, scrolled to ${top}`).toBeLessThanOrEqual(under!.y)
+    }
   }
 })
