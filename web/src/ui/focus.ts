@@ -4,7 +4,10 @@
  */
 export const whenFocusIsLost = (find: () => HTMLElement | null | undefined): void => {
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    if (document.activeElement === document.body || document.activeElement === null) find()?.focus()
+    if (document.activeElement !== document.body && document.activeElement !== null) return
+    const to = find()
+    // The screen itself is in view already, and is to stay as far down as it is.
+    to?.focus({ preventScroll: to.matches("main") })
   }))
 }
 
