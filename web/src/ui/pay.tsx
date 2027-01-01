@@ -25,6 +25,7 @@ import { OpenedPay } from "./pay-opened.tsx"
 import { Problem } from "./problem.tsx"
 import type { Session } from "./services.ts"
 import { useSheet } from "./use-sheet.ts"
+import { useKept } from "./kept.ts"
 
 /* Each job's coming pays, the year's tax across all of them, and the statements so far. */
 
@@ -222,7 +223,7 @@ const JobPage = ({ at, household, job, onRemoved, session, today }: OfJob & { re
 }
 
 const Jobs = ({ household, session, today }: Of) => {
-  const jobs = jobsOf(household), [picked, setPicked] = useState<JobAt>(0), [isAdding, setAdding] = useState(false), at = Math.min(picked, jobs.length - 1), job = jobs[at], notice = quebecNotice(household), openSettings = useOpenSettings()
+  const jobs = jobsOf(household), [picked, setPicked] = useKept<JobAt>("pay.job", 0), [isAdding, setAdding] = useState(false), at = Math.min(picked, jobs.length - 1), job = jobs[at], notice = quebecNotice(household), openSettings = useOpenSettings()
   const show = (to: JobAt) => {
     setPicked(to)
     setAdding(false)

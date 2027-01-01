@@ -102,6 +102,8 @@ Every domain may use the shared kernel. A domain uses another only through its `
   it is unclear, and isn't called over.
 - **Step.** One change that can be taken back, with what was being tried before it. Each starts where the one before it ended, so they go back one
   by one to exactly how it was. What the app does by itself is put before all of them, and stays.
+- **Place / page.** A page is a screen, and for Cash flow whose it is. A place is a page with what was picked on it, such as a day. Back goes through
+  places. How a page was set and scrolled is kept with the page, so it's found the same whichever way someone gets there.
 - **What follows.** What a change brings with it by itself, one with it and undone with it: receipts meet their payments, and a scheduled item with no
   category takes the one its payment was just filed under.
 - **Everyday account.** The chequing account with the most transactions. It's the one the first forecast is about, and that cards are taken to be paid from.

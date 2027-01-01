@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { Button, Checkbox, Input, Menu, MenuItem, MenuTrigger, Popover, Separator, TextField, ToggleButton, ToggleButtonGroup } from "react-aria-components"
 import {
-  type AheadRow, type CashFlow, cashFlow, type CashFlowMonth, isFilterOn, noFilter, type PastFilter, type PastRow, type Totals
+  type AheadRow, type CashFlow, cashFlow, type CashFlowMonth, filterWords, isFilterOn, noFilter, type PastFilter, type PastRow, type Totals
 } from "../application/cash-flow.ts"
 import { spendingLines } from "../application/budget/forecast-lines.ts"
 import type { Screen } from "../application/arrangement.ts"
@@ -18,6 +18,7 @@ import { noneNamed, Picker, Searched } from "./picker.tsx"
 import { learnsRules } from "./learns-rules.ts"
 import { type Session, useServices } from "./services.ts"
 import { useTransactions } from "./transaction-sheet.tsx"
+import { useKept } from "./kept.ts"
 
 interface Dealing {
   readonly household: Household
@@ -211,21 +212,23 @@ const Month = ({ balance, dealing, isOpen, month, onToggle, showsAhead, ...askin
 
 // ── The screen ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export const CashFlowScreen = ({ account, onOpen, onOpenDay, onPickAccount, onUpdateBalance, ...dealing }: Dealing & {
+export const CashFlowScreen = ({ account, onOpen, onOpenDay, onPickAccount, onUpdateBalance, wasHere, ...dealing }: Dealing & {
   /** Every account without. */
   readonly account: AccountId | undefined
+  /** It was open before, and is as far down as it was left. */
+  readonly wasHere: boolean
   readonly onPickAccount: (id: AccountId | undefined) => void
   readonly onUpdateBalance: () => void
   readonly onOpenDay: (day: Day) => void
   readonly onOpen: (screen: Screen) => void
 }) => {
   const { household, today } = dealing
-  const [range, setRange] = useState<Ahead>("60")
-  const [since, setSince] = useState<Back>("30")
-  const [showsTransfers, setShowsTransfers] = useState(true)
-  const [filter, setFilter] = useState(noFilter)
+  const [range, setRange] = useKept<Ahead>("cashFlow.ahead", "60")
+  const [since, setSince] = useKept<Back>("cashFlow.back", "30")
+  const [showsTransfers, setShowsTransfers] = useKept("cashFlow.transfers", true)
+  const [filter, setFilter] = useKept("cashFlow.filter", noFilter)
   // Months opened or closed by hand. The rest are as they start: up to next month open.
-  const [toggled, setToggled] = useState<ReadonlyMap<Day, boolean>>(new Map())
+  const [toggled, setToggled] = useKept<ReadonlyMap<Day, boolean>>("cashFlow.months", new Map())
   const { onDelete, onEdit, onRecord, sheet } = useTransactions(dealing, account)
   const span = back.find((b) => b.id === since)!
   const view = useMemo(() => cashFlow(household, {
@@ -240,6 +243,7 @@ export const CashFlowScreen = ({ account, onOpen, onOpenDay, onPickAccount, onUp
   const list = useRef<HTMLDivElement>(null)
   // The list opens at today, a fifth of the way down.
   useEffect(() => {
+    if (wasHere) return
     const row = list.current?.querySelector("tr.today"), page = list.current?.closest("main")
     if (row && page) page.scrollTop = Math.max(0, row.getBoundingClientRect().top - page.getBoundingClientRect().top + page.scrollTop - page.clientHeight / 5)
     // On a phone it's the whole page that scrolls, with the toolbar and the month's name staying at its top.
@@ -325,6 +329,9 @@ export const CashFlowScreen = ({ account, onOpen, onOpenDay, onPickAccount, onUp
           {view.isFiltered ? `Nothing ${span.says} matches these filters. ` : `Nothing for ${name ?? "any account"} ${span.says}.`}
           {view.isFiltered && <Button className="link" onPress={() => setFilter(noFilter)}>Clear filters</Button>}
         </p>
+      )}
+      {view.isFiltered && (
+        <p className="filtered"><span>Filtered to what's {filterWords(filter, view.categories)}. What's coming isn't filtered.</span> <Button className="link" onPress={() => setFilter(noFilter)}>Show everything</Button></p>
       )}
       <div ref={list}>
         <table className="register flow" aria-label="What happened, and what's coming">

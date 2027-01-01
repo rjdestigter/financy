@@ -5,6 +5,7 @@ import { type Fact, monthsKept } from "../contexts/activity/index.ts"
 import { Chevron } from "./icons.tsx"
 import { Segments } from "./plan-parts.tsx"
 import { useServices, useToday } from "./services.ts"
+import { useKept } from "./kept.ts"
 
 const none = "nothing"
 const FromTo = ({ fact: { after, before } }: { readonly fact: Fact }) => (
@@ -84,7 +85,7 @@ const linesFirst = 100
 
 export const ActivityScreen = () => {
   const { activity, dayOf } = useServices(), today = useToday(), { entries, hasTrouble } = useSyncExternalStore(activity.onChange, activity.now)
-  const [who, setWho] = useState<WhoChoice>("everything"), [search, setSearch] = useState(""), [most, setMost] = useState(linesFirst), [isClearing, setIsClearing] = useState(false)
+  const [who, setWho] = useKept<WhoChoice>("activity.who", "everything"), [search, setSearch] = useKept("activity.search", ""), [most, setMost] = useKept("activity.most", linesFirst), [isClearing, setIsClearing] = useState(false)
   const looksFor = useDeferredValue(search)
   useEffect(activity.look, [activity])
   const { days, hasMore } = useMemo(() => lookedBack(entries ?? [], { who, search: looksFor, most }, today, dayOf), [entries, who, looksFor, most, today, dayOf])

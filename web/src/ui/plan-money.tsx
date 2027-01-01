@@ -7,6 +7,7 @@ import { type Cents, type Day, Days, Money } from "../shared-kernel/index.ts"
 import { scaleOf } from "./chart-scale.ts"
 import { agesUnder, type OfView, Segments } from "./plan-parts.tsx"
 import { useWidth } from "./use-width.ts"
+import { useKept } from "./kept.ts"
 
 /* All the money at every age, or what everything's worth over the next years. */
 
@@ -153,7 +154,7 @@ const NextYears = ({ high, household, low, view, years }: OfView & Beside & { re
 
 const ranges = [5, 10, mostYearsOfWorth]
 export const AllYourMoney = (of: OfView & Beside & { readonly jobsEnd: Day | undefined; readonly picked: number; readonly onPick: (age: number) => void }) => {
-  const { before, plan, today, view } = of, [range, setRange] = useState("0"), now = ageOn(plan.birth, today), fits = ranges.filter((n) => now + n <= plan.lifeExpectancy)
+  const { before, plan, today, view } = of, [range, setRange] = useKept("plan.range", "0"), now = ageOn(plan.birth, today), fits = ranges.filter((n) => now + n <= plan.lifeExpectancy)
   const years = fits.find((n) => String(n) === range)
   return (
     <section aria-labelledby="all-your-money">
