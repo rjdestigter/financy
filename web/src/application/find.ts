@@ -1,6 +1,6 @@
 import type { Household } from "../contexts/household/index.ts"
 import { categoryPath, findAccount, type Ledger, lineage, register, type RegisterRow, type RowPart } from "../contexts/ledger/index.ts"
-import { type Cents, type Day, Days, Money, remembered, type RowId } from "../shared-kernel/index.ts"
+import { type Cents, type Day, Days, type EntryId, Money, remembered, type RowId } from "../shared-kernel/index.ts"
 
 /*
  * Finds recorded transactions, in any account. Every word typed has to be in one somewhere: in its own words, its
@@ -109,8 +109,7 @@ export interface Tally {
 
 const amountOf = ({ parts, row }: Hit): Cents => (parts ? Money.sum(parts.map((p) => p.amount)) : row.amount)
 /** The money the way Cash flow adds it up: what has happened, with a move between accounts as neither in nor out. */
-const tallyOf = (hits: ReadonlyArray<Hit>, isNarrowed: boolean, today: Day): Tally => {
-  const sent = new Set(hits.filter(({ row }) => row.isMove && row.amount < 0).map(({ row }) => row.entry))
+const tallyOf = (hits: ReadonlyArray<Hit>, sent: ReadonlySet<EntryId>, isNarrowed: boolean, today: Day): Tally => {
   // A loan's payment has a category, so looked for by name it's spending. It's counted where it was paid, and not where it arrived.
   const isCounted = ({ row }: Hit): boolean => row.day <= today && (!row.isMove || (isNarrowed && row.parts.some((p) => p.category !== undefined) && (row.amount < 0 || !sent.has(row.entry))))
   const real = hits.filter(isCounted).map(amountOf)
@@ -130,17 +129,17 @@ export const find = (h: Household, words: ReadonlyArray<Sought>, today: Day): Fi
 
 const findings = (h: Household, asked: ReadonlyArray<Asked>, today: Day): Findings => {
   const { categories } = h.ledger, path = categoryPath(categories), up = lineage(categories)
-  if (asked.length === 0) return { tally: tallyOf([], false, today), found: [] }
+  if (asked.length === 0) return { tally: tallyOf([], new Set(), false, today), found: [] }
   // A letter or a sign by itself names nothing, but the sign in "gas & parking" is part of it.
   const canName = ({ text }: Asked) => text.length > 1 || (asked.length > 1 && wordsOf(text).length === 0)
   // Worked out once for each word, and not for every transaction.
-  const wanted = asked.map((w) => ({
+  const all = asked.map((w) => ({
     ...w, accounts: new Set(h.ledger.accounts.filter((a) => canName(w) && startsIn(fold(a.name), w.text)).map((a) => a.id)),
     under: new Set(categories.filter((c) => canName(w) && startsIn(fold(path(c.id)), w.text)).map((c) => c.id))
   }))
-  const hits = texts(h.ledger).flatMap(({ lines, own, row }): ReadonlyArray<Hit> => {
+  const hitsOf = (wanted: typeof all) => ({ lines, own, row }: ReturnType<typeof texts>[number]): ReadonlyArray<Hit> => {
     // A category that only some of it is filed under finds those parts, also when its name is in the payee or the note.
-    const isSome = (w: typeof wanted[number]) => { const some = row.parts.filter((p) => p.category !== undefined && w.under.has(p.category)).length; return some > 0 && some < row.parts.length }
+    const isSome = (w: typeof all[number]) => { const some = row.parts.filter((p) => p.category !== undefined && w.under.has(p.category)).length; return some > 0 && some < row.parts.length }
     // The words that the payment as a whole hasn't are in some of its parts.
     const inParts = wanted.filter((w) => !(isThen(w, row.day) || w.accounts.has(row.account) || (!w.isMonth && (isAmount(w, row.amount) || (own.includes(w.text) && !isSome(w))))))
     if (inParts.length === 0) return [{ row }]
@@ -148,9 +147,12 @@ const findings = (h: Household, asked: ReadonlyArray<Asked>, today: Day): Findin
     const isLine = (w: Sought, p: RowPart): boolean => lines.some((l) => l.part === p && (l.text.includes(w.text) || isAmount(w, p.amount)))
     const each = inParts.map((w) => row.parts.filter((p) => isLine(w, p) || (p.category !== undefined && w.under.has(p.category))))
     if (each.some((some) => some.length === 0)) return []
-    const all = row.parts.filter((p) => each.every((some) => some.includes(p))), parts = all.length > 0 ? all : each[0]!.slice(0, 1)
+    const both = row.parts.filter((p) => each.every((some) => some.includes(p))), parts = both.length > 0 ? both : each[0]!.slice(0, 1)
     return [parts.length === row.parts.length && !parts.some((p) => inParts.some((w) => isLine(w, p))) ? { row } : { row, parts }]
-  })
+  }
+  const hits = texts(h.ledger).flatMap(hitsOf(all))
+  // A move may leave in one month and arrive in the next: it's counted where it left, whenever that was.
+  const sent = new Set(texts(h.ledger).filter(({ row }) => row.isMove && row.amount < 0).flatMap(hitsOf(all.filter((w) => !w.when))).map(({ row }) => row.entry))
   const under = ({ category, isMove, parts }: RegisterRow, some?: ReadonlyArray<RowPart>): string => {
     const only = some ? some[0]?.category : category ?? (parts.length === 1 ? parts[0]?.category : undefined)
     if (isMove && only === undefined) return "Transfer"
@@ -159,7 +161,7 @@ const findings = (h: Household, asked: ReadonlyArray<Asked>, today: Day): Findin
   }
   return {
     // An account and a month are where to look. Anything else narrows it down, as Cash flow's filters do.
-    tally: tallyOf(hits, wanted.some((w) => !w.when && (w.accounts.size === 0 || w.under.size > 0)), today),
+    tally: tallyOf(hits, sent, all.some((w) => !w.when && (w.accounts.size === 0 || w.under.size > 0)), today),
     found: hits.slice(0, mostFound).map(({ parts, row }) => ({
       row: row.row, day: row.day, payee: row.payee, amount: row.amount,
       detail: [findAccount(h.ledger, row.account)?.name ?? "An account that's gone", under(row, parts), row.memo].filter((w) => w).join(" · "),

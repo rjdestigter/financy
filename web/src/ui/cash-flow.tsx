@@ -192,7 +192,7 @@ const Month = ({ balance, dealing, isOpen, month, on, onToggle, showsAhead, ...a
 }) => {
   const { closing, isFiltered, isNow, name, toCome, totals } = month
   return (
-    <tbody aria-label={name}>
+    <tbody aria-label={name} data-month={month.start}>
       <tr className="month">
         <th colSpan={2} scope="rowgroup">
           <Button aria-expanded={isOpen} className={isOpen ? "open" : ""} onPress={onToggle}>
@@ -254,15 +254,15 @@ export const CashFlowScreen = ({ account, onOpen, onOpenDay, onPickAccount, at: 
     if (on !== undefined && !wasHere) {
       // What it's for may be a transfer, such as a card's payment.
       setShowsTransfers(true)
-      if (back.find((b) => b.id === since)!.from(today) > on) setSince((back.find((b) => b.from(today) <= on) ?? back.at(-1)!).id)
+      if (opened === undefined && back.find((b) => b.id === since)!.from(today) > on) setSince((back.find((b) => b.from(today) <= on) ?? back.at(-1)!).id)
       if (ahead.find((a) => a.id === range)!.through(today) < on) setRange((ahead.find((a) => a.through(today) >= on) ?? ahead.at(-1)!).id)
       setToggled((now) => new Map(now).set(Days.addDays(on, 1 - Days.civil(on).day), true))
     }
   }
   const span = back.find((b) => b.id === since)!
   const view = useMemo(() => cashFlow(household, {
-    account, filter, showsTransfers, from: span.from(today), through: ahead.find((a) => a.id === range)!.through(today)
-  }, today), [household, account, filter, showsTransfers, span, range, today])
+    account, filter, showsTransfers, from: span.from(today), through: ahead.find((a) => a.id === range)!.through(today), month: looking?.day
+  }, today), [household, account, filter, showsTransfers, span, range, looking?.day, today])
 
   const nextMonth = Days.addMonths(Days.addDays(today, 1 - Days.civil(today).day), 1)
   const isOpen = (m: CashFlowMonth): boolean => toggled.get(m.start) ?? m.start <= nextMonth
@@ -273,8 +273,8 @@ export const CashFlowScreen = ({ account, onOpen, onOpenDay, onPickAccount, at: 
   // The list opens at today, a fifth of the way down.
   useEffect(() => {
     if (wasHere) return
-    const days = [...list.current?.querySelectorAll<HTMLElement>("tr[data-day]") ?? []], last = looking && on !== undefined ? Days.addDays(Days.addMonths(on, 1), -1) : on
-    const at = last === undefined ? undefined : looking ? days.find((r) => Number(r.dataset["day"]) >= on! && Number(r.dataset["day"]) <= last)?.closest("tbody") ?? undefined : days.findLast((r) => Number(r.dataset["day"]) <= last)
+    const at = on === undefined ? undefined : looking ? list.current?.querySelector(`tbody[data-month="${on}"]`)
+      : [...list.current?.querySelectorAll<HTMLElement>("tr[data-day]") ?? []].findLast((r) => Number(r.dataset["day"]) <= on)
     // What brings it there is in the days before, so there's more of those.
     const part = !at ? 5 : looking ? 8 : 2, row = at ?? list.current?.querySelector("tr.today"), page = list.current?.closest("main")
     if (row && page) page.scrollTop = Math.max(0, row.getBoundingClientRect().top - page.getBoundingClientRect().top + page.scrollTop - page.clientHeight / part)

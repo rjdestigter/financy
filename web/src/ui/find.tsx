@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo, useRef, useState } from "react"
+import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Dialog, Input, Modal, ModalOverlay } from "react-aria-components"
 import { type Found, find, foundWords, nothingTyped } from "../application/find.ts"
 import { litFirst, type Shortcut, shortcuts } from "../application/shortcuts.ts"
@@ -31,6 +31,11 @@ export const Find = ({ household, onClose, onGo, onOpen, today }: {
   const words = useMemo(() => readSought(typed), [typed]), { found, tally } = useMemo(() => find(household, words, today), [household, words, today])
   const ways = useMemo(() => shortcuts(household, words, today), [household, words, today])
   const count = ways.length + found.length, lit = moved ?? litFirst(ways, found.length)
+  // What's lit to begin with may be further down than fits.
+  useLayoutEffect(() => {
+    list.current?.scrollTo(0, 0)
+    document.getElementById(`found-${lit}`)?.scrollIntoView({ block: "nearest" })
+  }, [words])
   const light = (i: number) => {
     setMoved(i)
     document.getElementById(`found-${i}`)?.scrollIntoView({ block: "nearest" })
@@ -54,7 +59,6 @@ export const Find = ({ household, onClose, onGo, onOpen, today }: {
               onChange={(e) => {
                 setTyped(e.target.value)
                 setMoved(undefined)
-                list.current?.scrollTo(0, 0)
               }}
               onKeyDown={(e) => {
                 // An input method has the keys until what it's writing is done.

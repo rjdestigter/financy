@@ -149,6 +149,10 @@ test("a category in a month is found with its total, and opens in Cash flow with
   await expect(page.locator(".filtered")).toContainText("Gas & parking")
   await page.getByRole("button", { name: "Back", exact: true }).click()
   await expect(page.locator(".filtered")).toContainText("Food › Groceries")
+  // A month without any is shown as well.
+  await seek("groceries feb 2020")
+  await page.keyboard.press("Enter")
+  await expect(page.locator("tr.month", { hasText: "Feb 2020" })).toBeInViewport()
   // A screen, a section of Settings and a scheduled item.
   await seek("investm")
   await page.keyboard.press("Enter")
@@ -170,6 +174,8 @@ test("what's found is in reach on a small window, down to the last of it", async
   await page.keyboard.press("ControlOrMeta+f")
   const find = page.getByRole("dialog", { name: "Find", exact: true })
   await find.getByRole("combobox").fill("netflix")
+  // What Return opens is there to see, also below the places to go.
+  await expect(find.getByRole("option", { selected: true })).toBeInViewport()
   const last = find.getByRole("option").last()
   await last.scrollIntoViewIfNeeded()
   await expect(last).toBeInViewport({ ratio: 1 })

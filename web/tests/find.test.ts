@@ -113,6 +113,9 @@ describe("finding a transaction", () => {
     expect(sums("groceries")).toEqual(shown({ ...noFilter, category: food }))
     expect(sums("nov 2026")).toEqual(shown(noFilter, { first: d("2026-11-01"), last: d("2026-11-30") }))
     expect(sums("corner")).toEqual(shown({ ...noFilter, payee: "corner" }))
+    // So is one that's filed on both sides.
+    const both: Entry = { ...row(chequing, -70, "2026-10-31", undefined, visa) as RecordedEntry, postings: (row(chequing, -70, "2026-10-31", undefined, visa) as RecordedEntry).postings.map((p) => (p.to === "account" ? { ...p, filedUnder: food, ...(p.amount > 0 ? { day: d("2026-11-01") } : {}) } : p)) }
+    expect(find(home(both), readSought("groceries nov 2026"), later).tally).toMatchObject({ moneyIn: 0, moneyOut: 0 })
     // An account is where to look: nothing is filtered there.
     expect([sums("chequing nov 2026"), sums("chequing")]).toEqual([[0, 0], [0, 0]])
     expect(sums("loan")).toEqual(shown({ ...noFilter, payee: "loan" }))
