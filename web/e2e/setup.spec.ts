@@ -304,3 +304,35 @@ test("nothing can be changed while it's being saved", async ({ page }) => {
   await expect(page.getByRole("button", { name: /^Step 1/ })).toBeDisabled()
   await expect(page.locator(".setup-page")).toHaveAttribute("inert", "")
 })
+
+test("what each is for is asked, so the first budget has the pay in it, and what's left unsaid is never called over", async ({ page }) => {
+  const setUp = async (without: boolean) => {
+    await start(page, file("chequing.qfx", halfAYear))
+    await press(page, "Continue")
+    const pay = page.getByRole("button", { name: /What Payroll Northwind Logistics is for/ })
+    await expect(pay).toContainText("Income › Salary")
+    await expect(page.getByRole("button", { name: /What Prairie Mobile is for/ })).toContainText("Pick a category")
+    if (without) {
+      await pay.click()
+      await page.getByRole("option", { name: "Pick a category" }).click()
+      await expect(pay).toContainText("Pick a category")
+    }
+    await press(page, "Show my forecast")
+    await press(page, "Open Financy")
+    await expect(heading(page)).toHaveText("Overview")
+    await page.getByRole("navigation").getByText("Budget", { exact: true }).click()
+  }
+  await setUp(true)
+  const hero = page.locator(".budget-hero")
+  await expect(hero).toContainText("Not known yet")
+  await expect(hero).toContainText("$2,480 that came in and $2,480 scheduled to come in have no category, so they aren't counted.")
+  await expect(page.locator("main")).not.toContainText(/\bover\b/)
+  // Filing the pay that came in gives the scheduled one its category.
+  await press(page, "File what came in")
+  await page.getByRole("button", { name: /^File as: Payroll Northwind Logistics/i }).first().click()
+  await page.getByRole("menuitem", { name: /Salary/ }).or(page.getByRole("option", { name: /Salary/ })).first().click()
+  await expect(page.locator(".banner")).toContainText("on Scheduled is under Income › Salary now too.")
+  await page.getByRole("navigation").getByText("Budget", { exact: true }).click()
+  await expect(hero).toContainText("left")
+  await expect(page.locator(".stats")).toContainText("$2,480 in · $2,480 to come")
+})

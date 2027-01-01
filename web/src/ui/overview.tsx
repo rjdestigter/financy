@@ -178,7 +178,7 @@ const BudgetCard = ({ household, onBuild, onOpen, today }: ScreenProps) => {
         <p className="detail">Nothing's planned for day to day yet. <Button className="link" onPress={onBuild}>Build my budget</Button></p>
       ) : (
         <>
-          <p className={now.left < 0 ? "left warn" : "left"}>{whole(Money.cents(Math.abs(now.left)))} <span>{now.left < 0 ? "over" : "left to spend"}</span></p>
+          {now.isUnclear ? <p className="left">Not known yet</p> : <p className={now.left < 0 ? "left warn" : "left"}>{whole(Money.cents(Math.abs(now.left)))} <span>{now.left < 0 ? "over" : "left to spend"}</span></p>}
           <p className={now.line.isWarning ? "detail warn" : "detail"}>{now.line.text}</p>
           <ul>
             {now.rows.map((r) => (

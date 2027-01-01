@@ -3,6 +3,7 @@ import { type ActorRefFrom, and, assertEvent, assign, enqueueActions, fromPromis
 import { assistantInSentence, nameOf } from "../contexts/assistance/index.ts"
 import { change, type Household, type HouseholdCommand, isSafe, plannedIn, type Undo, undoOf } from "../contexts/household/index.ts"
 import type { FileNow } from "./household-repository.ts"
+import type { Follows } from "./what-follows.ts"
 
 /** What the session needs done outside itself. Each fails with a refusal whose message the person can read. */
 export interface SessionPorts {
@@ -11,7 +12,7 @@ export interface SessionPorts {
   readonly putInPlace: (household: Household) => Promise<string | undefined>
   readonly fileNow: () => Promise<FileNow>
   /** What follows from a change by itself. It's one with it, and goes with it when that's undone. */
-  readonly whatFollows: (household: Household) => HouseholdCommand | undefined
+  readonly whatFollows: (before: Household, after: Household) => Follows | undefined
 }
 
 /** Something to tell the person. A problem stays until it's solved; news can be put away. */
@@ -94,9 +95,12 @@ const problem = (e: unknown): Notice => ({
   text: e instanceof Error ? e.message : String(e)
 })
 
-const withWhatFollows = ({ whatFollows }: SessionPorts, changed: Household): Household => {
-  const command = whatFollows(changed)
-  return command === undefined ? changed : Result.getOrElse(change(changed, command), () => changed)
+/** A change with what follows from it, and what that adds to its words. */
+const withWhatFollows = ({ whatFollows }: SessionPorts, before: Household, changed: Household): { readonly after: Household; readonly more: string } => {
+  const follows = whatFollows(before, changed)
+  return follows === undefined ? { after: changed, more: "" } : Result.match(change(changed, follows.command), {
+    onFailure: () => ({ after: changed, more: "" }), onSuccess: (after) => ({ after, more: follows.says === undefined ? "" : ` ${follows.says}` })
+  })
 }
 
 /** Undo is offered only while it would take back that one change and nothing since. */
@@ -159,10 +163,10 @@ export const sessionMachine = setup({
       return Result.match(change(before, event.command), {
         onFailure: (refusal): Partial<SessionContext> => ({ notice: problem(refusal) }),
         onSuccess: (changed) => {
-          const after = withWhatFollows(context.ports, changed)
+          const { after, more } = withWhatFollows(context.ports, before, changed)
           return {
             household: after,
-            undo: { of: event.says, change: undoOf(before, after) },
+            undo: { of: `${event.says}${more}`, change: undoOf(before, after) },
             // What it says now is this change, with its Undo.
             notice: undefined,
             // Without a plan there's nothing left to try.
@@ -178,8 +182,8 @@ export const sessionMachine = setup({
         // Whoever sent it looked first, and tells the assistant.
         onFailure: (): Partial<SessionContext> => ({}),
         onSuccess: (changed) => {
-          const after = withWhatFollows(context.ports, changed)
-          return { household: after, undo: undoAssisted(context, event.by, event.did, before, after), notice: undefined, ...(after.retirement ? {} : { trial: undefined }) }
+          const { after, more } = withWhatFollows(context.ports, before, changed)
+          return { household: after, undo: undoAssisted(context, event.by, `${event.did}${more}`, before, after), notice: undefined, ...(after.retirement ? {} : { trial: undefined }) }
         }
       })
     }),
@@ -189,7 +193,7 @@ export const sessionMachine = setup({
       return before === undefined ? {} : Result.match(change(before, event.command), {
         onFailure: (refusal): Partial<SessionContext> => ({ notice: problem(refusal) }),
         onSuccess: (changed) => isPlannedAlike(before, changed) ? {} : {
-          household: withWhatFollows(context.ports, changed), undo: undefined, notice: undefined,
+          household: withWhatFollows(context.ports, before, changed).after, undo: undefined, notice: undefined,
           trial: { before: trial?.before ?? before, changes: trial?.changes.at(-1) === event.what ? trial.changes : [...trial?.changes ?? [], event.what] }
         }
       })

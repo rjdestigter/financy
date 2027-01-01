@@ -1,5 +1,5 @@
 import { type Cents, type Day, Days, Money } from "../../shared-kernel/index.ts"
-import type { BudgetMonth } from "./month-budget.ts"
+import { type BudgetMonth, isUnclear } from "./month-budget.ts"
 import { daysIn, lastDayOf } from "./month.ts"
 import { planRows } from "./rows.ts"
 
@@ -8,6 +8,8 @@ export type PaceStatus =
   /** Bills and what's set aside take everything that comes in. */
   | { readonly kind: "nothingToSpend" }
   | { readonly kind: "over" }
+  /** Money in without a category could be enough, so it can't be told yet. */
+  | { readonly kind: "unclear" }
   /** The month is still to come. */
   | { readonly kind: "ahead" }
   | { readonly kind: "fast"; readonly mostly: string | undefined }
@@ -42,7 +44,8 @@ export const pace = (b: BudgetMonth, today: Day): Pace => {
     const worst = past.reduce<(typeof past)[number] | undefined>((so, p) => (so === undefined || p.by > so.by ? p : so), undefined)
     return worst && worst.by > 0 ? worst.name : undefined
   }
-  const status: PaceStatus = isOver ? { kind: "finished" }
+  const status: PaceStatus = isUnclear(b) ? { kind: "unclear" }
+    : isOver ? { kind: "finished" }
     : yoursToSpend <= 0 && spent === 0 ? { kind: "nothingToSpend" }
     : left < 0 ? { kind: "over" }
     : daysGone === 0 ? { kind: "ahead" }

@@ -1,6 +1,6 @@
-import { type BudgetMonth, closing, firstOpenMonth, lastDayOf, monthOf, type Pace, type PlanRow, type Pot } from "../../contexts/budgeting/index.ts"
+import { type BudgetMonth, closing, firstOpenMonth, isUnclear, lastDayOf, monthOf, type Pace, type PlanRow, type Pot, unsorted } from "../../contexts/budgeting/index.ts"
 import type { Household } from "../../contexts/household/index.ts"
-import type { Account } from "../../contexts/ledger/index.ts"
+import { type Account, toReview } from "../../contexts/ledger/index.ts"
 import { type AccountId, type Cents, type Day, Days, Money } from "../../shared-kernel/index.ts"
 import { relativeDayInline } from "../relative-day.ts"
 import { dayIn } from "../freshness.ts"
@@ -24,7 +24,8 @@ const said = (text: string, isWarning = false): Said => ({ text, isWarning })
 
 export interface MonthHeadline {
   readonly title: string
-  readonly amount: Cents
+  /** Undefined while it can't be told whether it's over. */
+  readonly amount: Cents | undefined
   readonly aside: string
   readonly isOver: boolean
   readonly line: Said
@@ -32,6 +33,19 @@ export interface MonthHeadline {
   readonly after: ReadonlyArray<Said>
   /** A month that's done and waits for a decision: what there is to decide. */
   readonly toDecide: string | undefined
+}
+
+/** "$500 that came in and $2,480 still to come in have no category, so they aren't counted." */
+export const unsortedWords = (b: BudgetMonth): string => {
+  const all = [...(b.unsortedReceived > 0 ? [`${whole(b.unsortedReceived)} that came in`] : []), ...(b.unsortedExpected > 0 ? [`${whole(b.unsortedExpected)} scheduled to come in`] : [])]
+  return `${all.join(" and ")} ${all.length === 1 ? "has no category, so it isn't" : "have no category, so they aren't"} counted.`
+}
+/** What's missing from the figures, and where it's put right. Filing money that's here gives the item it was for its category too, so that comes first. */
+export const unsortedIn = (h: Household, b: BudgetMonth): { readonly text: string; readonly at: "cashFlow" | "import" | "scheduled"; readonly does: string } | undefined => {
+  if (unsorted(b) === 0) return undefined
+  const text = unsortedWords(b), last = lastDayOf(b.month)
+  if (b.unsortedReceived > 0 && toReview(h.ledger).some((r) => r.amount > 0 && r.category === undefined && r.day >= b.month && r.day <= last)) return { text, at: "import", does: "File what came in" }
+  return b.unsortedExpected > 0 ? { text, at: "scheduled", does: "Choose its category on Scheduled" } : { text, at: "cashFlow", does: "Find it in Cash flow" }
 }
 
 const finished = (month: Day, left: Cents): Said =>
@@ -42,6 +56,7 @@ const paceWords = (b: BudgetMonth, { perWeek, status }: Pace): Said => {
   switch (status.kind) {
     case "finished": return finished(b.month, b.left)
     case "over": return said(`${whole(less(b.left))} more is spent and scheduled than you have this month. Cover it from a category with room, or from next month.`, true)
+    case "unclear": return said("Some of what came in, or will, isn't counted yet. It could be enough, so how this month goes can't be told.")
     case "fast": return said(`A bit ahead of pace${status.mostly === undefined ? "" : `, mostly in ${status.mostly}`}. ${onPlan}`, true)
     case "slow": return said(`Under pace so far. ${onPlan}`)
     case "onPace": return said(`On pace. ${onPlan}`)
@@ -51,16 +66,16 @@ const paceWords = (b: BudgetMonth, { perWeek, status }: Pace): Said => {
 }
 
 export const monthHeadline = (h: Household, b: BudgetMonth, pace: Pace, today: Day, notIn?: Said): MonthHeadline => {
-  const isDone = today > lastDayOf(b.month), closed = closing(h.budget, b.month), left = closed?.leftover ?? b.left, next = Days.monthName(firstOpenMonth(h.budget, b.month)), since = b.sinceClosing
+  const isDone = today > lastDayOf(b.month), closed = closing(h.budget, b.month), left = closed?.leftover ?? b.left, cantTell = !closed && isUnclear(b), next = Days.monthName(firstOpenMonth(h.budget, b.month)), since = b.sinceClosing
   return {
-    title: `Yours to spend in ${Days.monthName(b.month)}`, amount: Money.cents(Math.abs(left)), aside: !closed && isDone && notIn ? (left < 0 ? "over so far" : "left so far") : left < 0 ? "over" : isDone ? "left over" : "left", isOver: left < 0,
+    title: `Yours to spend in ${Days.monthName(b.month)}`, amount: cantTell ? undefined : Money.cents(Math.abs(left)), aside: cantTell ? "" : !closed && isDone && notIn ? (left < 0 ? "over so far" : "left so far") : left < 0 ? "over" : isDone ? "left over" : "left", isOver: left < 0 && !cantTell,
     // How a month went can't be told before all of it is in.
-    line: closed ? finished(b.month, closed.leftover) : isDone && notIn ? notIn : paceWords(b, pace),
+    line: closed ? finished(b.month, closed.leftover) : isDone && notIn ? notIn : cantTell ? paceWords(b, { ...pace, status: { kind: "unclear" } }) : paceWords(b, pace),
     after: closed === undefined ? [] : [
       said(closed.leftover === 0 ? "Closed." : closed.leftover > 0 ? `Closed: it went to ${closed.destination}.` : `Closed: ${closed.destination} covered it.`),
       ...(since === 0 ? [] : [said(`Since you closed it: ${since < 0 ? `${whole(less(since))} more spent` : `${whole(since)} came back`}, carried into ${next}.`, since < 0)])
     ],
-    toDecide: closed || !isDone || b.left === 0 ? undefined : notIn ? "Or close it with what's here." : b.left > 0 ? `Decide where the ${whole(b.left)} goes.` : "Decide what covers it."
+    toDecide: closed || !isDone || b.left === 0 ? undefined : notIn ? "Or close it with what's here." : cantTell ? "Or close it as if that money weren't there." : b.left > 0 ? `Decide where the ${whole(b.left)} goes.` : "Decide what covers it."
   }
 }
 
@@ -80,8 +95,9 @@ export const paydayHeadline = (u: UntilPayday, today: Day): PaydayHeadline => ({
 })
 
 /** Last month, while it's still to be closed. */
-export const closeWords = ({ left, month }: BudgetMonth): Said => {
-  const name = `${Days.monthName(month)} is done: `
+export const closeWords = (b: BudgetMonth): Said => {
+  const { left, month } = b, name = `${Days.monthName(month)} is done: `
+  if (isUnclear(b)) return said(`${name.slice(0, -2)}, but ${unsortedWords(b)} That could be enough, so how it went can't be told yet.`)
   return left > 0 ? said(`${name}you finished ${whole(left)} under plan. Decide where it goes.`) : said(`${name}it went ${whole(less(left))} over plan. Decide what covers it.`, true)
 }
 
@@ -150,7 +166,7 @@ export interface Part {
 export const sumOf = (b: BudgetMonth, today: Day): ReadonlyArray<Part> => {
   const isDone = today > lastDayOf(b.month), billsDue = Money.sum(b.nodes.filter((n) => n.section === "fixed").map((n) => n.scheduled)), toCome = isDone ? billsDue : Money.subtract(b.fixed, b.fixedPaid), later = isDone ? "not in yet" : "to come"
   return [
-    { label: "Coming in", value: b.income, note: `${whole(b.received)} in · ${whole(b.expected)} ${b.expected > 0 ? later : "to come"}` },
+    { label: "Coming in", value: b.income, note: `${whole(b.received)} in · ${whole(b.expected)} ${b.expected > 0 ? later : "to come"}${unsorted(b) > 0 ? ` · ${whole(unsorted(b))} without a category` : ""}` },
     { label: "− Bills and fixed", value: b.fixed, note: toCome > 0 ? `${whole(b.fixedPaid)} paid · ${whole(toCome)} ${later}` : b.fixedPaid > 0 ? `${whole(b.fixedPaid)} paid` : "Planned by your schedule" },
     { label: "− Set aside", value: b.setAside, note: `${whole(b.savings)} savings · ${whole(b.forLater)} for later` },
     { label: "= Yours to spend", value: b.yoursToSpend, note: b.carried === 0 ? `${whole(b.spent)} spent so far` : `${Money.formatMoney(b.carried, { sign: true, decimals: false })} from other months` }

@@ -8,9 +8,9 @@ import { behindIn } from "../application/budget/not-in-yet.ts"
 import { untilPayday } from "../application/budget/payday.ts"
 import { canBeSpentFrom, dayToDayPlans, monthToClose, planLess, spendFrom } from "../application/budget/planning.ts"
 import { unfiledIn } from "../application/budget/unfiled.ts"
-import { canChange, closeWords, fitWords, monthHeadline, notInWords, ownPlan, paydayHeadline, plannedWords, type Said, sumOf } from "../application/budget/words.ts"
+import { canChange, closeWords, fitWords, monthHeadline, notInWords, ownPlan, paydayHeadline, plannedWords, type Said, sumOf, unsortedIn } from "../application/budget/words.ts"
 import { fileUnder } from "../application/review.ts"
-import { daysIn, lastDayOf, monthOf, nextMonth, notInBudget, pace, type Pace, planRows } from "../contexts/budgeting/index.ts"
+import { daysIn, isUnclear, lastDayOf, monthOf, nextMonth, notInBudget, pace, type Pace, planRows } from "../contexts/budgeting/index.ts"
 import { type AccountId, type Cents, type Day, Days, Money, type RowId } from "../shared-kernel/index.ts"
 import { AddCategory, type Budgeting } from "./budget-plan.tsx"
 import { BillsAndFixed, Columns, DayRow, Figure, NotInBudget, type RowProps, SetAside } from "./budget-rows.tsx"
@@ -67,11 +67,13 @@ const Hero = ({ isUntilPayday, notIn, onClose, pace: p, ...props }: Budgeting & 
       </div>
     )
   }
-  const { after, amount, aside, isOver, line, title, toDecide } = monthHeadline(household, b, p, today, notIn)
+  const { after, amount, aside, isOver, line, title, toDecide } = monthHeadline(household, b, p, today, notIn), isOpen = b.month >= monthOf(today) || toDecide !== undefined || amount === undefined, missing = isOpen ? unsortedIn(household, b) : undefined
   return (
     <div className="budget-hero">
-      <p className="mute">{title}</p><p className={isOver ? "display warn" : "display"}>{whole(amount)} <span className="aside">{aside}</span></p>
+      <p className="mute">{title}</p>
+      {amount === undefined ? <p className="display">Not known yet</p> : <p className={isOver ? "display warn" : "display"}>{whole(amount)} <span className="aside">{aside}</span></p>}
       <Line {...line} isStrong />
+      {missing && <><Line text={missing.text} isWarning={false} /><Button className="link after-line" onPress={() => props.onOpen(missing.at)}>{missing.does}</Button></>}
       {notIn && b.month === monthOf(today) && <Line {...notIn} />}
       {after.map((a) => <Line key={a.text} {...a} />)}
       {toDecide !== undefined && <p className="hero-line">{toDecide} <Button className="link" onPress={onClose}>Close {Days.monthName(b.month)}</Button></p>}
@@ -85,8 +87,8 @@ const Chart = ({ b, household, pace: { daysGone, expected, status }, today }: Bu
   const running = b.spentByDay.slice(0, daysGone).reduce<ReadonlyArray<Cents>>((so, d) => [...so, Money.add(so.at(-1) ?? Money.zero, d)], [])
   return (
     <PaceChart
-      running={running} days={days} plan={plan} today={isNow ? daysGone : undefined} isWarning={status.kind === "over" || status.kind === "fast" || (status.kind === "finished" && b.left < 0)}
-      labels={{ spent: `${whole(running.at(-1) ?? Money.zero)} spent`, pace: isNow && plan > 0 ? `${whole(expected)} on pace` : undefined, plan: `${whole(plan)} plan`, first: Days.monthDay(b.month), last: Days.monthDay(lastDayOf(b.month)) }}
+      running={running} days={days} plan={plan} today={isNow ? daysGone : undefined} isWarning={status.kind === "over" || status.kind === "fast" || (status.kind === "finished" && b.left < 0 && !isUnclear(b))}
+      labels={{ spent: `${whole(running.at(-1) ?? Money.zero)} spent`, pace: isNow && plan > 0 ? `${whole(expected)} on pace` : undefined, plan: isUnclear(b) ? undefined : `${whole(plan)} plan`, first: Days.monthDay(b.month), last: Days.monthDay(lastDayOf(b.month)) }}
     />
   )
 }
@@ -137,7 +139,7 @@ const DayToDay = ({ onBuild, onClear, ...props }: RowProps & { readonly onBuild:
         {can && <li className="more"><AddCategory {...props} /></li>}
         <li className="budget-row total">
           <span className="what"><span className="name">Yours to spend</span><span className={planned.isWarning ? "detail warn" : "detail"}>{planned.text}</span></span>
-          <span className="detail">{whole(b.spent)} spent</span><Figure is="Yours to spend">{whole(plan)}</Figure><Figure is="Left" isWarning={left < 0}>{whole(left)}</Figure>
+          <span className="detail">{whole(b.spent)} spent</span><Figure is="Yours to spend">{whole(plan)}</Figure>{isUnclear(b) ? <Figure is="Left" isQuiet>Not known</Figure> : <Figure is="Left" isWarning={left < 0}>{whole(left)}</Figure>}
         </li>
       </ul>
       {canClear && <p className="at-end"><Button className="link" onPress={onClear}>Clear my budget…</Button></p>}
@@ -192,7 +194,7 @@ export const BudgetScreen = ({ household, onEdit, session, startsBuilding = fals
   const b = useMemo(() => budgetFor(household, today)(month), [household, today, month]), p = pace(b, today), last = useMemo(() => monthToClose(household, today), [household, today])
   const payday = useMemo(() => untilPayday(household, today), [household, today]), props = { household, session, today, b }, rows: RowProps = { ...props, onEdit }, close = () => setSheet(undefined)
   const showsPayday = isUntilPayday && payday !== undefined && month === now, notInOf = (m: Day) => notInWords(m, behindIn(household, m, today), today)
-  const waits = last && notInOf(last.month), prompt = last && (waits ?? closeWords(last)), notIn = month === now && waits ? undefined : notInOf(month)
+  const gap = last && isUnclear(last) ? unsortedIn(household, last) : undefined, waits = last && notInOf(last.month), prompt = last && (waits ?? closeWords(last)), notIn = month === now && waits ? undefined : notInOf(month)
   return (
     <div className="budget">
       <header className="page-header">
@@ -213,8 +215,8 @@ export const BudgetScreen = ({ household, onEdit, session, startsBuilding = fals
       </header>
       {month === now && last && prompt && (
         <div className={prompt.isWarning ? "to-close warn" : "to-close"}>
-          {waits ? <Info /> : prompt.isWarning ? <Warning /> : <Check />}<span className="what">{prompt.text}</span>
-          {waits ? <Button className="button" onPress={() => going.onOpen("import")}>Import statements</Button> : <Button className="button" onPress={() => setSheet({ kind: "close", month: last.month })}>Close {Days.monthName(last.month)}</Button>}
+          {waits || gap ? <Info /> : prompt.isWarning ? <Warning /> : <Check />}<span className="what">{prompt.text}</span>
+          {waits ? <Button className="button" onPress={() => going.onOpen("import")}>Import statements</Button> : gap ? <Button className="button" onPress={() => going.onOpen(gap.at)}>{gap.does}</Button> : <Button className="button" onPress={() => setSheet({ kind: "close", month: last.month })}>Close {Days.monthName(last.month)}</Button>}
         </div>
       )}
       <div className="budget-top">
@@ -223,7 +225,7 @@ export const BudgetScreen = ({ household, onEdit, session, startsBuilding = fals
       </div>
       <dl className="stats sum">
         {sumOf(b, today).map(({ label, note, value }, i, all) => (
-          <div key={label} className={i === all.length - 1 ? (value < 0 ? "low" : "in") : ""}><dt className="label">{label}</dt><dd className="figure">{whole(value)}</dd><dd className="label">{note}</dd></div>
+          <div key={label} className={i === all.length - 1 ? (value >= 0 ? "in" : isUnclear(b) ? "" : "low") : ""}><dt className="label">{label}</dt><dd className="figure">{whole(value)}</dd><dd className="label">{note}</dd></div>
         ))}
       </dl>
       <DayToDay key={month} {...rows} onBuild={() => setSheet({ kind: "build" })} onClear={() => setSheet({ kind: "clear" })} />

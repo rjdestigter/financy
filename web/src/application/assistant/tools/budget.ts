@@ -1,4 +1,4 @@
-import { type BudgetMonth, type BudgetNode, closing, monthOf, pace, type Pace } from "../../../contexts/budgeting/index.ts"
+import { type BudgetMonth, type BudgetNode, closing, lastDayOf, monthOf, pace, type Pace } from "../../../contexts/budgeting/index.ts"
 import { type Household, schedulingFacts } from "../../../contexts/household/index.ts"
 import { isPaidForATerm } from "../../../contexts/billing/index.ts"
 import { itemOccurrences, monthsApart, scheduledAmount } from "../../../contexts/scheduling/index.ts"
@@ -40,7 +40,7 @@ const paceOf = ({ left, spent }: BudgetMonth, { daysLeft, expected, perWeek, sta
   const how = status.kind === "over" ? { status: "over", by: dollars(Money.negate(left)) }
     : status.kind === "fast" ? { status: "aheadOfPace", by: dollars(Money.subtract(spent, expected)), mostlyIn: status.mostly }
     : status.kind === "slow" ? { status: "underPace", by: dollars(Money.subtract(expected, spent)) }
-    : status.kind === "onPace" || status.kind === "nothingToSpend" ? { status: status.kind } : {}
+    : status.kind === "onPace" || status.kind === "unclear" || status.kind === "nothingToSpend" ? { status: status.kind } : {}
   return { ...how, ...(isBegun ? { spentByTodayOnPace: dollars(expected), perWeekToEndOfMonth: dollars(perWeek), daysLeft } : {}) }
 }
 
@@ -71,6 +71,7 @@ const notes = [
   "`yoursToSpend` is income less bills and fixed costs less what's set aside, plus what came from other months. `dayToDay.left` is that less day-to-day spending and what's still scheduled, both including what has no category yet.",
   "Each category's `section` says where the Budget screen shows it. A category's `left` is what's budgeted less spent less still to come.",
   "`statementsMissing`, when it's there, lists accounts whose imported statements stop before this month is all in. Payments due since then count as still expected or to come, and spending since then isn't known, so the month can't be called over or under plan yet.",
+  "`cameInWithNoCategory` and `stillToComeInWithNoCategory` are money in that isn't counted as income, since nothing says what it is. When the pace is `unclear`, the month only looks over without it: don't call it over, and offer to file it or to give the scheduled item its category.",
   "Pots hold money set aside for irregular costs: `balance` is what's in one now, and `next` is the next scheduled payment from it."
 ]
 
@@ -93,8 +94,9 @@ const budget = ({ household: h, today }: Asked, shown: Day) => {
     budgeted: all("planned"), spent: all("spent"), stillToCome: all("scheduled"), categories: b.tops.flatMap(nodeOf), termBills: terms.length > 0 ? terms : undefined,
     fromOtherMonths: b.carried === 0 ? undefined : dollars(b.carried), changedSinceClosing: b.sinceClosing === 0 ? undefined : dollars(b.sinceClosing),
     spentWithNoCategory: b.unfiledSpent === 0 ? undefined : dollars(b.unfiledSpent), stillToComeWithNoCategory: b.unfiledScheduled === 0 ? undefined : dollars(b.unfiledScheduled),
+    cameInWithNoCategory: b.unsortedReceived === 0 ? undefined : dollars(b.unsortedReceived), stillToComeInWithNoCategory: b.unsortedExpected === 0 ? undefined : dollars(b.unsortedExpected),
     statementsMissing: behind.length === 0 ? undefined : behind.map(({ account, through }) => ({ account: account.name, through: iso(through) })),
-    closed: closed && { leftover: dollars(closed.leftover), wentTo: closed.destination }, pace: paceOf(b, pace(b, today), shown <= today), forecastSpending: forecastSpending(h, today), notes
+    closed: closed && { leftover: dollars(closed.leftover), wentTo: closed.destination }, pace: paceOf(b, pace(b, today), shown <= today && today <= lastDayOf(shown)), forecastSpending: forecastSpending(h, today), notes
   })
 }
 

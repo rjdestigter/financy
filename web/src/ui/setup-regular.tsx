@@ -4,14 +4,18 @@ import { howItsKnown, whatItComesTo } from "../application/setup/words.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { findAccount } from "../contexts/ledger/index.ts"
 import { accountOf } from "../contexts/regularity/index.ts"
+import type { CategoryId } from "../shared-kernel/index.ts"
+import { categoryOptions, nowhere } from "./category-options.ts"
+import { Picker } from "./picker.tsx"
 import { StepHeading } from "./setup-parts.tsx"
 
 /** Step 2: the pay and bills that repeat in the statements. The ticked ones are scheduled. */
-export const SetupRegular = ({ found, hasFiles, household, onTurn }: {
+export const SetupRegular = ({ found, hasFiles, household, onFile, onTurn }: {
   readonly found: ReadonlyArray<FoundItem>; readonly household: Household; readonly hasFiles: boolean; readonly onTurn: (one: FoundItem, isOn: boolean) => void
+  readonly onFile: (one: FoundItem, category: CategoryId | undefined) => void
 }) => (
   <>
-    <StepHeading step={2} lead="Untick anything that isn't.">These look regular. Keep the ones that are.</StepHeading>
+    <StepHeading step={2} lead="Untick anything that isn't, and say what each is for, so your budget can count it.">These look regular. Keep the ones that are.</StepHeading>
     {found.length === 0
       ? (
         <div className="setup-box">
@@ -28,12 +32,18 @@ export const SetupRegular = ({ found, hasFiles, household, onTurn }: {
             {found.map((f) => {
               const where = household.ledger.accounts.length > 1 ? ` · ${findAccount(household.ledger, accountOf(f.item))?.name}` : ""
               return (
-                <li key={f.item.key}>
+                <li key={f.item.key} className="found">
                   <Checkbox className={`checkbox regular${f.isOn ? "" : " off"}`} isSelected={f.isOn} onChange={(isOn) => onTurn(f, isOn)}>
                     <span className="box" aria-hidden="true" />
                     <span className="what"><strong>{f.item.name}</strong> <span className="detail">{howItsKnown(f.item)}{where}</span></span>
                     <span className={`money${f.item.flow.kind === "income" ? " in" : ""}`}>{whatItComesTo(f.item)}</span>
                   </Checkbox>
+                  {f.item.flow.kind === "transfer" ? <span className="picker hint">Between your accounts</span> : (
+                    <Picker
+                      hidesLabel searches label={`What ${f.item.name} is for`} isDisabled={!f.isOn} value={f.item.category ?? nowhere} options={categoryOptions(household, f.item.category, "Pick a category")}
+                      onPick={(id) => onFile(f, id === nowhere ? undefined : id as CategoryId)}
+                    />
+                  )}
                 </li>
               )
             })}

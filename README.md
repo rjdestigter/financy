@@ -82,7 +82,7 @@ opens in this version: see [Coming from the old Mac app](https://rjdestigter.git
 The first time it opens, Financy walks you through setting up:
 
 1. Drop in 6 months of downloads from your bank. Each one makes its account, with its balance and transactions.
-2. Keep the pay and bills it found repeating in them.
+2. Keep the pay and bills it found repeating in them, and check what each is for.
 3. See your first six weeks' forecast, and say how each credit card is paid.
 
 Nothing is kept until you choose **Open Financy** at the end.
