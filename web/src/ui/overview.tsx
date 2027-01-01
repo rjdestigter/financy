@@ -4,7 +4,7 @@ import type { Screen } from "../application/arrangement.ts"
 import { type BudgetGlance, budgetGlance } from "../application/budget/glance.ts"
 import { markAllAsDone, markAsDone } from "../application/dealing.ts"
 import type { Expected, Overview } from "../application/overview.ts"
-import { type AccountFreshness, lateBehind, mayBeOff } from "../application/freshness.ts"
+import { type AccountFreshness, lateBehind, mayBeOff, oldestBehind } from "../application/freshness.ts"
 import { reviewList } from "../application/review.ts"
 import type { Verb } from "../contexts/forecast/index.ts"
 import type { Household } from "../contexts/household/index.ts"
@@ -32,6 +32,8 @@ interface ScreenProps extends Dealing {
   readonly payday: PaydayNow | undefined
   readonly view: Overview
   readonly onOpenAccount: (id: AccountId) => void
+  /** Opens Cash flow at what gets an account that low. */
+  readonly onOpenCause: (id: AccountId, on: Day) => void
   readonly onOpenDay: (day: Day) => void
   readonly onReview: () => void
   readonly freshness: ReadonlyArray<AccountFreshness>
@@ -45,8 +47,9 @@ interface ScreenProps extends Dealing {
 
 const whole = (c: Parameters<typeof Money.formatMoney>[0]) => Money.formatMoney(c, { decimals: false })
 
-const Headline = ({ freshness, household, onImport, onOpenAccount, today, view: { account, balance, headline: { belowZero, days, low, why }, nextPay, notCounted } }: ScreenProps) => {
-  const offBy = mayBeOff(lateBehind(household, account.id, freshness), today)
+const Headline = ({ freshness, household, onImport, onOpenCause, today, view: { account, balance, headline: { answer, belowZero, days, low, why }, nextPay, notCounted } }: ScreenProps) => {
+  const offBy = mayBeOff(lateBehind(household, account.id, freshness), today), oldest = oldestBehind(household, account.id, freshness, today)
+  const cause = answer.day
   return (
   <div className="headline">
     <div>
@@ -54,6 +57,7 @@ const Headline = ({ freshness, household, onImport, onOpenAccount, today, view: 
       <p className={low.isBelowAlert || low.balance < 0 ? "hero warn" : "hero"}>
         {whole(low.balance)} <span className="aside">{low.day === today ? "today" : `on ${Days.shortDate(low.day)}`}</span>
       </p>
+      <p className="why in-short">{answer.says}{cause !== undefined && cause > today && <>{" "}<Button className="link" onPress={() => onOpenCause(account.id, cause)}>See what causes it</Button></>}</p>
       {why && <p className="why">{why}</p>}
       {notCounted.length > 0 && <p className="hint why">Not counted yet: {new Intl.ListFormat("en").format(notCounted)}.</p>}
       {offBy && <div className="problem"><Clock /><span>{offBy} <Button className="link" onPress={onImport}>Import statements</Button></span></div>}
@@ -63,7 +67,7 @@ const Headline = ({ freshness, household, onImport, onOpenAccount, today, view: 
           <span>
             Goes below $0 on {Days.mediumDate(belowZero.day)} if everything goes as planned
             {belowZero.withExtras && ", including the extra mortgage payments"}.{" "}
-            <Button className="link" onPress={() => onOpenAccount(account.id)}>Open Cash flow</Button>
+            <Button className="link" onPress={() => onOpenCause(account.id, belowZero.day)}>Open Cash flow</Button>
           </span>
         </div>
       )}
@@ -71,6 +75,7 @@ const Headline = ({ freshness, household, onImport, onOpenAccount, today, view: 
     <dl className="small-stats">
       <div><dt>Today</dt><dd>{Money.formatMoney(balance)}</dd></div>
       {nextPay && <div><dt>Next pay, {relativeDay(nextPay.day, today)}</dt><dd className="in">{Money.formatMoney(nextPay.amount, { sign: true, decimals: false })}</dd></div>}
+      {oldest && <div className="as-of"><dt>Statements{oldest.name !== undefined && `, ${oldest.name}`}</dt><dd>{oldest.says}</dd></div>}
     </dl>
   </div>
   )
