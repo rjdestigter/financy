@@ -59,7 +59,7 @@ describe("the plan's words", () => {
     const { cppAt65: _, ...bare } = plan, partner = { name: "Sam", birth: plan.birth, cppStartAge: 65, oasStartAge: 65, yearsInCanada: 40, pensions: [] }
     expect(assumedWords(bare, true)).toBe("Plan to 92 · 2.1% inflation · CPP from 65, estimated from your pay · OAS from 67 · 1 other income · born Apr 14, 1987")
     expect(assumedWords({ ...bare, cppAt65: $(15000) }, true)).toContain("CPP from 65, from your statement")
-    expect(assumedWords(bare, false)).toContain("no CPP, as your pay gives nothing to estimate it from")
+    expect(assumedWords(bare, false)).toContain("no CPP, by the estimate from your pay")
     expect(assumedWords({ ...bare, cppAt65: $(0) }, false)).toContain("no CPP, by your statement")
     expect(assumedWords({ ...bare, partner }, true)).toContain("with Sam, without their CPP")
   })

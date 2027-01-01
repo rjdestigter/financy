@@ -2,7 +2,7 @@ import { Equal, Result } from "effect"
 import { change, type Household, type HouseholdCommand } from "../contexts/household/index.ts"
 import { bankWords, fromNowOn } from "../contexts/importing/index.ts"
 import { filedAs, register, type RegisterRow, waits } from "../contexts/ledger/index.ts"
-import type { CategoryId, RowId } from "../shared-kernel/index.ts"
+import { type CategoryId, Days, type RowId } from "../shared-kernel/index.ts"
 import { type Dealing, doing, type Fresh, refuse, together } from "./dealing.ts"
 import { fold } from "./find.ts"
 
@@ -46,7 +46,7 @@ export const alikeAfter = (before: Household, after: Household): Alike | undefin
   // A merged category took all of its own along, and nobody filed anything.
   const from = one.then.category
   if (from !== undefined && !here.has(from)) return undefined
-  const others = rows.filter((r) => isOther(r, { from, payee: one.then.payee })).toReversed(), words = bankWords(before.importing.payeeRules, one.then)
+  const others = rows.filter((r) => isOther(r, { from, payee: one.then.payee })).toReversed().toSorted((a, b) => Days.daysBetween(a.day, b.day)), words = bankWords(before.importing.payeeRules, one.then)
   const ruling = fromNowOn(after.importing.payeeRules, one.now, words, category, "")
   const next = ruling === undefined ? "unknown" : ruling === "already" ? "already" : "ifAsked"
   return others.length === 0 && next !== "ifAsked" ? undefined : { payee: one.then.payee, category, from, words, others, row: one.now.row, next }
@@ -60,7 +60,9 @@ export const offerWords = ({ others, payee }: Alike): string =>
 
 /** Files the ones picked where the first went, and with `always` the ones to come as well. One change, undone as one. */
 export const fileAlike = (h: Household, alike: Alike, picked: ReadonlySet<RowId>, always: boolean, { id }: Fresh): Dealing => {
-  const { category, payee, row, words } = alike, rows = register(h.ledger), { payeeRules } = h.importing, shown = new Map(alike.others.map((r) => [r.row, r]))
+  const { category, payee, row, words } = alike
+  if (!h.ledger.categories.some((c) => c.id === category)) return refuse("That category isn't there any more, so nothing was filed.")
+  const rows = register(h.ledger), { payeeRules } = h.importing, shown = new Map(alike.others.map((r) => [r.row, r]))
   // An assistant or a sync may have changed some while the list was open. Those stay as they are now.
   const those = rows.filter((r) => picked.has(r.row) && Equal.equals(r, shown.get(r.row))), gone = picked.size - those.length, waiting = those.filter(waits), first = rows.find((r) => r.row === row)
   const ruling = always && first ? fromNowOn(payeeRules, first, words, category, id()) : undefined

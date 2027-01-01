@@ -33,10 +33,10 @@ export const fold = (text: string): string => text.normalize("NFD").replace(acce
 export const isNamed = (name: string, typed: string): boolean => fold(typed).split(/\s+/).every((w) => fold(name).includes(w))
 
 const wordsOf = (text: string): ReadonlyArray<string> => text.split(/[^\p{L}\p{N}]+/u).filter((w) => w !== "")
-/** Whether words of the name start with what's typed: "gas" is in "Gas & parking", and so are "gas/park" and "&", and "ate" isn't in "Water". Takes folded words. */
+/** Whether a word of the name starts with what's typed: "gas" is in "Gas & parking", and "ate" isn't in "Water". With a sign in it they're its words in a row, as in "gas/park": "h&r" isn't in "Home › Repairs". Takes folded words. */
 export const startsIn = (name: string, typed: string): boolean => {
   const sought = wordsOf(typed), words = wordsOf(name)
-  return sought.length === 0 ? typed !== "" && name.includes(typed) : sought.every((s) => words.some((w) => w.startsWith(s)))
+  return sought.length === 0 ? typed !== "" && name.includes(typed) : words.some((_, i) => sought.every((s, j) => (j === sought.length - 1 ? words[i + j]?.startsWith(s) : words[i + j] === s)))
 }
 
 // ── Months ──────────────────────────────────────────────────────────────────────────────────────────────────────────

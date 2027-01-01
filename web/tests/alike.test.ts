@@ -79,10 +79,17 @@ describe("the others like one that was filed", () => {
     const ruled = { ...h, importing: { ...h.importing, payeeRules: [wide, exact] } }, filed = does(ruled, fileUnder(ruled, last.row, to, fresh(), { learns: false }))
     const done = does(filed, fileAlike(filed, alikeAfter(ruled, filed)!, new Set(), true, fresh())), by = byRules(done.importing.payeeRules, last.payee, last.account)
     expect([by.filedBy?.categoryID, by.name]).toEqual([to, "Shop"])
+    // And what one account calls them isn't what they're called in another.
+    const scoped = { id: "r3" as PartId, contains: [last.payee.toLowerCase()], isTransfer: false, renameTo: "Office", accountID: last.account }, { renameTo: _, ...files } = wide
+    const office = { ...h, importing: { ...h.importing, payeeRules: [files, scoped, exact] } }, then = does(office, fileUnder(office, last.row, to, fresh(), { learns: false }))
+    const { payeeRules } = does(then, fileAlike(then, alikeAfter(office, then)!, new Set(), true, fresh())).importing, other = h.ledger.accounts.find((a) => a.id !== last.account)!.id
+    expect([last.account, other].map((a) => byRules(payeeRules, last.payee, a)).map((b) => [b.filedBy?.categoryID, b.name])).toEqual([[to, "Office"], [to, "Old nickname"]])
   })
   it("aren't offered for a merged category, for a change that files nothing, or once there are none left", () => {
     const merged = Result.getOrThrow(change(h, { domain: "ledger", command: { kind: "mergeCategory", category: last.category!, into: to } }))
     expect([alikeAfter(h, merged), alikeAfter(h, h)]).toEqual([undefined, undefined])
+    const before = does(h, fileUnder(h, last.row, to, fresh(), { learns: false })), since = Result.getOrThrow(change(before, { domain: "ledger", command: { kind: "mergeCategory", category: to, into: last.category! } }))
+    expect(Result.isFailure(fileAlike(since, alikeAfter(h, before)!, new Set(), true, fresh()))).toBe(true)
     const filed = does(h, fileUnder(h, last.row, to, fresh(), { learns: true })), alike = alikeAfter(h, filed)!
     const done = does(filed, fileAlike(filed, alike, new Set(alike.others.map((r) => r.row)), false, fresh()))
     expect(alikeAfter(filed, done)).toBeUndefined()

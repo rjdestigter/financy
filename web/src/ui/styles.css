@@ -54,7 +54,7 @@ h2 { font-size: 15px; font-weight: 600; }
 .toolbar { display: flex; position: sticky; top: 0; z-index: 4; flex: none; align-items: center; justify-content: flex-end; gap: 12px; height: var(--toolbar); padding: 0 24px; background: var(--bg); }
 .toolbar .ways { display: flex; gap: 4px; margin-right: auto; margin-left: -8px; }
 .filtered { position: sticky; z-index: 2; top: var(--toolbar); margin: 12px 0; padding: 8px 12px; border-radius: 8px; background: var(--accSoft); }
-.filtered ~ div .flow .month th { top: calc(var(--toolbar) + 36px); }
+.filtered ~ div .flow .month th { top: calc(var(--toolbar) + var(--filtered, 36px)); }
 .saving { font-size: 12px; color: var(--mute); }
 .page { max-width: calc(1120px + 64px); margin: 0 auto; padding: 8px 32px 56px; }
 .page section { margin-top: 40px; }
