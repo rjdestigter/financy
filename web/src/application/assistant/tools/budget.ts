@@ -1,4 +1,4 @@
-import { type BudgetMonth, type BudgetNode, closing, monthOf, pace, type Pace } from "../../../contexts/budgeting/index.ts"
+import { type BudgetMonth, type BudgetNode, closing, lastDayOf, monthOf, pace, type Pace } from "../../../contexts/budgeting/index.ts"
 import { type Household, schedulingFacts } from "../../../contexts/household/index.ts"
 import { isPaidForATerm } from "../../../contexts/billing/index.ts"
 import { itemOccurrences, monthsApart, scheduledAmount } from "../../../contexts/scheduling/index.ts"
@@ -96,7 +96,7 @@ const budget = ({ household: h, today }: Asked, shown: Day) => {
     spentWithNoCategory: b.unfiledSpent === 0 ? undefined : dollars(b.unfiledSpent), stillToComeWithNoCategory: b.unfiledScheduled === 0 ? undefined : dollars(b.unfiledScheduled),
     cameInWithNoCategory: b.unsortedReceived === 0 ? undefined : dollars(b.unsortedReceived), stillToComeInWithNoCategory: b.unsortedExpected === 0 ? undefined : dollars(b.unsortedExpected),
     statementsMissing: behind.length === 0 ? undefined : behind.map(({ account, through }) => ({ account: account.name, through: iso(through) })),
-    closed: closed && { leftover: dollars(closed.leftover), wentTo: closed.destination }, pace: paceOf(b, pace(b, today), shown <= today), forecastSpending: forecastSpending(h, today), notes
+    closed: closed && { leftover: dollars(closed.leftover), wentTo: closed.destination }, pace: paceOf(b, pace(b, today), shown <= today && today <= lastDayOf(shown)), forecastSpending: forecastSpending(h, today), notes
   })
 }
 

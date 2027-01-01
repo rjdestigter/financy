@@ -9,9 +9,9 @@ import { likelyCategory } from "../src/application/setup/likely-category.ts"
 import { filed, finish, type FoundItem, foundItems, lookedAt, turned } from "../src/application/setup/reviewing.ts"
 import { itemsFiledWith } from "../src/application/what-follows.ts"
 import { pace } from "../src/contexts/budgeting/index.ts"
-import { change, type Household } from "../src/contexts/household/index.ts"
+import { change, type Household, type HouseholdCommand } from "../src/contexts/household/index.ts"
 import { categoryPath, register } from "../src/contexts/ledger/index.ts"
-import { Money } from "../src/shared-kernel/index.ts"
+import { type LineId, Money } from "../src/shared-kernel/index.ts"
 import { draftWith, fresh, halfAYear, made, today } from "./support/setting-up.ts"
 
 const home = () => made(draftWith(["chequing.qfx", halfAYear])).household
@@ -102,6 +102,17 @@ describe("filing what an item was paid with", () => {
     const merged = Result.getOrThrow(change(after, { domain: "ledger", command: { kind: "mergeCategory", category, into: called(h, "Other income") } }))
     expect(register(merged.ledger).find((r) => r.row === row.row)!.category).toBe(called(h, "Other income"))
     expect(itemsFiledWith(after, merged, today)).toBeUndefined()
+  })
+  it("is done by agreeing with where a rule put it, and not by merging what its lines are under", () => {
+    const h = withoutCategories(), filedOnce = filing(h, /payroll/i, "Salary"), row = register(h.ledger).findLast((r) => /payroll/i.test(r.payee) && r.posting.settles)!, category = called(h, "Salary"), other = called(h, "Other income")
+    const withPosting = (on: Household, of: (p: Extract<(typeof row)["posting"], object>) => object): Household => ({ ...on, ledger: { ...on.ledger, entries: on.ledger.entries.map((e) => (
+      e.id === row.entry && e.kind === "recorded" ? { ...e, postings: e.postings.map((p) => (p.to === "account" && p.row === row.row ? { ...p, ...of(p) } as typeof p : p)) } : e)) } })
+    const waiting = withPosting(filedOnce, () => ({ needsReview: true }))
+    expect(itemsFiledWith(waiting, filedOnce, today)?.says).toMatch(/Income › Salary/)
+    const split = Result.getOrThrow(change(h, { domain: "ledger", command: { kind: "splitRow", row: row.row, lines: [category, other].map((c, i) => ({ amount: Money.cents(i === 0 ? 200_000 : 48_012), category: c, line: { id: fresh().id() as LineId, name: `Line ${i}` } })), category: undefined, note: undefined, isLookedAt: true } } as unknown as HouseholdCommand))
+    expect(new Set(register(split.ledger).find((r) => r.row === row.row)!.parts.map((p) => p.category))).toEqual(new Set([category, other]))
+    const merged = Result.getOrThrow(change(split, { domain: "ledger", command: { kind: "mergeCategory", category, into: other } }))
+    expect(itemsFiledWith(split, merged, today)).toBeUndefined()
   })
   it("a payment onto a card isn't income that could be enough", () => {
     const h = withoutCategories(), card = { ...h.ledger.accounts[0]!, kind: "creditCard" as const }, on: Household = { ...h, ledger: { ...h.ledger, accounts: [card] } }, b = budgetFor(on, today)(today)

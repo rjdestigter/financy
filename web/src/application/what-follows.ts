@@ -1,7 +1,7 @@
 import { Result } from "effect"
 import { change, type Household, type HouseholdCommand } from "../contexts/household/index.ts"
 import { categoryPath, register, type RegisterRow } from "../contexts/ledger/index.ts"
-import type { CategoryId, Day, RowId, ScheduledItemId } from "../shared-kernel/index.ts"
+import type { CategoryId, Day, ScheduledItemId } from "../shared-kernel/index.ts"
 import { type Fresh, together } from "./dealing.ts"
 import { receiptsAfter } from "./receipts.ts"
 
@@ -24,12 +24,15 @@ export const itemsFiledWith = (before: Household, after: Household, today: Day):
   if (open.size === 0 || before.ledger === after.ledger) return undefined
   /** What a payment is for, when all of it is for one thing. */
   const whole = ({ parts }: RegisterRow): CategoryId | undefined => (parts.every((p) => p.category === parts[0]?.category) ? parts[0]?.category : undefined)
-  const was = new Map<RowId, CategoryId | undefined>(register(before.ledger).map((r) => [r.row, whole(r)])), found = new Map<ScheduledItemId, { readonly day: Day; readonly category: CategoryId }>()
-  // Filed just now: it was here before, and isn't only under another because its category was merged.
-  const inUse = new Set(after.ledger.categories.map((c) => c.id)), isFiledNow = (row: RowId, category: CategoryId): boolean => was.has(row) && was.get(row) !== category && (was.get(row) === undefined || inUse.has(was.get(row)!))
+  const was = new Map(register(before.ledger).map((r) => [r.row, r])), found = new Map<ScheduledItemId, { readonly day: Day; readonly category: CategoryId }>()
+  // Filed just now: it was here before, and either went under another or stays where a rule had put it, now that someone looked. Not because a category was merged.
+  const inUse = new Set(after.ledger.categories.map((c) => c.id)), isFiledNow = (r: RegisterRow, category: CategoryId): boolean => {
+    const then = was.get(r.row)
+    return then !== undefined && then.parts.every((p) => p.category === undefined || inUse.has(p.category)) && (whole(then) !== category || (then.posting.needsReview === true && !r.posting.needsReview))
+  }
   for (const r of register(after.ledger)) {
-    const { day, isMove, posting: { settles }, row } = r, category = whole(r)
-    if (!settles || category === undefined || isMove || !isFiledNow(row, category) || !open.has(settles.item)) continue
+    const { day, isMove, posting: { settles } } = r, category = whole(r)
+    if (!settles || category === undefined || isMove || !isFiledNow(r, category) || !open.has(settles.item)) continue
     if (day >= (found.get(settles.item)?.day ?? -Infinity)) found.set(settles.item, { day, category })
   }
   if (found.size === 0) return undefined
