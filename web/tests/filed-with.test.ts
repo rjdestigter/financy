@@ -30,9 +30,15 @@ describe("what setup makes of what repeats", () => {
     const h = home()
     expect(pathsOf(h, foundItems(h, [])).toSorted()).toEqual(["Home › Rent", "Income › Salary", "Utilities", undefined])
   })
-  it("money in that says it isn't pay goes under other income", () => {
-    const h = home(), pay = foundItems(h, []).find((f) => f.item.flow.kind === "income")!.item
-    expect(["Interest", "Canada Child Benefit", "Acme Payroll"].map((name) => likelyCategory(h, { name, flow: pay.flow, category: undefined }))).toEqual([called(h, "Other income"), called(h, "Other income"), called(h, "Salary")])
+  it("only a name that tells gives a category", () => {
+    const h = home(), { flow, schedule } = foundItems(h, []).find((f) => f.item.flow.kind === "income")!.item, out = foundItems(h, []).find((f) => f.item.flow.kind === "expense")!.item
+    const monthly = out.schedule, guess = (name: string, its: Pick<FoundItem["item"], "flow" | "schedule">) => {
+      const id = likelyCategory(h, { ...its, name, category: undefined })
+      return h.ledger.categories.find((c) => c.id === id)?.name
+    }
+    expect(["Canada Post Payroll", "Acme Logistics", "E-Transfer Mom"].map((n) => guess(n, { flow, schedule }))).toEqual(["Salary", "Salary", "Other income"])
+    expect(["Interest", "Acme Logistics", "Acme Salary"].map((n) => guess(n, { flow, schedule: monthly }))).toEqual(["Other income", "Other income", "Salary"])
+    expect(["Powerhouse Gym", "Waterloo Brewing", "Enterprise Rent A Car", "Direct Energy", "Maple Rent"].map((n) => guess(n, out))).toEqual([undefined, undefined, undefined, "Utilities", "Rent"])
   })
   it("what's picked is kept when the household is worked out again, and turning one off leaves it", () => {
     const h = home(), found = foundItems(h, []), phone = found.find((f) => f.item.category === undefined)!
@@ -62,7 +68,7 @@ describe("a month with money in that has no category", () => {
     expect(head).toMatchObject({ amount: undefined, isOver: false, line: { isWarning: false } })
     expect(unsortedIn(h, b)).toMatchObject({ at: "import", text: "$2,480 that came in and $2,480 scheduled to come in have no category, so they aren't counted." })
     expect(budgetGlance(h, today)).toMatchObject({ isUnclear: true, line: { isWarning: false } })
-    expect(closeWords(b).text).toBe("December is done, but $2,480 that came in and $2,480 scheduled to come in have no category, so they aren't counted. File it before you close the month.")
+    expect(closeWords(b).text).toBe("December is done, but $2,480 that came in and $2,480 scheduled to come in have no category, so they aren't counted. That could be enough, so how it went can't be told yet.")
   })
   it("is over when that money wouldn't cover it", () => {
     const h = withoutCategories(), b = { ...budgetFor(h, today)(today), unsortedReceived: Money.cents(100), unsortedExpected: Money.zero }
@@ -88,6 +94,18 @@ describe("filing what an item was paid with", () => {
     const h = withoutCategories(), after = filing(h, /payroll/i, "Salary"), had = Result.getOrThrow(change(after, itemsFiledWith(h, after, today)!.command))
     expect(itemsFiledWith(had, filing(had, /payroll/i, "Other income"), today)).toBeUndefined()
     expect(itemsFiledWith(had, after, today)).toBeUndefined()
+  })
+  it("isn't done by a category that's merged, or by a payment that's new", () => {
+    const h = withoutCategories(), category = called(h, "Salary"), row = register(h.ledger).findLast((r) => /payroll/i.test(r.payee) && r.posting.settles)!
+    const rest: Household = { ...h, ledger: { ...h.ledger, entries: h.ledger.entries.filter((e) => e.id !== row.entry) } }, after = filing(h, /payroll/i, "Salary")
+    expect(itemsFiledWith(rest, after, today)).toBeUndefined()
+    const merged = Result.getOrThrow(change(after, { domain: "ledger", command: { kind: "mergeCategory", category, into: called(h, "Other income") } }))
+    expect(register(merged.ledger).find((r) => r.row === row.row)!.category).toBe(called(h, "Other income"))
+    expect(itemsFiledWith(after, merged, today)).toBeUndefined()
+  })
+  it("a payment onto a card isn't income that could be enough", () => {
+    const h = withoutCategories(), card = { ...h.ledger.accounts[0]!, kind: "creditCard" as const }, on: Household = { ...h, ledger: { ...h.ledger, accounts: [card] } }, b = budgetFor(on, today)(today)
+    expect([b.unsortedReceived, b.unsortedExpected]).toEqual([0, 0])
   })
   it("scheduling what was found with a category files what it was found in", () => {
     const h = home(), rent = foundItems(h, []).find((f) => f.item.category === called(h, "Rent"))!, done = Result.getOrThrow(change(h, scheduleRegular(h, rent.item, fresh()).command))

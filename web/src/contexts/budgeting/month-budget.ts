@@ -148,7 +148,7 @@ export const budgetsOf = (input: BudgetInput): ((day: Day) => BudgetMonth) => {
     const tops = nodes(month, spentOn, scheduledFor, byCategory([...spending, ...coming].filter((p) => p.isRegular))), all = tops.flatMap(flattened)
     const under = (s: Section) => all.filter((n) => n.section === s), daily = under("dayToDay"), bills = under("fixed")
     const earned = (parts: ReadonlyArray<CountedPart>): Cents => Money.negate(total(parts.filter(isEarned), (p) => p.out))
-    const withoutCategory = (parts: ReadonlyArray<CountedPart>): Cents => Money.negate(total(parts.filter((p) => p.category === undefined && p.out < 0), (p) => p.out))
+    const withoutCategory = (parts: ReadonlyArray<CountedPart>): Cents => Money.negate(total(parts.filter((p) => p.category === undefined && p.out < 0 && !p.isOnDebt), (p) => p.out))
     const received = earned(done.parts), expected = earned(toCome.parts), income = Money.add(received, expected)
     const fixed = total(bills, (n) => Money.cents(Math.max(n.planned, n.spent + n.scheduled)))
     const saved = [...done.savings.map((s) => ({ ...s, isDone: true })), ...toCome.savings.map((s) => ({ ...s, isDone: false }))].toSorted((a, b) => a.day - b.day)

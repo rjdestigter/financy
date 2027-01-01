@@ -56,7 +56,7 @@ const paceWords = (b: BudgetMonth, { perWeek, status }: Pace): Said => {
   switch (status.kind) {
     case "finished": return finished(b.month, b.left)
     case "over": return said(`${whole(less(b.left))} more is spent and scheduled than you have this month. Cover it from a category with room, or from next month.`, true)
-    case "unclear": return said("Only what's going out can be counted so far, so this month can't be told yet.")
+    case "unclear": return said("Some of what came in, or will, isn't counted yet. It could be enough, so how this month goes can't be told.")
     case "fast": return said(`A bit ahead of pace${status.mostly === undefined ? "" : `, mostly in ${status.mostly}`}. ${onPlan}`, true)
     case "slow": return said(`Under pace so far. ${onPlan}`)
     case "onPace": return said(`On pace. ${onPlan}`)
@@ -75,7 +75,7 @@ export const monthHeadline = (h: Household, b: BudgetMonth, pace: Pace, today: D
       said(closed.leftover === 0 ? "Closed." : closed.leftover > 0 ? `Closed: it went to ${closed.destination}.` : `Closed: ${closed.destination} covered it.`),
       ...(since === 0 ? [] : [said(`Since you closed it: ${since < 0 ? `${whole(less(since))} more spent` : `${whole(since)} came back`}, carried into ${next}.`, since < 0)])
     ],
-    toDecide: closed || !isDone || b.left === 0 ? undefined : notIn ? "Or close it with what's here." : cantTell ? undefined : b.left > 0 ? `Decide where the ${whole(b.left)} goes.` : "Decide what covers it."
+    toDecide: closed || !isDone || b.left === 0 ? undefined : notIn ? "Or close it with what's here." : cantTell ? "Or close it as if that money weren't there." : b.left > 0 ? `Decide where the ${whole(b.left)} goes.` : "Decide what covers it."
   }
 }
 
@@ -97,7 +97,7 @@ export const paydayHeadline = (u: UntilPayday, today: Day): PaydayHeadline => ({
 /** Last month, while it's still to be closed. */
 export const closeWords = (b: BudgetMonth): Said => {
   const { left, month } = b, name = `${Days.monthName(month)} is done: `
-  if (isUnclear(b)) return said(`${name.slice(0, -2)}, but ${unsortedWords(b)} File it before you close the month.`)
+  if (isUnclear(b)) return said(`${name.slice(0, -2)}, but ${unsortedWords(b)} That could be enough, so how it went can't be told yet.`)
   return left > 0 ? said(`${name}you finished ${whole(left)} under plan. Decide where it goes.`) : said(`${name}it went ${whole(less(left))} over plan. Decide what covers it.`, true)
 }
 

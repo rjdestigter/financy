@@ -1,7 +1,7 @@
 import { type Forecast, type ForecastItem, madeOf } from "../../contexts/forecast/index.ts"
 import { type Counted, type CountedPart, monthOf, nothingCounted, type PastSpending, type SavingsMove } from "../../contexts/budgeting/index.ts"
 import { type Household, isRegular, savingsTransfers } from "../../contexts/household/index.ts"
-import { departuresOf, moneyInOrOut, register, type RegisterRow, type RowPart } from "../../contexts/ledger/index.ts"
+import { departuresOf, isDebt, moneyInOrOut, register, type RegisterRow, type RowPart } from "../../contexts/ledger/index.ts"
 import { type AccountId, type CategoryId, type Cents, type Day, Days, Money, remembered } from "../../shared-kernel/index.ts"
 
 /*
@@ -38,10 +38,10 @@ export const countedRows = remembered((h: Household): ReadonlyArray<CountedRow> 
 })
 
 const recorded = remembered((h: Household): ReadonlyMap<Day, Counted> => {
-  const savings = savingsTransfers(h), regular = regularItems(h), rows = countedRows(h)
+  const savings = savingsTransfers(h), regular = regularItems(h), rows = countedRows(h), debts = new Set(h.ledger.accounts.filter(isDebt).map((a) => a.id))
   return byMonth(
-    rows.flatMap(({ parts, row: { day, posting: { settles }, row } }) => parts.map((p): CountedPart => (
-      { payment: row, day, out: Money.negate(p.amount), category: p.category, isRegular: settles !== undefined && regular.has(settles.item) }))),
+    rows.flatMap(({ parts, row: { account, day, posting: { settles }, row } }) => parts.map((p): CountedPart => (
+      { payment: row, day, out: Money.negate(p.amount), category: p.category, isRegular: settles !== undefined && regular.has(settles.item), ...(debts.has(account) ? { isOnDebt: true } : {}) }))),
     // Once, from the side it left.
     rows.flatMap(({ row: r }) => {
       const item = r.posting.settles && savings.get(r.posting.settles.item)
@@ -65,7 +65,7 @@ export const partsOf = (h: Household, item: ForecastItem): ReadonlyArray<{ reado
 
 /** What's expected in each month, without what follows the budget itself. */
 export const scheduledIn = (h: Household, items: Forecast["items"]): ByMonth => {
-  const savings = savingsTransfers(h), regular = regularItems(h)
+  const savings = savingsTransfers(h), regular = regularItems(h), debts = new Set(h.ledger.accounts.filter(isDebt).map((a) => a.id))
   const all = items.filter((i) => !i.hasLeft && i.source.kind !== "budget").map((item) => {
     const { source } = item
     return { item, saves: source.kind === "scheduled" ? savings.get(source.item) : undefined, isRegular: source.kind === "scheduled" && regular.has(source.item) }
@@ -74,7 +74,7 @@ export const scheduledIn = (h: Household, items: Forecast["items"]): ByMonth => 
     all.filter((x) => !x.saves).flatMap(({ isRegular, item }) => partsOf(h, item)
       // With nothing to say what it's for, only what somebody scheduled counts: interest and growth don't.
       .filter((p) => p.category !== undefined || (item.source.kind === "scheduled" && !item.isTransfer))
-      .map((p): CountedPart => ({ payment: item.id, day: item.day, out: Money.negate(p.amount), category: p.category, isRegular }))),
+      .map((p): CountedPart => ({ payment: item.id, day: item.day, out: Money.negate(p.amount), category: p.category, isRegular, ...(debts.has(item.account) ? { isOnDebt: true } : {}) }))),
     all.flatMap(({ item, saves }) => (saves ? [{ payment: item.id, name: saves.name, day: item.day, amount: Money.negate(item.amount), to: item.to }] : []))
   )
   return (month) => months.get(month) ?? nothingCounted

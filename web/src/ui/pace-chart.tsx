@@ -13,7 +13,7 @@ export const PaceChart = ({ isWarning, labels, plan, running, days, today }: {
   /** The day of the month it is. Undefined for a month that's over or still to come. */
   readonly today: number | undefined
   readonly isWarning: boolean
-  readonly labels: { readonly spent: string; readonly pace: string | undefined; readonly plan: string; readonly first: string; readonly last: string }
+  readonly labels: { readonly spent: string; readonly pace: string | undefined; readonly plan: string | undefined; readonly first: string; readonly last: string }
 }) => {
   const [box, width] = useWidth(), spent = running.at(-1) ?? 0, most = Math.max(plan, ...running, 1), inner = Math.max(width - side * 2, 1), foot = height - bottom
   const x = (day: number) => side + (day / days) * inner, y = (amount: number) => foot - (Math.max(amount, 0) / most) * (foot - top)

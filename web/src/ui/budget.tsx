@@ -88,7 +88,7 @@ const Chart = ({ b, household, pace: { daysGone, expected, status }, today }: Bu
   return (
     <PaceChart
       running={running} days={days} plan={plan} today={isNow ? daysGone : undefined} isWarning={status.kind === "over" || status.kind === "fast" || (status.kind === "finished" && b.left < 0 && !isUnclear(b))}
-      labels={{ spent: `${whole(running.at(-1) ?? Money.zero)} spent`, pace: isNow && plan > 0 ? `${whole(expected)} on pace` : undefined, plan: isUnclear(b) ? "" : `${whole(plan)} plan`, first: Days.monthDay(b.month), last: Days.monthDay(lastDayOf(b.month)) }}
+      labels={{ spent: `${whole(running.at(-1) ?? Money.zero)} spent`, pace: isNow && plan > 0 ? `${whole(expected)} on pace` : undefined, plan: isUnclear(b) ? undefined : `${whole(plan)} plan`, first: Days.monthDay(b.month), last: Days.monthDay(lastDayOf(b.month)) }}
     />
   )
 }
@@ -194,7 +194,7 @@ export const BudgetScreen = ({ household, onEdit, session, startsBuilding = fals
   const b = useMemo(() => budgetFor(household, today)(month), [household, today, month]), p = pace(b, today), last = useMemo(() => monthToClose(household, today), [household, today])
   const payday = useMemo(() => untilPayday(household, today), [household, today]), props = { household, session, today, b }, rows: RowProps = { ...props, onEdit }, close = () => setSheet(undefined)
   const showsPayday = isUntilPayday && payday !== undefined && month === now, notInOf = (m: Day) => notInWords(m, behindIn(household, m, today), today)
-  const waits = last && notInOf(last.month), prompt = last && (waits ?? closeWords(last)), notIn = month === now && waits ? undefined : notInOf(month)
+  const gap = last && isUnclear(last) ? unsortedIn(household, last) : undefined, waits = last && notInOf(last.month), prompt = last && (waits ?? closeWords(last)), notIn = month === now && waits ? undefined : notInOf(month)
   return (
     <div className="budget">
       <header className="page-header">
@@ -215,8 +215,8 @@ export const BudgetScreen = ({ household, onEdit, session, startsBuilding = fals
       </header>
       {month === now && last && prompt && (
         <div className={prompt.isWarning ? "to-close warn" : "to-close"}>
-          {waits ? <Info /> : prompt.isWarning ? <Warning /> : <Check />}<span className="what">{prompt.text}</span>
-          {waits ? <Button className="button" onPress={() => going.onOpen("import")}>Import statements</Button> : <Button className="button" onPress={() => setSheet({ kind: "close", month: last.month })}>Close {Days.monthName(last.month)}</Button>}
+          {waits || gap ? <Info /> : prompt.isWarning ? <Warning /> : <Check />}<span className="what">{prompt.text}</span>
+          {waits ? <Button className="button" onPress={() => going.onOpen("import")}>Import statements</Button> : gap ? <Button className="button" onPress={() => going.onOpen(gap.at)}>{gap.does}</Button> : <Button className="button" onPress={() => setSheet({ kind: "close", month: last.month })}>Close {Days.monthName(last.month)}</Button>}
         </div>
       )}
       <div className="budget-top">

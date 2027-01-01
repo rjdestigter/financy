@@ -10,6 +10,8 @@ export interface CountedPart {
   readonly category: CategoryId | undefined
   /** Made for a bill or another payment that's scheduled at least once a month. */
   readonly isRegular: boolean
+  /** On a card or a loan, where money in is a payment or a refund and never pay. */
+  readonly isOnDebt?: boolean
 }
 
 /** Money a scheduled transfer moves into savings or an investment. It's set aside: neither income nor spending. */

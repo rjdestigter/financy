@@ -44,8 +44,8 @@ export const pace = (b: BudgetMonth, today: Day): Pace => {
     const worst = past.reduce<(typeof past)[number] | undefined>((so, p) => (so === undefined || p.by > so.by ? p : so), undefined)
     return worst && worst.by > 0 ? worst.name : undefined
   }
-  const status: PaceStatus = isOver ? { kind: "finished" }
-    : isUnclear(b) ? { kind: "unclear" }
+  const status: PaceStatus = isUnclear(b) ? { kind: "unclear" }
+    : isOver ? { kind: "finished" }
     : yoursToSpend <= 0 && spent === 0 ? { kind: "nothingToSpend" }
     : left < 0 ? { kind: "over" }
     : daysGone === 0 ? { kind: "ahead" }

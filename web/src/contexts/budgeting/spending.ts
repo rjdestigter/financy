@@ -115,7 +115,7 @@ export const dayToDay = ({ accountFor, budget, budgetOf, estimates, inflation, t
   const inPlans = Money.sum(rows.map((r) => Money.cents(Math.min(r.spent + r.scheduled, r.planned))))
   const notPlannedNow = atLeastNothing(notPlanned - Math.max(b.spent + b.scheduled - inPlans, 0))
   const { daysGone, status } = pace(b, today), daysToGo = daysIn(now) - daysGone
-  const paceExtra = (status.kind === "fast" || status.kind === "over") && daysGone >= paceAfter && daysToGo > 0
+  const paceExtra = (status.kind === "fast" || (status.kind === "over" || status.kind === "unclear")) && daysGone >= paceAfter && daysToGo > 0
     ? atLeastNothing(Math.trunc(b.spent * daysToGo / daysGone) - leftOfPlans - notPlannedNow - b.scheduled) : Money.zero
   const spread = { knownOn: from.knownOn, through, today }
   const thisMonth = weeksOf(today, [...plans, { of: { kind: "notPlanned" }, amount: notPlannedNow }, { of: { kind: "pace" }, amount: paceExtra }],
