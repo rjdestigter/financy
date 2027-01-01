@@ -1,14 +1,19 @@
-import { app, BrowserWindow, ipcMain, Menu, type MenuItemConstructorOptions } from "electron"
+import { app, BrowserWindow, ipcMain, Menu, type MenuItemConstructorOptions, type WebContents } from "electron"
 import { type Screen, screens } from "../src/application/arrangement.ts"
 
 /* The menus. The page says which screens it shows and in what order, and hears what's chosen: it does the work. */
 
 const isMac = process.platform === "darwin"
 
+let isHeld = false
+/** Knows whether the keys are only held down. A Mac's menu takes them too, and would go back through every change. */
+export const watchKeys = (page: WebContents): void => void page.on("before-input-event", (_, { isAutoRepeat, type }) => { isHeld = type === "keyDown" && isAutoRepeat })
+
 /** The page takes the keys itself, so on Windows and Linux the menu only shows them. */
 const item = (label: string, command: string, enabled: boolean, accelerator?: string): MenuItemConstructorOptions => ({
   label, enabled, ...(accelerator ? { accelerator, registerAccelerator: false } : {}),
-  click: () => {
+  click: (_, __, event: Electron.KeyboardEvent | undefined) => {
+    if (event?.triggeredByAccelerator && isHeld && (command === "undo" || command === "redo")) return
     const page = (BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0])?.webContents
     // A page may only ask for files right after the person did something in it. Choosing from the menu counts.
     void page?.executeJavaScript("void 0", true).then(() => page.send("menu:chosen", command))

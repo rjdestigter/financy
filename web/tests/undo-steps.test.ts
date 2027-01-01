@@ -108,6 +108,15 @@ describe("taking back more than one change", () => {
       expect([now().trial, h().retirement!.cppStartAge]).toEqual([undefined, 66])
     }
   })
+  it("one that was put back before it can still be tried again", async () => {
+    const { actor, h, now } = await start()
+    actor.send(cppAt(h(), 66))
+    const first = now().trial
+    actor.send({ type: "putBack" })
+    actor.send(cppAt(h(), 68))
+    for (const type of ["keepTrial", "undo", "undo"] as const) actor.send({ type })
+    expect([first === undefined, now().trial === first, h().retirement!.cppStartAge]).toEqual([false, true, 66])
+  })
   it("another household that was opened is one step between the others", async () => {
     const { actor, h, known, now } = await start(), other = { ...household, preferences: { ...household.preferences, lookAheadDays: 9 } }
     actor.send(balance(1))

@@ -63,7 +63,9 @@ test("a double click on Undo takes back one change", async ({ page }) => {
   await banner(page).getByRole("button", { name: "Redo" }).dblclick()
   await expect(cash).toHaveText(once)
   await page.waitForTimeout(600)
-  await banner(page).getByRole("button", { name: "Redo" }).click()
+  // The last one puts Undo in its place, which the second click isn't for.
+  await banner(page).getByRole("button", { name: "Redo" }).dblclick()
   await expect(banner(page)).toContainText("Moved High-Interest Savings in Cash.")
+  await expect(banner(page)).not.toContainText("Undid")
   await expect(banner(page).getByRole("button", { name: "Redo" })).toHaveCount(0)
 })

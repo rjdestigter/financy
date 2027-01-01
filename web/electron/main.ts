@@ -3,7 +3,7 @@ import { dirname, extname, join, normalize, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, nativeTheme, type OpenDialogOptions, protocol, session, shell } from "electron"
 import { handleConnecting, letAssistantsIn } from "./assistants.ts"
-import { showMenus } from "./menu.ts"
+import { showMenus, watchKeys } from "./menu.ts"
 import { type MenuBarItem, showInMenuBar } from "./menu-bar.ts"
 import { handleWealthsimple } from "./wealthsimple.ts"
 import type { TextFile } from "../src/infrastructure/household-file/folder.ts"
@@ -235,6 +235,7 @@ const openWindow = (): BrowserWindow => {
     return { action: "deny" }
   })
   window.webContents.on("will-navigate", (e) => e.preventDefault())
+  watchKeys(window.webContents)
 
   // Its last figure would only grow old.
   window.webContents.on("render-process-gone", () => menuBar?.clear())

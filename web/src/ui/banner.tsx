@@ -20,7 +20,7 @@ export const Banner = ({ putAway: [hidden, setHidden], session, state }: {
 }) => {
   const { notice, told } = state.context
   // An assistant's change comes when it comes, also under a hand that's on its way to undo one's own.
-  const isSettled = useSettled(told, told?.isUndone || canRedo(state.context) ? aDoubleClick : undefined), canPress = told?.step.run === undefined || isSettled
+  const isStep = told !== undefined && (told.isUndone || told.isRedone === true), isSettled = useSettled(told, isStep ? aDoubleClick : undefined), canPress = told?.step.run === undefined || isSettled
   if (notice) {
     // A change that isn't saved keeps its notice, which has the only way to try again.
     const isUnsaved = state.matches({ ready: "unsaved" })
@@ -35,15 +35,15 @@ export const Banner = ({ putAway: [hidden, setHidden], session, state }: {
     )
   }
   // The plan says itself what's being tried, with its own way back.
-  if (!told || told === hidden || (told.step.tries !== undefined && !told.isUndone)) return null
+  if (!told || told === hidden || (told.step.tries !== undefined && !(isStep && (told.isUndone || state.context.trial === undefined)))) return null
   // Right after one step back or on the buttons are others, where the one before was: a second click was meant for that.
-  const { isUndone, step } = told, goesOn = canRedo(state.context), steps = (type: "redo" | "undo") => (e: PressEvent) => void (((!isUndone && !goesOn) || isSettled || e.pointerType === "keyboard") && session.send({ type }))
+  const { isUndone, step } = told, steps = (type: "redo" | "undo") => (e: PressEvent) => void ((!isStep || isSettled || e.pointerType === "keyboard") && session.send({ type }))
   return (
     <div className="banner" role="status">
       <Check />
       <span className="message">{isUndone ? undoneWords(step) : step.of}</span>
       {canUndo(state.context) && <Button className="link" isDisabled={!canPress && !isUndone} onPress={steps("undo")}>{isUndone ? "Undo another" : "Undo"}</Button>}
-      {goesOn && <Button className="link" onPress={steps("redo")}>Redo</Button>}
+      {canRedo(state.context) && <Button className="link" onPress={steps("redo")}>Redo</Button>}
       <Button className="close" aria-label="Dismiss" onPress={() => setHidden(told)}><Close /></Button>
     </div>
   )

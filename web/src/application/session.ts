@@ -64,7 +64,7 @@ export interface SessionContext {
   /** What was taken back and can be done again, the one that's next last. Any other change ends it. */
   readonly undone: ReadonlyArray<Undone>
   /** What was last done, or last taken back. It's said until something takes its place. */
-  readonly told: { readonly step: Step; readonly isUndone: boolean } | undefined
+  readonly told: { readonly step: Step; readonly isUndone: boolean; readonly isRedone?: true } | undefined
   readonly notice: Notice | undefined
   readonly trial: Trial | undefined
 }
@@ -268,9 +268,11 @@ export const sessionMachine = setup({
       })
     }),
     // What's kept stays kept: going back or on past it doesn't ask about it again.
-    keepTrial: assign(({ context: { earlier, undo, undone } }) => ({
-      trial: undefined, undo: undo && { ...undo, trial: undefined }, earlier: earlier.map((s) => ({ ...s, trial: undefined })), undone: undone.map((s) => ({ ...s, trial: undefined, triedAfter: undefined }))
-    })),
+    keepTrial: assign(({ context: { earlier, trial, undo, undone } }) => {
+      // Another one that was put back can still be tried again.
+      const without = (t: Trial | undefined) => (t?.before === trial?.before ? undefined : t), kept = <S extends Step>(s: S): S => ({ ...s, trial: without(s.trial) })
+      return { trial: undefined, undo: undo && kept(undo), earlier: earlier.map(kept), undone: undone.map((s) => ({ ...kept(s), triedAfter: without(s.triedAfter) })) }
+    }),
     keepUp: assign(({ context, event }) => {
       assertEvent(event, "keepUp")
       return context.household === undefined ? {} : Result.match(change(context.household, event.command), {
@@ -308,7 +310,7 @@ export const sessionMachine = setup({
       enqueue.emit({ type: "redone", from: household, to: after })
       enqueue.assign({
         household: after, opened: opensAnother ? opened + 1 : opened, trial: triedAfter, undo: step, earlier: undo ? [...earlier, undo] : [],
-        undone: undone.slice(0, -1), told: { step, isUndone: false }, notice: notice?.kind === "problem" ? notice : undefined
+        undone: undone.slice(0, -1), told: { step, isUndone: false, isRedone: true }, notice: notice?.kind === "problem" ? notice : undefined
       })
     })
   },
