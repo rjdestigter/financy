@@ -21,6 +21,9 @@ export const Searched = ({ children, label }: { readonly label: string; readonly
 )
 export const noneNamed = () => <p className="hint none-named">Nothing has that in its name.</p>
 
+/** By their headings, in the order these first come. */
+export const inSections = <T extends string>(options: ReadonlyArray<Option<T>>): ReadonlyArray<readonly [string | undefined, ReadonlyArray<Option<T>>]> => [...Map.groupBy(options, (o) => o.under)]
+
 /** One of a list, picked from a menu. Typing jumps to it. Without a visible label it still says what it's for. */
 export const Picker = <T extends string>({ hidesLabel = false, hint, isDisabled = false, label, onPick, options, problem, searches = false, value }: {
   readonly label: string
@@ -36,7 +39,7 @@ export const Picker = <T extends string>({ hidesLabel = false, hint, isDisabled 
 }) => {
   const list = (
     <ListBox renderEmptyState={noneNamed}>
-      {[...Map.groupBy(options, (o) => o.under)].map(([under, some]) => (under === undefined
+      {inSections(options).map(([under, some]) => (under === undefined
         ? some.map((o) => <Choice key={o.id} {...o} />)
         : <ListBoxSection key={`under ${under}`} id={`under ${under}`}><Header>{under}</Header>{some.map((o) => <Choice key={o.id} {...o} />)}</ListBoxSection>))}
     </ListBox>

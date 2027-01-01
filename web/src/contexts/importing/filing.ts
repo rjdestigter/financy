@@ -81,6 +81,25 @@ export const filedByLearned = (rules: ReadonlyArray<PayeeRule>, { changed, made 
   })
 }
 
+/** What can be done to the rules. */
+export type Ruling = { readonly kind: "addRule"; readonly rule: PayeeRule; readonly at: "first" } | { readonly kind: "changeRule"; readonly rule: PayeeRule } | { readonly kind: "removeRule"; readonly rule: PartId }
+
+/**
+ * What it takes for a payee to be filed there from now on, also when a rule sends it elsewhere. A rule for more than these words stays as it
+ * is for the others, and one for these words goes before it. Undefined when the bank's words aren't known, or are too short to go by.
+ */
+export const fromNowOn = (rules: ReadonlyArray<PayeeRule>, row: RegisterRow, words: string | undefined, category: CategoryId, id: string): "already" | ReadonlyArray<Ruling> | undefined => {
+  const text = plain(words ?? "")
+  if (!isImported(row.posting) || text.length < shortestText) return undefined
+  const now = rules.find((r) => filesPayees(r) && ruleFits(r, text, row.account)), exact = { contains: [text], whole: true }
+  if (now && !now.isTransfer && now.categoryID === category) return "already"
+  const same = rules.find((r) => hasSameText(r, exact) || hasSameText(r, { ...exact, accountID: row.account }))
+  if (same && (now === undefined || now === same)) return [{ kind: "changeRule", rule: { ...same, isTransfer: false, categoryID: category } }]
+  // It goes before the one that names them now, so it gives that name.
+  const name = same?.renameTo === undefined ? undefined : namingOf(rules, text, row.account)?.renameTo
+  return [...(same ? [{ kind: "removeRule", rule: same.id } as const] : []), { kind: "addRule", at: "first", rule: { ...(same ?? exact), ...(name === undefined ? {} : { renameTo: name }), id: id as PartId, isTransfer: false, categoryID: category } }]
+}
+
 // ── A rule for a name ───────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Offered once someone gives an imported payee another name: these words are called that from now on. */

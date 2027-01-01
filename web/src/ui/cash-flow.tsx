@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
-import { Button, Checkbox, Input, Menu, MenuItem, MenuTrigger, Popover, Separator, TextField, ToggleButton, ToggleButtonGroup } from "react-aria-components"
+import { Button, Checkbox, Header, Input, Menu, MenuItem, MenuSection, MenuTrigger, Popover, Separator, TextField, ToggleButton, ToggleButtonGroup } from "react-aria-components"
 import {
   type AheadRow, type CashFlow, cashFlow, type CashFlowMonth, filterWords, isFilterOn, noFilter, type PastFilter, type PastRow, type Totals
 } from "../application/cash-flow.ts"
@@ -8,15 +8,17 @@ import type { Screen } from "../application/arrangement.ts"
 import { outlook } from "../application/household-forecast.ts"
 import { moveWithinDay } from "../application/day-order.ts"
 import { fileUnder } from "../application/review.ts"
+import { usualCategories } from "../application/usual-categories.ts"
 import type { Household } from "../contexts/household/index.ts"
-import { categoryPath, takesTypedIn } from "../contexts/ledger/index.ts"
+import { register, takesTypedIn } from "../contexts/ledger/index.ts"
 import { type AccountId, type CategoryId, type Day, Days, Money, type RowId } from "../shared-kernel/index.ts"
+import { categoryOptions, likelyFirst, nowhere } from "./category-options.ts"
 import { dotColour } from "./category-colour.ts"
 import { dealNow, MarkButton, RowMenu } from "./dealing.tsx"
 import { startDrag, useDrops } from "./drops.ts"
 import { Chevron, Grip, More } from "./icons.tsx"
 import { MoneyText } from "./money.tsx"
-import { noneNamed, Picker, Searched } from "./picker.tsx"
+import { inSections, noneNamed, Picker, Searched } from "./picker.tsx"
 import { learnsRules } from "./learns-rules.ts"
 import { type Session, useServices } from "./services.ts"
 import { useTransactions } from "./transaction-sheet.tsx"
@@ -98,22 +100,26 @@ const Cells = ({ children, date, detail, name, row }: {
   </>
 )
 
-const ChooseCategory = ({ household, row, session }: Dealing & { readonly row: RowId }) => {
-  const { fresh, preferences } = useServices(), path = categoryPath(household.ledger.categories)
+/** Worked out once it's open. */
+const CategoryMenu = ({ household, row, session, today }: Dealing & { readonly row: RowId }) => {
+  const { fresh, preferences } = useServices(), options = useMemo(() => {
+    const it = register(household.ledger).find((r) => r.row === row)
+    return likelyFirst(categoryOptions(household, undefined).filter((o) => o.id !== nowhere), it ? usualCategories(household, it, today) : [])
+  }, [household, row, today])
+  return (
+    <Searched label="Find a category">
+      <Menu renderEmptyState={noneNamed} onAction={(id) => dealNow(session, fileUnder(household, row, id as CategoryId, fresh(), { learns: learnsRules(preferences) }))}>
+        {inSections(options).map(([under, some]) => <MenuSection key={under ?? ""} {...(under === undefined ? { "aria-label": "Categories" } : {})}>{under !== undefined && <Header>{under}</Header>}{some.map((o) => <MenuItem key={o.id} id={o.id} textValue={o.name}>{o.name}</MenuItem>)}</MenuSection>)}
+      </Menu>
+    </Searched>
+  )
+}
+
+const ChooseCategory = (props: Dealing & { readonly row: RowId }) => {
   return (
     <MenuTrigger>
       <Button className="link">Choose category</Button>
-      <Popover className="popover list">
-        <Searched label="Find a category">
-          <Menu
-            renderEmptyState={noneNamed}
-            items={household.ledger.categories.filter((c) => !c.archived && c.kind === "top" || c.kind === "inside" && !c.archived)}
-            onAction={(id) => dealNow(session, fileUnder(household, row, id as CategoryId, fresh(), { learns: learnsRules(preferences) }))}
-          >
-            {(c) => <MenuItem id={c.id} textValue={path(c.id)} className={c.kind}>{c.name}</MenuItem>}
-          </Menu>
-        </Searched>
-      </Popover>
+      <Popover className="popover list"><CategoryMenu {...props} /></Popover>
     </MenuTrigger>
   )
 }

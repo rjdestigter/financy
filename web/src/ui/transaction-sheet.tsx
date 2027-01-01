@@ -1,17 +1,18 @@
 import { Result } from "effect"
 import type { DateValue } from "@internationalized/date"
-import { useRef, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { Button, Dialog, Heading, Input, Label, Modal, TextField, ToggleButton, ToggleButtonGroup } from "react-aria-components"
 import {
   beforeDeleting, changeTransaction, deleteTransaction, losesParts, openTransaction, recordTransaction, standsFor
 } from "../application/transactions.ts"
 import { teaching } from "../application/review.ts"
+import { usualCategories } from "../application/usual-categories.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { findAccount, isDebt, problemWith, problemWithLines, takesTypedIn, type Told, type TypedIn } from "../contexts/ledger/index.ts"
-import { type AccountId, type CategoryId, type Day, Days, type Moment, Money, type RowId } from "../shared-kernel/index.ts"
+import { type AccountId, type CategoryId, type Cents, type Day, Days, type Moment, Money, type RowId } from "../shared-kernel/index.ts"
 import { AmountField, DayField, fromDateValue, readAmount, Sheet, toDateValue } from "./amount-and-day.tsx"
 import { send } from "./dealing.tsx"
-import { categoryOptions, nowhere } from "./category-options.ts"
+import { categoryOptions, likelyFirst, nowhere } from "./category-options.ts"
 import { learnsRules } from "./learns-rules.ts"
 import { showCents } from "./field-number.ts"
 import { Picker } from "./picker.tsx"
@@ -78,6 +79,8 @@ const TransactionSheet = ({ account, household, onClose, onDelete, session, toda
   const problemAt = (field: string) => (tried && problem?.field === field ? problem.message : undefined)
   const stands = was && !unlinked ? standsFor(household, was) : undefined
 
+  const usual = useMemo(() => usualCategories(household, { payee: typed.payee, category: typed.category, amount: (typed.kind === "moneyIn" ? 1 : -1) as Cents, row: was?.row }, today), [household, typed.payee, typed.category, typed.kind, was?.row, today])
+  const categories = likelyFirst(categoryOptions(household, first.category), usual, typed.category)
   const save = () => {
     setTried(true)
     if (problem) return
@@ -135,7 +138,7 @@ const TransactionSheet = ({ account, household, onClose, onDelete, session, toda
       <div ref={fields} className="fields">
         {!isTransfer && (
           <Picker
-            label="Category" searches options={categoryOptions(household, first.category)} value={typed.category ?? nowhere}
+            label="Category" searches options={categories} value={typed.category ?? nowhere}
             onPick={(id) => set({ category: id === nowhere ? undefined : id as CategoryId })}
             hint={ownLines.length > 0 ? "For what isn't in a line, and lines set to As above" : undefined}
           />
