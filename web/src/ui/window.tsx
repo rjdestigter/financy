@@ -1,6 +1,7 @@
 import { Result } from "effect"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Button, Menu, MenuItem, MenuTrigger, Popover } from "react-aria-components"
+import { type Alike, alikeAfter, offerWords } from "../application/alike.ts"
 import { groupsToday, mainAccount, moveAccount } from "../application/account-view.ts"
 import { hiddenScreens, isUsual, type Screen, shownScreens, usualArrangement, usualScreens, withAScreen } from "../application/arrangement.ts"
 import { downloadsStatements, freshness } from "../application/freshness.ts"
@@ -24,6 +25,7 @@ import { WhereItWentScreen } from "./where-it-went.tsx"
 import { useImporting } from "./use-importing.tsx"
 import { CashFlowScreen } from "./cash-flow.tsx"
 import { Chevron, Magnifier, More, Stacked } from "./icons.tsx"
+import { AlikeSheet } from "./alike-sheet.tsx"
 import { dealNow } from "./dealing.tsx"
 import { FindTransaction } from "./find.tsx"
 import { whenFocusIsLost } from "./focus.ts"
@@ -142,6 +144,7 @@ export const Window = ({ household, session, state }: {
   const [keptScreens, arrangeScreens] = useArrangement("screens", usualScreens), screenOrder = withAScreen(keptScreens)
   const [sections, keepSections] = useSections(), usualHeadings: ReadonlyArray<HeadingId> = [...usualGroups, ...sections.map((s) => s.id)]
   const [groupOrder, arrangeGroups] = useArrangement("groups", usualHeadings)
+  const [filingAlike, setFilingAlike] = useSheet<Alike>(session), [filedAlike, setFiledAlike] = useState<string>()
   const [finding, setFinding] = useSheet<true>(session)
   const isNarrow = useIsNarrow(), [showsSidebar, setShowsSidebar] = useState(false)
   // With room for it beside the page again, it's no longer open over it.
@@ -211,7 +214,10 @@ export const Window = ({ household, session, state }: {
     }
   }
   useCommands(shownScreens(screenOrder), hiddenScreens(screenOrder), run)
-  const putAway = usePutAway(), says = <Banner session={session} state={state} putAway={putAway} />
+  // Offered right after filing one of a payee's, by hand, and not for the ones that were left out on purpose.
+  const { told, undo } = state.context, lastStep = told && !told.isUndone && told.step === undo && !undo.run && told.step.of !== filedAlike ? told.step : undefined
+  const alike = useMemo(() => lastStep && alikeAfter(lastStep.change.before, lastStep.change.after), [lastStep])
+  const putAway = usePutAway(), says = <Banner session={session} state={state} putAway={putAway} offer={alike && { says: offerWords(alike), onTake: () => setFilingAlike(alike) }} />
   const isElsewhere = screen === "cashFlow" && picked !== "all" && selected !== main
 
   return (
@@ -328,6 +334,7 @@ export const Window = ({ household, session, state }: {
       {paging && <DownloadPage account={paging} household={household} session={session} onClose={() => setPaging(undefined)} />}
       {isUpdated && <UpdateBalance account={isUpdated.account} balance={isUpdated.balance} session={session} onClose={() => setUpdating(undefined)} />}
       {importing.over}
+      {filingAlike && <AlikeSheet alike={filingAlike} household={household} session={session} onClose={() => setFilingAlike(undefined)} onDone={setFiledAlike} />}
       {finding && (
         <FindTransaction
           household={household} onClose={() => setFinding(undefined)}

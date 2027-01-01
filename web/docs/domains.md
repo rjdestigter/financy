@@ -104,6 +104,9 @@ Every domain may use the shared kernel. A domain uses another only through its `
   by one to exactly how it was. What the app does by itself is put before all of them, and stays.
 - **Place / page.** A page is a screen, and for Cash flow whose it is. A place is a page with what was picked on it, such as a day. Back goes through
   places. How a page was set and scrolled is kept with the page, so it's found the same whichever way someone gets there.
+- **Alike.** A payee's other transactions that are filed where one of them was, before someone filed that one elsewhere. Changing them too, and a rule
+  for the ones to come, is offered and never done by itself.
+- **Usual category.** Where a payee's money went before, or else where money that way went lately. It's listed first, and not picked.
 - **What follows.** What a change brings with it by itself, one with it and undone with it: receipts meet their payments, and a scheduled item with no
   category takes the one its payment was just filed under.
 - **Everyday account.** The chequing account with the most transactions. It's the one the first forecast is about, and that cards are taken to be paid from.
