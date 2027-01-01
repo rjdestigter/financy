@@ -124,7 +124,7 @@ describe("the money for a trade", () => {
     expect(into("SELF_DIRECTED_RESP")).toMatchObject({ stands: "unknown" })
   })
   it("isn't certain of room while this year's contributions haven't come in", () => {
-    const told = checkTrade(home(), idea({ paidFrom: chequing.id }), today, () => d("2025-12-30"))!.checks.find((c) => c.id === "room")
+    const told = checkTrade(home(undefined, { ...link, tax: [] }), idea({ paidFrom: chequing.id }), today, () => d("2025-12-30"))!.checks.find((c) => c.id === "room")
     expect(told).toMatchObject({ stands: "unknown" })
     expect(told?.says).toContain("sync Wealthsimple first")
   })

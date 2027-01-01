@@ -1,7 +1,7 @@
 import { lowPoint } from "../../contexts/forecast/index.ts"
 import type { Household } from "../../contexts/household/index.ts"
 import {
-  type Avoidable, exchangeCost, exchangeRate, gainOnSale, hasTaxedInvesting, type HeldAccount, heldNamed, heldRegistration, heldThere, isAvoided, isSavings, isTaxed, shareAfter, type Thing, type ThingKind, thingOf, type Trade, tradedIn, type TradeLimits, uninvestedIn, type WealthsimpleLink
+  type Avoidable, exchangeCost, exchangeRate, gainOnSale, hasTaxedInvesting, type HeldAccount, heldNamed, heldRegistration, heldThere, isAvoided, isSavings, isTaxed, shareAfter, taxFiguresOf, type Thing, type ThingKind, thingOf, type Trade, tradedIn, type TradeLimits, uninvestedIn, type WealthsimpleLink
 } from "../../contexts/investments/index.ts"
 import { type Account, findAccount, rateFor } from "../../contexts/ledger/index.ts"
 import { type AccountId, type Cents, type Day, Days, type Moment, Money } from "../../shared-kernel/index.ts"
@@ -102,8 +102,8 @@ const roomFor = (h: Household, account: HeldAccount, today: Day, dayOf: (at: Mom
   const { rrsp, tfsa } = contributionRoom(h, year), typed = (of === "tfsa" ? tfsa : rrsp).left
   if (typed !== undefined) {
     // What went in this year comes from Wealthsimple, so without a sync this year there can be less left than this.
-    const read = h.investments.wealthsimple?.lastSync
-    return read !== undefined && Days.civil(dayOf(read)).year === year ? { left: typed } : { left: typed, unsure: "unread" }
+    const link = h.investments.wealthsimple, read = link?.lastSync
+    return taxFiguresOf(link, year) !== undefined || (read !== undefined && Days.civil(dayOf(read)).year === year) ? { left: typed } : { left: typed, unsure: "unread" }
   }
   const before = carriedOver(h, today, dayOf), left = of === "tfsa" ? before.tfsa && Money.subtract(before.tfsa.room, tfsa.used) : before.rrsp?.left
   return left === undefined ? undefined : { left, unsure: "workedOut" }
