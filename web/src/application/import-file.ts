@@ -10,6 +10,7 @@ import { knownDay as mortgageKnownDay } from "../contexts/mortgage/index.ts"
 import { type AccountId, type Day, Days, type EntryId, type PartId, type RowId } from "../shared-kernel/index.ts"
 import { isReceiptFile, readReceipt } from "../contexts/purchases/index.ts"
 import type { Dealt, Fresh } from "./dealing.ts"
+import { inFileOrder } from "./day-order.ts"
 import { fileBill } from "./bills/file-bill.ts"
 import { addReceipt, receiptsAfter } from "./receipts.ts"
 import { type NewRow, statementEntries } from "./statement-entries.ts"
@@ -148,7 +149,10 @@ export const withRows = (h: Household, { closing, format, rows }: Pick<PlacedFil
   })
   const touched = new Set([...news, ...balances.map((b) => b.account.id)]), into = h.ledger.accounts.filter((a) => touched.has(a.id)), days = added.map((r) => r.row.day)
   const unknown = unknownAccounts(rows, accounts, today).filter((u) => file.whose?.has(u.accountText) !== true)
-  const brought = together(recorded, ...balances.map(({ account, known }): HouseholdCommand => (
+  const inOrder = Result.match(change(h, recorded), {
+    onFailure: () => [], onSuccess: (now) => inFileOrder(h, now, added.map((r) => ({ account: r.account.id, fingerprint: r.fingerprint })))
+  })
+  const brought = together(recorded, ...inOrder, ...balances.map(({ account, known }): HouseholdCommand => (
     { domain: "ledger", command: { kind: "setKnownBalance", account: account.id, known: { ...known, setAt: fresh.now }, adjustment: fresh.id() as EntryId, today } })))
   // What was bought is told on the payments that just came in, or that these are the bank's copy of.
   const receipts = Result.match(change(h, brought), {

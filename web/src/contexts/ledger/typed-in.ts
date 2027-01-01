@@ -1,7 +1,7 @@
 import { type AccountId, type CategoryId, type Cents, type Day, type EntryId, type Moment, Money, type RowId } from "../../shared-kernel/index.ts"
 import type { Account } from "./account.ts"
-import { findAccount, isImported, type Ledger } from "./ledger.ts"
-import { type AccountPosting, accountPostings, areLinesChanged, type Filing, type Line, type Posting, postingFor, type RecordedEntry, type RowPart, type Settles } from "./entry.ts"
+import { findAccount, type Ledger } from "./ledger.ts"
+import { type AccountPosting, accountPostings, areLinesChanged, type Filing, isImported, type Line, type Posting, postingFor, type RecordedEntry, type RowPart, type Settles } from "./entry.ts"
 import { registerRows } from "./register.ts"
 
 /*
@@ -196,6 +196,7 @@ export const entryTyped = (ledger: Ledger, given: TypedIn, ids: TypedIds, was?: 
       ...(said && old.day === day && said.day !== day ? { day: said.day } : {}),
       ...(said && old.payee === typed.payee && said.payee !== typed.payee ? { payee: said.payee } : {}),
       ...(said && old.memo === typed.memo && said.memo !== typed.memo ? { memo: said.memo } : {}),
+      ...(same.place ? { place: same.place } : {}),
       ...ofReceipt(same),
       ...(same.bank !== undefined && same.amount === cents ? { bank: same.bank } : {})
     } : {}

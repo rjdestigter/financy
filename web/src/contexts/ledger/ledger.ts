@@ -10,7 +10,7 @@ import {
   problemWithRenaming, withArchived, withCategory, withCategoryMerged, withCategoryMoved, withGroup, withPlacesTraded
 } from "./category.ts"
 import {
-  accountPostings, areLinesChanged, type AccountPosting, type AdjustmentEntry, Entry, isBalanced, movements, type OpeningEntry,
+  accountPostings, areLinesChanged, type AccountPosting, type AdjustmentEntry, Entry, isBalanced, isImported, movements, type OpeningEntry,
   partsAddUp, type Posting, postingFor, type RecordedEntry, refiledEntry, type RowPart, type Settles
 } from "./entry.ts"
 import { register, registerRows } from "./register.ts"
@@ -184,6 +184,8 @@ export type LedgerCommand =
   }
   /** Says that a row a bank reported is one side of a move between the household's own accounts, or that it isn't. */
   | { readonly kind: "sayMove"; readonly row: RowId; readonly isMove: boolean }
+  /** Puts an account's rows of one day in the order its bank has them. All of them are named. */
+  | { readonly kind: "orderDay"; readonly account: AccountId; readonly day: Day; readonly rows: ReadonlyArray<RowId> }
   /** Other words for rows. Nothing else about them changes: one that waits to be looked at still does. */
   | { readonly kind: "renameRows"; readonly rows: ReadonlyArray<{ readonly row: RowId; readonly payee: string; readonly memo: string }> }
   /** Takes rows off the list to review, each group as chosen. What doesn't wait is left alone. */
@@ -431,9 +433,6 @@ const findRow = (ledger: Ledger, row: RowId) => {
 }
 const notThere = () => refuse("unknownRow", "That transaction isn't there any more.")
 
-/** From a statement, so importing that again would bring it back. */
-export const isImported = ({ bank }: AccountPosting): boolean => bank?.fingerprint !== undefined
-
 /** What taking a row out asks for besides that. A balance known to have been there, with the row in it, still was. */
 const release = (ledger: Ledger, entry: RecordedEntry, posting: AccountPosting, id: EntryId): ReadonlyArray<LedgerEvent> => {
   const account = findAccount(ledger, posting.account), opening = openingOf(ledger, posting.account)
@@ -522,6 +521,17 @@ const decideRenameRows = (ledger: Ledger, { rows }: Extract<LedgerCommand, { kin
     return new Map([...so, [entry.id, { ...entry, postings: entry.postings.map((p) => (p.to === "account" && p.row === row ? posting : p)) }]])
   }, new Map())
   return renamed ? Result.succeed([...renamed.values()].map((entry): LedgerEvent => ({ kind: "entryRestated", entry }))) : notThere()
+}
+
+const decideOrderDay = (ledger: Ledger, { account, day, rows }: Extract<LedgerCommand, { kind: "orderDay" }>): Decision => {
+  const there = register(ledger).filter((r) => r.account === account && r.day === day), at = new Map(rows.map((r, i) => [r, i]))
+  if (at.size !== rows.length || there.length !== rows.length || !there.every((r) => at.has(r.row))) {
+    return refuse("unknownRow", "The transactions of that day changed in the meantime. Try again.")
+  }
+  const isElsewhere = (p: Posting): p is AccountPosting => p.to === "account" && at.has(p.row) && !(p.place?.day === day && p.place.at === at.get(p.row))
+  return Result.succeed(recordedIn(ledger).flatMap((entry): ReadonlyArray<LedgerEvent> => (entry.postings.some(isElsewhere)
+    ? [{ kind: "entryRestated", entry: { ...entry, postings: entry.postings.map((p) => (isElsewhere(p) ? { ...p, place: { day, at: at.get(p.row)! } } : p)) } }]
+    : [])))
 }
 
 const decideFileRow = (ledger: Ledger, { filedUnder: under, memo, parts, payee, row }: Extract<LedgerCommand, { kind: "fileRow" }>): Decision => {
@@ -741,6 +751,7 @@ export const decide = (ledger: Ledger, command: LedgerCommand): Decision =>
       freeSettled: (c) => decideFreeSettled(ledger, c),
       settleAgain: (c) => decideSettleAgain(ledger, c),
       setKnownBalance: (c) => decideSetKnownBalance(ledger, c),
+      orderDay: (c) => decideOrderDay(ledger, c),
       moveAccount: (c) => decideMoveAccount(ledger, c),
       describeAccount: (c) => decideDescribeAccount(ledger, c),
       removeAccount: (c) => decideRemoveAccount(ledger, c),

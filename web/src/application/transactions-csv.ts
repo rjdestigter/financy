@@ -1,5 +1,5 @@
 import type { Household } from "../contexts/household/index.ts"
-import { categoryPath, register, type RegisterRow } from "../contexts/ledger/index.ts"
+import { categoryPath, inDayOrder, register, type RegisterRow } from "../contexts/ledger/index.ts"
 import { type Cents, type Day, Days } from "../shared-kernel/index.ts"
 
 /*
@@ -24,7 +24,7 @@ const yes = (is: boolean): string => (is ? "Yes" : "No")
 
 const inOrder = (h: Household): ReadonlyArray<RegisterRow> => {
   const at = new Map(h.ledger.accounts.map((a, i) => [a.id, i])), place = (r: RegisterRow): number => at.get(r.account) ?? Infinity
-  return register(h.ledger).toSorted((a, b) => a.day - b.day || (a.account === b.account ? 0 : place(a) - place(b)))
+  return inDayOrder(register(h.ledger)).toSorted((a, b) => a.day - b.day || (a.account === b.account ? 0 : place(a) - place(b)))
 }
 
 export const transactionsCsv = (h: Household): { readonly text: string; readonly transactions: number } => {

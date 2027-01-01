@@ -92,7 +92,8 @@ describe("what the window shows of an account", () => {
     const inSidebar = groupsToday(household, day).flatMap((g) => g.accounts).find((a) => a.account.id === chequing.id)!.balance
     const dueToday = comingUp.filter((c) => c.item.day === day)
     expect(dueToday.length).toBeGreaterThan(0)
-    expect([inSidebar, ...dueToday.map((c) => c.balance)]).toEqual(Array(dueToday.length + 1).fill(balance))
+    // They go on one by one from what's recorded, to that figure.
+    expect([inSidebar, dueToday.at(-1)!.balance]).toEqual([balance, balance])
     expect(balance).not.toBe(balancesOn(household.ledger, day).get(chequing.id))
   })
   it("a job with no gross pay yet is said, not left out without a word", () => {
