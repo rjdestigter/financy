@@ -1,7 +1,7 @@
 import { useMemo } from "react"
 import { Button } from "react-aria-components"
 import { activitySince, incomeYears, investmentIncome, investmentReport, type InvestmentReport, type PerformanceRow } from "../application/investments/report.ts"
-import { aLot, byAccountSays, feesSay, gainSays, inOnePlaceSays, percent, returnSays, untaxedSays, untoldSays, wholeMoney, withoutHistorySays } from "../application/investments/words.ts"
+import { aLot, byAccountSays, feesSay, gainSays, inOnePlaceSays, percent, returnSays, untaxedSays, untoldSays, wholeMoney, withoutHistorySays, splitWords, typedWords } from "../application/investments/words.ts"
 import { howLongAgo } from "../application/relative-day.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { cashKind, groupKind, managedKind, type Performance, type PeriodReturn, shareOf, weeksOf } from "../contexts/investments/index.ts"
@@ -9,8 +9,9 @@ import { type Cents, type Day, Days, Money } from "../shared-kernel/index.ts"
 import { ContributionRoom } from "./contribution-room.tsx"
 import { Info } from "./icons.tsx"
 import { IncomeChart, ValueChart } from "./investment-charts.tsx"
-import { CostsSection } from "./investment-costs.tsx"
-import { MadeOfSection } from "./investment-made-of.tsx"
+import { Fold, goToPart } from "./fold.tsx"
+import { CostsSection, TypedCosts } from "./investment-costs.tsx"
+import { MadeOfSection, TypedSplits } from "./investment-made-of.tsx"
 import { Missing, Section } from "./investment-parts.tsx"
 import { PlanSection } from "./investment-plan.tsx"
 import { MoneyText } from "./money.tsx"
@@ -164,6 +165,11 @@ const HoldingsSection = ({ holdings: { cash, each, group, managed, mix, total },
 
 export const InvestmentsScreen = ({ household, onOpenPlan, session, today }: Of & { readonly onOpenPlan: () => void }) => {
   const { dayOf } = useServices(), report = useMemo(() => investmentReport(household, today, dayOf), [household, today, dayOf]), openSettings = useOpenSettings()
+  const [isTyping, setIsTyping] = useKept("investments.typing", false), { toType: costs } = report?.costs ?? { toType: [] }, { toType: splits } = report?.madeOf ?? { toType: [] }
+  const typeThem = () => {
+    setIsTyping(true)
+    goToPart("you-type")
+  }
   return (
     <div className="investments">
       <h1>Investments</h1>
@@ -178,13 +184,22 @@ export const InvestmentsScreen = ({ household, onOpenPlan, session, today }: Of 
           {report.whole && <Figures household={household} today={today} whole={report.whole} />}
           {report.untold.length > 0 && <p className="hint">{untoldSays(report.untold)}</p>}
           <OverTime history={report.history} withoutHistory={report.withoutHistory} today={today} />
-          <PlanSection household={household} report={report} today={today} onOpenPlan={onOpenPlan} />
-          <MadeOfSection madeOf={report.madeOf} household={household} session={session} today={today} />
-          <CostsSection costs={report.costs} household={household} session={session} today={today} />
           <ByAccount rows={report.rows} today={today} />
+          <HoldingsSection household={household} holdings={report.holdings} inOnePlace={report.inOnePlace} />
+          <PlanSection household={household} report={report} today={today} onOpenPlan={onOpenPlan} />
+          <MadeOfSection madeOf={report.madeOf} onType={typeThem} />
+          <CostsSection costs={report.costs} onType={typeThem} />
           <PaidAndCharged household={household} today={today} />
           <ContributionRoom household={household} session={session} today={today} />
-          <HoldingsSection household={household} holdings={report.holdings} inOnePlace={report.inOnePlace} />
+          {costs.length + splits.length > 0 && (
+            <Fold
+              id="you-type" title="Fund figures you type" isOpen={isTyping} onToggle={setIsTyping}
+              says={[...(costs.length > 0 ? [typedWords("Costs", costs.map(({ name, typed }) => ({ name, is: typed && percent(typed.rate, 2) })))] : []), ...(splits.length > 0 ? [typedWords("Stocks and bonds", splits.map(({ aim, name, typed }) => ({ name, is: typed ? splitWords(typed) : aim && `aims for ${splitWords(aim)}` })))] : [])].join(" · ")}
+            >
+              <TypedCosts toType={costs} household={household} session={session} today={today} />
+              <TypedSplits toType={splits} household={household} session={session} today={today} />
+            </Fold>
+          )}
         </>
       )}
     </div>

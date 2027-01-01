@@ -1,6 +1,7 @@
+import { Button } from "react-aria-components"
 import { type CostToType, setCost } from "../application/investments/costs.ts"
 import type { CostRow, InvestmentReport } from "../application/investments/report.ts"
-import { atLeast, costsMean, costsSay, percent, wholeMoney } from "../application/investments/words.ts"
+import { atLeast, costsAre, costsMean, costsSay, percent, wholeMoney } from "../application/investments/words.ts"
 import type { Household } from "../contexts/household/index.ts"
 import { mostCost } from "../contexts/investments/index.ts"
 import { type Day, Days } from "../shared-kernel/index.ts"
@@ -27,7 +28,16 @@ const Typed = ({ household, of, session, today }: { readonly household: Househol
   </div>
 )
 
-export const CostsSection = ({ costs: { each, isAtLeast, rate, toType, yearly }, household, session, today }: Pick<InvestmentReport, "costs"> & { readonly household: Household; readonly session: Session; readonly today: Day }) => each.length === 0 ? null : (
+/** The costs someone types. */
+export const TypedCosts = ({ household, session, toType, today }: { readonly household: Household; readonly session: Session; readonly today: Day; readonly toType: ReadonlyArray<CostToType> }) => toType.length === 0 ? null : (
+  <>
+    <h3>What funds cost</h3>
+    <p className="hint">{costsAre}</p>
+    <div className="fund-costs" role="group" aria-label="Costs you type">{toType.map((t) => <Typed key={`${t.of} ${t.id}`} of={t} household={household} session={session} today={today} />)}</div>
+  </>
+)
+
+export const CostsSection = ({ costs: { each, isAtLeast, rate, toType, yearly }, onType }: Pick<InvestmentReport, "costs"> & { readonly onType: () => void }) => each.length === 0 ? null : (
   <Section id="costs" title="What it costs" says={costsSay}>
     <div className="wide-table" tabIndex={0} role="region" aria-labelledby="costs">
       <table className="invested">
@@ -49,7 +59,6 @@ export const CostsSection = ({ costs: { each, isAtLeast, rate, toType, yearly },
         </tbody>
       </table>
     </div>
-    <p className="hint">{costsMean}</p>
-    {toType.length > 0 && <div className="fund-costs" role="group" aria-label="Costs you type">{toType.map((t) => <Typed key={`${t.of} ${t.id}`} of={t} household={household} session={session} today={today} />)}</div>}
+    <p className="hint">{costsMean}{toType.length > 0 && <> <Button className="link" onPress={onType}>Type the funds' costs</Button></>}</p>
   </Section>
 )

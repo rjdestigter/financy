@@ -98,3 +98,24 @@ test("without a plan, one is started from what's there", async ({ page }) => {
   await page.getByRole("button", { name: "Start My Plan" }).click()
   await expect(answer(page)).toHaveText(/^Your money (lasts past|runs out at) \d+$/, { timeout: 30_000 })
 })
+
+test("the answer says what it assumes, and that's changed from there in one step", async ({ page }) => {
+  await open(page)
+  const assumed = page.getByRole("region", { name: "Assumptions" }), planTo = page.getByRole("spinbutton", { name: "Plan to" })
+  await expect(page.locator(".assumed")).toContainText("Assumes: Plan to 92 · 2.1% inflation · CPP from 65, estimated from your pay · OAS from 67", { timeout: 30_000 })
+  await expect(assumed).toContainText("Plan to 92")
+  await expect(page.getByText("Date of birth")).not.toBeVisible()
+  // What every figure on the screen is, isn't folded away with it.
+  await expect(page.locator(".notice-of-estimates")).toBeVisible()
+  await page.locator(".assumed").getByRole("button", { name: "Change" }).click()
+  await expect(assumed.getByRole("button", { name: "Assumptions", exact: true })).toBeFocused()
+  await expect(planTo).toBeInViewport()
+  await page.getByRole("button", { name: "Plan to: one more" }).click()
+  await expect(page.locator(".assumed")).toContainText("Plan to 93")
+  await expect(trial(page)).toBeVisible()
+  // Any part is a press away, from anywhere on the screen.
+  await page.getByRole("navigation", { name: "On this screen" }).getByRole("button", { name: "Year by year" }).click()
+  const there = page.getByRole("heading", { name: "What this does, year by year" })
+  await expect(there).toBeFocused()
+  await expect(there).toBeInViewport({ ratio: 1 })
+})
