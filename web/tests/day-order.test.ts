@@ -87,6 +87,11 @@ describe("a statement that comes in", () => {
     const after = bring(h, a, csv("2026-12-09,MILK,-3.00", "2026-12-10,GROCER,-20.00", "2026-12-10,GAS,-30.00", "2026-12-10,RENT,-500.00"))
     expect(names(after, a)).toEqual(["MILK", "Coffee", "GROCER", "GAS", "RENT", "Lunch"])
   })
+  it("keeps what someone put first, or last, where it is when the bank hasn't shown it", () => {
+    const a = chequing(), start = home([a], [banked(a, -20, "Grocer"), typed(a, -30, "Gas"), typed(a, -500, "Rent")]), file = csv("2026-12-10,BAKER,-7.00", "2026-12-10,GAS,-30.00", "2026-12-11,MILK,-3.00")
+    expect(names(bring(move(start, a, "Rent", "Grocer").h, a, file), a)).toEqual(["Rent", "Grocer", "BAKER", "GAS", "MILK"])
+    expect(names(bring(move(start, a, "Gas", "Grocer").h, a, file), a)).toEqual(["Grocer", "BAKER", "GAS", "Rent", "MILK"])
+  })
   it("leaves a day alone where nothing it brings was here", () => {
     const a = chequing(), h = move(home([a], [banked(a, -5, "Coffee"), typed(a, -8, "Lunch"), banked(a, -6, "Tea")]), a, "Lunch", -1).h
     expect(names(h, a)).toEqual(["Coffee", "Lunch", "Tea"])

@@ -26,7 +26,7 @@ const byDay = (h: Household) => Map.groupBy(inDayOrder(register(h.ledger)), (r) 
 /**
  * What a file brought in, in the file's order: after what a statement showed of that day before, and before what none has.
  * One that was recorded already, or is the other side of a transfer that was here, would be where that was otherwise. Only
- * days where that differs are put in order, so what someone put in place elsewhere stays.
+ * days where that differs are put in order, and what someone put in place that no statement has shown stays where it is.
  */
 export const inFileOrder = (before: Household, after: Household, file: ReadonlyArray<{ readonly account: AccountId; readonly fingerprint: string }>): ReadonlyArray<HouseholdCommand> => {
   const at = new Map(file.map((f, i) => [`${f.account}|${f.fingerprint}`, i])), was = byDay(before)
@@ -34,9 +34,11 @@ export const inFileOrder = (before: Household, after: Household, file: ReadonlyA
     const shown = new Map((was.get(key) ?? []).filter((r) => isImported(r.posting)).map((r, i) => [r.row, i]))
     const turn = (r: RegisterRow): number => shown.get(r.row) ?? shown.size + (at.get(`${r.account}|${r.posting.bank?.fingerprint}`) ?? file.length)
     const seen = rows.filter((r) => isImported(r.posting)), sorted = seen.toSorted((a, b) => turn(a) - turn(b)), [first] = rows
+    const isPut = ({ day, posting }: RegisterRow): boolean => !isImported(posting) && posting.place?.day === day
+    const others = [...sorted, ...rows.filter((r) => !isImported(r.posting) && !isPut(r))].values()
     return !first || sorted.every((r, i) => r === seen[i]) ? [] : [{
       domain: "ledger",
-      command: { kind: "orderDay", account: first.account, day: first.day, rows: [...sorted, ...rows.filter((r) => !isImported(r.posting))].map((r) => r.row) }
+      command: { kind: "orderDay", account: first.account, day: first.day, rows: rows.map((r) => (isPut(r) ? r : others.next().value!).row) }
     }]
   })
 }
