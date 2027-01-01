@@ -14,9 +14,9 @@ export interface Filed {
 
 const ofPayee = 3, inAll = 4, lately = 90
 
-/** By how often, and then the latest. Rows come oldest first. */
+/** By how often, and then the latest. */
 const mostUsed = (rows: ReadonlyArray<RegisterRow>): ReadonlyArray<CategoryId> => {
-  const used = rows.flatMap((r) => [...new Set(r.parts.flatMap((p) => p.category ?? []))]), latest = new Map(used.map((c, i) => [c, i]))
+  const used = rows.toSorted((a, b) => Days.daysBetween(b.day, a.day)).flatMap((r) => [...new Set(r.parts.flatMap((p) => p.category ?? []))]), latest = new Map(used.map((c, i) => [c, i]))
   return [...Map.groupBy(used, (c) => c)].toSorted(([a, x], [b, y]) => y.length - x.length || latest.get(b)! - latest.get(a)!).map(([c]) => c)
 }
 

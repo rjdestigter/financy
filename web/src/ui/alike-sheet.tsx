@@ -13,8 +13,8 @@ import { type Session, useServices } from "./services.ts"
 /** The rest of a payee, after one of its transactions was filed somewhere else. Nothing changes until it's said which. */
 export const AlikeSheet = ({ alike, household, onClose, onDone, session }: {
   readonly alike: Alike; readonly household: Household; readonly session: Session; readonly onClose: () => void
-  /** What it said, so it isn't offered once more for the ones left out. */
-  readonly onDone: (says: string) => void
+  /** What was told of it, with what followed from it, so it isn't offered once more for the ones left out. */
+  readonly onDone: (told: string | undefined) => void
 }) => {
   const { fresh } = useServices(), { category, next, others, payee } = alike, [kept, setKept] = useState<ReadonlySet<RowId>>(new Set()), [always, setAlways] = useState(others.length === 0)
   const path = categoryPath(household.ledger.categories), to = path(category), from = others[0]?.category, count = others.length - kept.size
@@ -27,7 +27,7 @@ export const AlikeSheet = ({ alike, household, onClose, onDone, session }: {
       onSave={() => {
         const dealt = fileAlike(household, alike, new Set(others.map((r) => r.row).filter((r) => !kept.has(r))), always && next === "ifAsked", fresh())
         dealNow(session, dealt)
-        if (Result.isSuccess(dealt)) onDone(dealt.success.says)
+        if (Result.isSuccess(dealt)) onDone(session.getSnapshot().context.told?.step.of)
         onClose()
       }}
     >

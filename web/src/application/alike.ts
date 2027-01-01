@@ -1,4 +1,4 @@
-import { Result } from "effect"
+import { Equal, Result } from "effect"
 import { change, type Household, type HouseholdCommand } from "../contexts/household/index.ts"
 import { bankWords, fromNowOn } from "../contexts/importing/index.ts"
 import { filedAs, register, type RegisterRow, waits } from "../contexts/ledger/index.ts"
@@ -27,7 +27,8 @@ export interface Alike {
   readonly next: "already" | "ifAsked" | "unknown"
 }
 
-const isPlain = (r: RegisterRow): boolean => !r.isMove && r.parts.every((p) => !p.line)
+/** In one category as a whole: one that's split between several says more than where its payee goes. */
+const isPlain = (r: RegisterRow): boolean => !r.isMove && r.parts.every((p) => !p.line && p.category === r.category)
 const samePayee = (a: Pick<RegisterRow, "payee">, b: Pick<RegisterRow, "payee">): boolean => fold(a.payee.trim()) === fold(b.payee.trim())
 /** Still one of the payee's, and still where the first one was. */
 const isOther = (r: RegisterRow, { from, payee }: Pick<Alike, "from" | "payee">): boolean => isPlain(r) && r.category === from && samePayee(r, { payee })
@@ -59,9 +60,9 @@ export const offerWords = ({ others, payee }: Alike): string =>
 
 /** Files the ones picked where the first went, and with `always` the ones to come as well. One change, undone as one. */
 export const fileAlike = (h: Household, alike: Alike, picked: ReadonlySet<RowId>, always: boolean, { id }: Fresh): Dealing => {
-  const { category, payee, row, words } = alike, rows = register(h.ledger), { payeeRules } = h.importing
+  const { category, payee, row, words } = alike, rows = register(h.ledger), { payeeRules } = h.importing, shown = new Map(alike.others.map((r) => [r.row, r]))
   // An assistant or a sync may have changed some while the list was open. Those stay as they are now.
-  const those = rows.filter((r) => picked.has(r.row) && isOther(r, alike)), gone = picked.size - those.length, waiting = those.filter(waits), first = rows.find((r) => r.row === row)
+  const those = rows.filter((r) => picked.has(r.row) && Equal.equals(r, shown.get(r.row))), gone = picked.size - those.length, waiting = those.filter(waits), first = rows.find((r) => r.row === row)
   const ruling = always && first ? fromNowOn(payeeRules, first, words, category, id()) : undefined
   const commands: ReadonlyArray<HouseholdCommand> = [
     ...(waiting.length > 0 ? [{ domain: "ledger", command: { kind: "reviewRows", rows: waiting.map((r) => r.row), choice: { kind: "category", category } } } as const] : []),
@@ -70,6 +71,7 @@ export const fileAlike = (h: Household, alike: Alike, picked: ReadonlySet<RowId>
   ]
   if (commands.length === 0) return refuse("They changed in the meantime, so nothing was filed.")
   const name = nameOf(h, category), rules = Result.isSuccess(change(h, together(commands))) && always && ruling !== undefined
-  return doing(h, together(commands), those.length === 0 ? `${payee} will go to ${name} from now on.`
-    : `Filed ${those.length} more from ${payee} as ${name}.${gone > 0 ? ` ${gone} changed in the meantime and ${gone === 1 ? "stays as it is" : "stay as they are"}.` : ""}${rules ? " The ones to come go there too." : ""}`)
+  const left = gone > 0 ? ` ${gone} changed in the meantime and ${gone === 1 ? "stays as it is" : "stay as they are"}.` : ""
+  return doing(h, together(commands), those.length === 0 ? `${payee} will go to ${name} from now on.${left}`
+    : `Filed ${those.length} more from ${payee} as ${name}.${left}${rules ? " The ones to come go there too." : ""}`)
 }

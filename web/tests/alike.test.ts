@@ -43,6 +43,15 @@ describe("the others like one that was filed", () => {
     expect([at(done, moved!.row).category, ...rest.map((r) => at(done, r.row).category)]).toEqual([elsewhere, ...rest.map(() => to)])
     expect(Result.getOrThrow(dealt).says).toContain("1 changed in the meantime and stays as it is.")
     expect(Result.isFailure(fileAlike(since, alike, new Set([moved!.row]), false, fresh()))).toBe(true)
+    expect(Result.getOrThrow(fileAlike(since, alike, new Set([moved!.row]), true, fresh())).says).toBe(`${last.payee} will go to Gifts & donations from now on. 1 changed in the meantime and stays as it is.`)
+    // So does one that got a note, though it's where it was.
+    const noted = Result.getOrThrow(change(filed, { domain: "ledger", command: { kind: "fileRow", row: moved!.row, payee: moved!.payee, memo: "for the office", parts: moved!.parts } }))
+    expect(at(does(noted, fileAlike(noted, alike, all, false, fresh())), moved!.row)).toMatchObject({ category: last.category, memo: "for the office" })
+  })
+  it("leave out one that's split between categories", () => {
+    const other = all[0]!, half = Math.trunc(other.amount / 2) as Cents, parts = [{ amount: half, category: last.category! }, { amount: (other.amount - half) as Cents, category: called(h, "Groceries") }]
+    const split = Result.getOrThrow(change(h, { domain: "ledger", command: { kind: "fileRow", row: other.row, payee: other.payee, memo: other.memo, parts } }))
+    expect(alikeAfter(split, does(split, fileUnder(split, last.row, to, fresh(), { learns: false })))!.others.map((r) => r.row)).not.toContain(other.row)
   })
   it("go by what the bank calls it, not by a name that was typed along with it", () => {
     const old = { ...h, ledger: { ...h.ledger, entries: h.ledger.entries.map((e) => (e.kind === "recorded" ? { ...e, memo: "", postings: e.postings.map((p) => (p.to === "account" ? { ...p, bank: { fingerprint: `f${e.id}` } } as typeof p : p)) } : e)) } }
@@ -65,6 +74,12 @@ describe("the others like one that was filed", () => {
       expect(after.find((r) => r.renameTo)?.renameTo).toBe(payeeRules.some((r) => "renameTo" in r) ? "Shop" : undefined)
     }
   })
+  it("keep the name that's given now when a rule for them goes first", () => {
+    const wide = { id: "r1" as PartId, contains: [last.payee.slice(0, 4)], isTransfer: false, categoryID: last.category!, renameTo: "Shop" }, exact = { id: "r2" as PartId, contains: [last.payee.toLowerCase()], whole: true, isTransfer: false, renameTo: "Old nickname" }
+    const ruled = { ...h, importing: { ...h.importing, payeeRules: [wide, exact] } }, filed = does(ruled, fileUnder(ruled, last.row, to, fresh(), { learns: false }))
+    const done = does(filed, fileAlike(filed, alikeAfter(ruled, filed)!, new Set(), true, fresh())), by = byRules(done.importing.payeeRules, last.payee, last.account)
+    expect([by.filedBy?.categoryID, by.name]).toEqual([to, "Shop"])
+  })
   it("aren't offered for a merged category, for a change that files nothing, or once there are none left", () => {
     const merged = Result.getOrThrow(change(h, { domain: "ledger", command: { kind: "mergeCategory", category: last.category!, into: to } }))
     expect([alikeAfter(h, merged), alikeAfter(h, h)]).toEqual([undefined, undefined])
@@ -82,6 +97,8 @@ describe("the likely categories", () => {
     expect(usualCategories(h, last, today)).not.toContain(last.category)
     const put = { ...h, ledger: { ...h.ledger, categories: h.ledger.categories.map((c) => (c.id === last.category ? { ...c, archived: true } : c)) } }
     expect(usualCategories(put, { payee: last.payee, amount: last.amount }, today)).not.toContain(last.category)
+    // The latest is by its day, not by when it was recorded.
+    expect(usualCategories({ ...h, ledger: { ...h.ledger, entries: h.ledger.entries.toReversed() } }, { payee: "", amount: last.amount }, today)).toEqual(usualCategories(h, { payee: "", amount: last.amount }, today))
     expect(usualCategories(h, { payee: "", amount: 1 as Cents }, today)).not.toContain(called(h, "Groceries"))
   })
 })
