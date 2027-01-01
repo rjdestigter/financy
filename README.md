@@ -19,21 +19,23 @@ and the CRA's figures, or with a professional, before you act on it.
 - **Cash flow**: every account's balance forecast day by day, from your scheduled bills, pay and transfers and
   your budget, with a warning when an account is heading below the level you set.
 - **Statements**: import the files your bank offers for download (OFX, QFX or CSV). Financy skips what it already
-  has, files transactions by payee, and matches them to what was scheduled.
+  has, files transactions by payee, and matches them to what was scheduled. What it can't file waits in a list to review.
 - **Scheduled items**: pay, bills, transfers and one-time items. Dates move off weekends and your province's
   holidays the way banks and payroll move them.
 - **Budget**: what's yours to spend once bills and savings are taken care of, how it's pacing, and pots for the
   costs that come once or twice a year. The forecast spends your plan, so changing it moves your balances.
+- **Where it went**: what came in and went out in any period, by category or by payee, next to an earlier one.
 - **Bills**: utility bills line by line, with an estimate of the next one from your own usage and prices.
 - **Pay**: each pay statement, forecast pays with CPP, EI and income tax worked out the CRA's way, and the year's
   tax against what's been withheld.
 - **Mortgage**: the schedule, each payment split into interest, principal and property tax, and what extra
   payments would save.
-- **Investments**: what each account is worth, and returns and holdings for Wealthsimple accounts once you sign
-  in.
+- **Investments**: what each account is worth, and returns, costs, holdings and this year's TFSA and RRSP
+  room for Wealthsimple accounts once you sign in.
 - **Plan**: one forecast of all your money through retirement, for you or you and a partner, with CPP, OAS, GIS,
   pensions, tax and a home sale.
 - **Receipts and items**: what you buy, with a price history for each item.
+- **Activity**: every change to your finances, who made it, and what was there before.
 
 ## Where it works
 
@@ -43,18 +45,19 @@ Pick your province or territory when you set up, or later in Settings.
 |---|---|
 | Accounts, statements, scheduled items, budget, bills, cash flow | Every province and territory |
 | Holidays, and the dates pay and payments move to | Every province and territory |
-| Pay and income tax | Every province and territory but Quebec |
+| Pay: CPP or QPP, and EI | Every province and territory. QPIP is taken from your pay statements |
+| Income tax on pay | Every province and territory but Quebec |
 | Tax in retirement | Every province and territory but Quebec, with each one's age and pension income amounts |
 | GIS | Everywhere |
 | The province's own benefit for seniors with low income | Alberta, Ontario and Saskatchewan |
-| Quebec's own tax return, QPP and QPIP | Not built |
+| Quebec's own income tax, working out QPIP, and QPP in the retirement plan | Not built |
 
 A partner can be added to the retirement plan, with their own CPP, OAS, pensions and tax return, and pension income
-split between you. Not built: TFSA or RRSP contribution room.
+split between you. The plan doesn't check TFSA or RRSP contribution room; Investments shows this year's.
 
 ## Get it
 
-**Download.** Each release after 0.7 has a file for Mac, Windows and Linux on the
+**Download.** Every release from 0.8 on has a file for Mac, Windows and Linux on the
 [Releases page](../../releases): get the one whose name starts with `Financy-Desktop`. None is signed with a bought
 certificate, so your computer asks before it opens one;
 [Getting started](https://rjdestigter.github.io/financy/getting-started/#install-financy) says what to choose. A release
@@ -120,7 +123,7 @@ a mortgage statement or a photo of a receipt, and add it for you. Each thing it 
   the site, and documents aren't kept.
 - Settings › Privacy and data shows where the file is, keeps it in another folder if you like, such as one that Google
   Drive keeps in step, and saves a copy. That copy is the household alone, without the documents. To back up everything,
-  copy the app's whole folder, and the file too when you keep it in another one.
+  copy the app's `household` and `activity` folders, and the file too when you keep it in another one.
 - Financy doesn't connect to a bank. You download statements and import them.
 - The one exception is Wealthsimple, if you choose to sign in under Settings: Financy then reads your account
   values, holdings and activity, read-only. It uses the same private interface Wealthsimple's website does, which isn't an

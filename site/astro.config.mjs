@@ -34,6 +34,7 @@ export default defineConfig({
 								'calendar',
 								'scheduled',
 								'budget',
+								'sidebar',
 							],
 						},
 						'bills-and-pay',

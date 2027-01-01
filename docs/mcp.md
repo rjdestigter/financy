@@ -279,5 +279,5 @@ renewal letter or the mortgage's page on the bank's website.
 
 `add_pay_statement` takes one pay statement from any province or territory, in English or French. Earnings less deductions must
 equal the net pay. The first one links the pay to the scheduled income whose name is in the employer's, or the one named in
-`deposit`. The answer says whether the pay calculator agrees with the statement and what the next pay should be. Quebec's own
-income tax isn't built, so a Quebec statement is compared with nothing, and the answer says so.
+`deposit`. The answer says whether the pay calculator agrees with the statement and what the next pay should be. For a
+Quebec statement only QPP and EI are compared: Quebec's own income tax and QPIP aren't worked out, and the answer says so.

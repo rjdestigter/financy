@@ -54,7 +54,7 @@ Click **Set up another bill**. It gives another scheduled bill a breakdown of it
 Your pay statement (pay stub) shows what you earned, and what was taken off before the pay reached you. The amounts
 taken off are your *deductions*.
 
-- Forecast pays, with CPP, EI and income tax worked out the CRA's way.
+- Forecast pays, with CPP (QPP in Quebec), EI and income tax worked out the CRA's way.
 - The year's tax, set against what's been withheld.
 - Your job's last day, yearly raises, and RRSP contributions taken from pay.
 
@@ -69,8 +69,8 @@ taken off are your *deductions*.
 | CRA | Canada Revenue Agency: the government's tax office. Its rules set how these amounts are worked out. |
 | RRSP | Registered Retirement Savings Plan: a retirement savings account that lowers your tax now |
 
-<Aside type="note" title="Quebec's pay rules aren't built yet">
-	Pay and income tax follow your own province's or territory's rules, except Quebec's. There, the Pay screen uses Alberta's rules, and says so. See [Where it works](/financy/where-it-works/).
+<Aside type="note" title="Quebec's income tax isn't built yet">
+	Income tax follows your own province's or territory's rules, except Quebec's. There, the Pay screen uses Alberta's rules, and says so. QPP and EI do come off at Quebec's rates. See [Where it works](/financy/where-it-works/).
 </Aside>
 
 ## Items show what you buy and how its price changed
@@ -115,10 +115,52 @@ Then Financy matches each transaction to what was scheduled.
 	Transactions already in Financy are skipped.
 </Aside>
 
+### Let Financy pick up your downloads
+
+The desktop app can bring in bank files by itself, once you've saved them to your Downloads folder.
+
+<Steps>
+
+1. Open **Import**.
+2. Tick **Import bank files from Downloads when they match an account**. It's off until you do.
+3. Your computer may ask whether Financy can read the Downloads folder. Allow it.
+
+</Steps>
+
+A file that belongs to one of your accounts is then added for you. It stays in Downloads: Financy never moves or
+deletes it.
+
+### See which statements are out of date
+
+**Your accounts**, on Import, says how far each account's statements go. One that's due has an orange dot, there and in the
+sidebar. To go straight to your bank next time, right-click the account in the sidebar and choose **Add the
+download page…**. **Download from** then opens that page in your browser.
+
+### To review: check what an import brought in
+
+![The To review list on Import: three purchases that need a category, and one filed by a rule](../../assets/screens/to-review.jpg)
+
+After an import, **To review** at the top of Import lists what needs a look. Overview says how many there are.
+
+- **Without a category:** choose **File as…** for one, or **File all like this…** for every payee like it.
+- **Filed by your rules:** choose **Looks right**, or **Change…**.
+- **With a receipt of the same amount:** **Split with receipt** divides the purchase by what's on it.
+
+You can clear the list from the keyboard:
+
+| Key | What it does |
+| --- | --- |
+| Up and down arrows | Move through the list |
+| C | Choose a category |
+| R | Leave it as it is, or say a rule got it right |
+| S | Split with the receipt, when there is one |
+
 ### Rules file transactions by payee
 
 The *payee* is who you paid, like your grocery store. Rules put each payee's transactions in a category for you.
 
+- Picking a category for a payee makes a rule, so the next import files it the same way. To stop that, untick **Make a
+  rule when I pick a category for a payee**.
 - You can edit the rules.
 - You can add your own.
 - You can apply them again to what's uncategorized.
