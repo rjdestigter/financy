@@ -130,12 +130,14 @@ test("what just happened is clear of what Plan asks while something is tried out
   await page.getByRole("button", { name: "Find the Most I Can Spend" }).click()
   const trial = page.locator(".trial")
   await expect(trial).toBeVisible()
+  // As long as it gets when many changes are tried together.
+  await trial.locator("> div").evaluate((says) => says.append(" And one more change.".repeat(60)))
   for (const width of [1360, 900, 800]) {
     await page.setViewportSize({ width, height: 800 })
     for (const top of [300, 1_000_000]) {
       await page.locator(".window > main").evaluate((m, to) => m.scrollTo(0, to), top)
-      const [over, under] = [await banner(page).boundingBox(), await trial.boundingBox()]
-      expect(over!.y + over!.height, `at ${width}, scrolled to ${top}`).toBeLessThanOrEqual(under!.y)
+      const [above, says] = [await trial.boundingBox(), await banner(page).boundingBox()]
+      expect(above!.y + above!.height, `at ${width}, scrolled to ${top}`).toBeLessThanOrEqual(says!.y)
     }
   }
 })

@@ -335,8 +335,9 @@ main:focus { outline: none; }
 .window > main:has(> .banner:not(.asks)) > * { flex: none; }
 .window > main:has(> .banner:not(.asks)) > .page { width: 100%; }
 .window > main > .banner:not(.asks) { position: sticky; z-index: 5; bottom: 16px; width: min(560px, calc(100% - 48px)); max-height: 40vh; margin: auto auto 16px; overflow-y: auto; box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); }
-/* Clear of what Plan keeps there while something is tried out. */
-.window > main:has(.trial) > .banner:not(.asks) { bottom: 172px; }
+/* What Plan keeps there while something is tried out goes above it, however tall that gets. */
+.window > main:has(> .banner:not(.asks)) .trial { bottom: 88px; }
+.window > main:has(.trial) > .banner:not(.asks) { max-height: 64px; }
 .sheet .banner { position: sticky; bottom: 0; margin: 16px 0 0; box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); }
 .tip { padding: 4px 8px; border-radius: 6px; background: var(--ink); color: var(--bg); font-size: 12px; }
 .banner > svg { flex: none; margin-top: 2px; color: var(--acc); }
