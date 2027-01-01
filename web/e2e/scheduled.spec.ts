@@ -134,7 +134,7 @@ test("the toolbar stays in sight in a low window, whichever item is opened", asy
   for (const name of ["Netflix", "Prairie Ridge Engineering", "Monthly fee"]) {
     await item(page, name).click()
     await expect(field(page, "Name")).toHaveValue(name)
-    await expect(page.getByRole("button", { name: "Find a transaction" })).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole("button", { name: "Find", exact: true })).toBeInViewport({ ratio: 1 })
   }
 })
 

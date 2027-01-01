@@ -34,6 +34,8 @@ export interface CashFlowChoices {
   readonly from: Day
   readonly showsTransfers: boolean
   readonly filter: PastFilter
+  /** The first day of a month that was asked for, which is there also with nothing in it. */
+  readonly month?: Day | undefined
 }
 
 // ── What's shown ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -295,17 +297,22 @@ export const totalsOf = (rows: ReadonlyArray<CashFlowRow>): Totals => {
   }
 }
 
+/** What a filter keeps of every account's past, or of some days of it: the same as its list adds up to. */
+export const pastTotals = (h: Household, filter: PastFilter, during: { readonly first: Day; readonly last: Day } | undefined, today: Day): Totals =>
+  totalsOf(pastOf(h, { account: undefined, filter, from: Days.day(1900, 1, 1), showsTransfers: true, through: today }, today)
+    .filter((r) => !during || (r.day >= during.first && r.day <= during.last)))
+
 const startOfMonth = (d: Day): Day => {
   const { month, year } = Days.civil(d)
   return Days.day(year, month, 1)
 }
 
 const monthsOf = (
-  past: ReadonlyArray<PastRow>, ahead: ReadonlyArray<AheadRow>, today: Day, isFiltered: boolean, closing: (last: Day) => Cents | undefined
+  past: ReadonlyArray<PastRow>, ahead: ReadonlyArray<AheadRow>, today: Day, isFiltered: boolean, asked: Day | undefined, closing: (last: Day) => Cents | undefined
 ): ReadonlyArray<CashFlowMonth> => {
   const before = Map.groupBy(past, (r) => startOfMonth(r.day)), after = Map.groupBy(ahead, (r) => startOfMonth(r.day))
   const now = startOfMonth(today)
-  return [...new Set([...before.keys(), now, ...after.keys()])].toSorted((a, b) => a - b).map((start) => {
+  return [...new Set([...before.keys(), now, ...(asked === undefined ? [] : [asked]), ...after.keys()])].toSorted((a, b) => a - b).map((start) => {
     const rows = { past: before.get(start) ?? [], ahead: after.get(start) ?? [] }
     const narrowed = isFiltered && start <= now
     const { month, year } = Days.civil(start)
@@ -372,14 +379,14 @@ export const cashFlow = (h: Household, choices: CashFlowChoices, today: Day): Ca
   const older = first && { count: before.length, since: first.day }
   const shared = { account, older, isFiltered, categories: categoriesIn(h, account?.id, choices.filter.category) }
   if (!account) {
-    return { ...shared, stats: [], months: monthsOf(past, [], today, isFiltered, () => undefined), balance: undefined, notCounted: [], shortDays: [] }
+    return { ...shared, stats: [], months: monthsOf(past, [], today, isFiltered, choices.month, () => undefined), balance: undefined, notCounted: [], shortDays: [] }
   }
   const f = outlook(h, today), lines = statement(h.ledger, account.id)
   const low = isCash(account) ? lowPoint(f, account.id, choices.through - today, account.lowBalanceAlert) : undefined
   return {
     ...shared,
     stats: statsOf(f, account, choices, today, low, h.preferences.rateScenario),
-    months: monthsOf(past, aheadOf(h, f, account, choices, today), today, isFiltered, (last) =>
+    months: monthsOf(past, aheadOf(h, f, account, choices, today), today, isFiltered, choices.month, (last) =>
       last < today ? lines.findLast((l) => l.day <= last)?.balance : balanceAt(f, account.id, Days.earliest(last, choices.through))),
     balance: balanceAt(f, account.id, today),
     notCounted: notCounted(h),

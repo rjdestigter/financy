@@ -59,7 +59,8 @@ const runsWhen = ({ end, start }: Schedule, today: Day): string | undefined =>
   end.kind === "on" ? (start > today ? (Days.monthYear(start) === Days.monthYear(end.day) ? `In ${Days.monthYear(start)}` : `${Days.monthYear(start)} to ${Days.monthYear(end.day)}`) : `To ${Days.monthYear(end.day)}`)
     : start > today ? `From ${Days.monthYear(start)}` : undefined
 
-const summaryOf = (h: Household, item: ScheduledItem, today: Day): string => {
+/** "Monthly on the 1st · rises with inflation" */
+export const summaryOf = (h: Household, item: ScheduledItem, today: Day): string => {
   const { amount, amountVaries, flow, rises, schedule } = item, job = jobOf(h, item)
   const onCard = flow.kind !== "transfer" && findAccount(h.ledger, flow.account)?.kind === "creditCard"
   return [
