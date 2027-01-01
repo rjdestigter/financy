@@ -30,7 +30,7 @@ const named = <A>(all: ReadonlyArray<A>, words: ReadonlyArray<string>, nameOf: (
 }
 
 export const shortcuts = (h: Household, sought: ReadonlyArray<Sought>, today: Day): ReadonlyArray<Shortcut> => {
-  const asked = readAsked(sought), months = asked.filter((w) => w.isMonth), words = asked.filter((w) => !w.isMonth).flatMap((w) => w.text.split("-")).filter((w) => w !== "")
+  const asked = readAsked(sought), months = asked.filter((w) => w.isMonth), words = asked.filter((w) => !w.isMonth).map((w) => w.text).filter((w) => /[^-]/.test(w))
   // Two months at once are nowhere.
   if (asked.length === 0 || months.length > 1) return []
   const when = months[0]?.when, first = when?.year !== undefined && when.month !== undefined ? Days.day(when.year, when.month, 1) : undefined

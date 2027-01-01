@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises"
 import { expect, type Page, test } from "./support/test.ts"
 
 const open = async (page: Page) => {
@@ -139,4 +140,18 @@ test("a note that's half typed is saved by Back, and another household starts af
   await expect(title(page)).toHaveText("Cash flow")
   await expect(page.locator(".filtered")).toHaveCount(0)
   await expect(page.getByRole("textbox", { name: "Payee" })).toHaveValue("")
+})
+
+test("what causes a low early in a month is shown with all of the month before it", async ({ page }) => {
+  await page.goto("/?today=2027-01-03")
+  // A bill of January 4 that empties the account.
+  const sample = JSON.parse(await readFile("src/sample/household.json", "utf8")) as { readonly rules: ReadonlyArray<{ readonly name: string }> }
+  const theirs = { ...sample, rules: sample.rules.map((r) => (r.name === "Little Explorers Daycare" ? { ...r, amount: { fixed: { _0: 900000 } } } : r)) }
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Open a Financy file…" }).click()])
+  await chooser.setFiles({ name: "theirs.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(theirs)) })
+  await page.getByRole("button", { name: "See what causes it" }).click()
+  await expect(page.locator("tr.asked").last()).toContainText("Little Explorers Daycare")
+  // The last 30 days begin on December 4.
+  await expect(page.getByText("Showing from Oct 3, 2026.")).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Dec 2026/ })).toHaveAttribute("aria-expanded", "true")
 })

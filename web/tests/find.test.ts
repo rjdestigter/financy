@@ -155,6 +155,7 @@ describe("somewhere to go, from what's typed", () => {
     expect(ways("low-bal")[0]).toMatchObject({ to: { setting: "lowBalances" } })
     expect(ids("rewards")).toContain("account")
     expect([ways("where it's kept")[0]?.name, ways("where it’s kept")[0]?.name, ways("gas & parking")[0]?.name]).toEqual(["Where it's kept", "Where it's kept", expect.stringContaining("Gas & parking")])
+    expect([ids("g&p"), ids("f-g"), ids("where-s"), ways("gas/park")[0]?.name]).toEqual([[], [], [], expect.stringContaining("Gas & parking")])
     expect([ids(""), ids("zebra"), ids("b")]).toEqual([[], [], []])
   })
   it("a transaction is lit before a scheduled item of its name", () => {
