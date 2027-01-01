@@ -324,7 +324,9 @@ const kindsOfNew = [
   { id: "transferOnce", name: "One-Time Transfer Between Accounts", isOnce: true, isTransfer: true }
 ] as const
 
-export const ScheduledScreen = ({ household, onPick, picked, session, today }: ScreenProps & {
+export const ScheduledScreen = ({ household, onPick, picked, session, today, wasHere }: ScreenProps & {
+  /** It was open before, and is as far down as it was left. */
+  readonly wasHere: boolean
   /** The items picked. None picked yet shows the first, where there's room for it beside the list. */
   readonly picked: ReadonlyArray<ScheduledItemId>
   readonly onPick: (items: ReadonlyArray<ScheduledItemId>) => void
@@ -347,12 +349,17 @@ export const ScheduledScreen = ({ household, onPick, picked, session, today }: S
   const keys = [...ofList], isOfList = keys.length === marked.length && marked.every((i) => keys.includes(i.id))
 
   // Another item begins at its top, and is where the focus goes if what had it is gone.
-  const opened = chosen.map((i) => i.id).join()
+  const opened = chosen.map((i) => i.id).join(), comesBack = useRef(wasHere)
   useEffect(() => {
-    one.current?.scrollTo(0, 0)
-    // On a phone it's the whole page that scrolls.
-    if (isNarrow && opened !== "") one.current?.scrollIntoView({ block: "start" })
-    else if (isNarrow) scrollTo(0, wasAt.current)
+    // Back to it, it's as far down as it was left.
+    const isLeft = comesBack.current
+    comesBack.current = false
+    if (!isLeft) {
+      one.current?.scrollTo(0, 0)
+      // On a phone it's the whole page that scrolls.
+      if (isNarrow && opened !== "") one.current?.scrollIntoView({ block: "start" })
+      else if (isNarrow) scrollTo(0, wasAt.current)
+    }
     const soon = requestAnimationFrame(() => {
       if (opened !== "" && (document.activeElement === document.body || !document.activeElement?.checkVisibility())) one.current?.focus({ preventScroll: true })
     })

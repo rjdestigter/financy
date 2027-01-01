@@ -130,10 +130,11 @@ export const Window = ({ household, session, state }: {
   const services = useServices(), today = useToday(), { dayOf } = services
   /** Where the keyboard was before finding, to go back to when what was found is closed. */
   const before = useRef<Element>(null), page = useRef<HTMLElement>(null)
-  const places = usePlaces(page), { amend, place, visit } = places, { account: picked, page: screen, scheduled = [] } = place, settings = useSettingsAt(places)
+  const places = usePlaces(page, state.context.opened), { amend, place, visit } = places, { account: picked, page: screen, scheduled = [] } = place, settings = useSettingsAt(places)
   const looking = place.looking ?? { day: today, span: "day" }, kept = useMemo(() => new Map<string, unknown>(), [state.context.opened])
   /** Sent to the budget to build one. */
   const [builds, setBuilds] = useState(false)
+  if (builds && screen !== "budget") setBuilds(false)
   const [updating, setUpdating] = useState<AccountId>()
   useDownloads(session, services.downloads, household.preferences.importFromDownloads === true, state.context.opened)
   const wealthsimple = useWealthsimple(session, household)
@@ -172,7 +173,7 @@ export const Window = ({ household, session, state }: {
   const open = (to: Page) => {
     setBuilds(false)
     const last = places.lastOn(to)
-    visit(to === "settings" ? { page: to, group: settings.group } : to === "cashFlow" && last.account !== "all" ? { page: to } : last)
+    visit(to === "settings" ? { page: to, group: last.group ?? settings.group } : to === "cashFlow" && last.account !== "all" ? { page: to } : last)
   }
   const openSettings = settings.land
   const isDealing = finding !== undefined || sheet !== null
@@ -248,7 +249,7 @@ export const Window = ({ household, session, state }: {
         <OpenSettings value={openSettings}>
         <OpenPrivacy value={() => { open("privacy"); whenFocusIsLost(() => document.getElementById("privacy-title")) }}>
         <OpenScheduled value={openScheduled}>
-        <div className="page">
+        <div key={state.context.opened} className="page">
           {screen === "overview"
             ? over
               ? <OverviewScreen view={over} payday={payday} household={household} session={session} today={today} onOpenAccount={openAccount} onOpenDay={openDay} onReview={() => open("import")} freshness={statements} onImport={importing.onChoose} onPage={setPaging} onOpen={open} onBuild={() => { open("budget"); setBuilds(true) }} />
@@ -261,7 +262,7 @@ export const Window = ({ household, session, state }: {
               />
             )
             : screen === "scheduled"
-            ? <ScheduledScreen household={household} session={session} today={today} picked={scheduled} onPick={(scheduled) => amend({ page: "scheduled", scheduled })} />
+            ? <ScheduledScreen wasHere={places.wasHere} household={household} session={session} today={today} picked={scheduled} onPick={(scheduled) => amend({ page: "scheduled", scheduled })} />
             : screen === "budget"
             ? <BudgetScreen household={household} session={session} today={today} startsBuilding={builds} onEdit={onEdit} onOpen={open} onOpenAccount={openAccount} />
             : screen === "whereItWent"

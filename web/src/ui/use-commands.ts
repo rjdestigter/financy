@@ -11,7 +11,7 @@ const keyOf = ({ code, key }: KeyboardEvent): string => {
   return digit ?? (key > "\x7f" && letter ? letter : key).toLowerCase()
 }
 
-const isApple = /^(Mac|iP)/.test(navigator.platform)
+export const isApple = /^(Mac|iP)/.test(navigator.platform)
 /** Command on a Mac, where Control moves about in text, and Control on anything else. */
 export const isCommandKey = ({ ctrlKey, metaKey }: Pick<KeyboardEvent, "ctrlKey" | "metaKey">): boolean => (isApple ? metaKey && !ctrlKey : ctrlKey && !metaKey)
 

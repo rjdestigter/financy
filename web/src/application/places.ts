@@ -24,6 +24,8 @@ export interface Place {
 /** A place, and how many are behind it. */
 export interface Spot {
   readonly at: number
+  /** Which household that was opened it's of. */
+  readonly of?: number | undefined
   readonly place: Place
 }
 
@@ -42,7 +44,7 @@ export const spotFrom = (kept: unknown): Spot | undefined => {
   if (!isRecord(kept) || !isRecord(kept.place) || !Number.isSafeInteger(kept.at) || (kept.at as number) < 0 || !pages.includes(kept.place.page as string)) return undefined
   const { account, group, looking, page, scheduled } = kept.place
   return {
-    at: kept.at as number,
+    at: kept.at as number, ...(Number.isSafeInteger(kept.of) ? { of: kept.of as number } : {}),
     place: {
       page: page as Page,
       ...(typeof account === "string" ? { account: account as AccountId } : {}),

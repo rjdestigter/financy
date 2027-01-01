@@ -661,7 +661,7 @@ main:focus { outline: none; }
   .sidebar-over .place { padding-right: 40px; }
   .sidebar-over .place-menu { right: 0; padding: 12px; }
   .window > main { overflow: visible; }
-  .filtered { position: static; }
+  .filtered ~ div .flow .month { position: static; }
   .flow .month th, .filtered ~ div .flow .month th { top: 0; }
   :root:has(.window > main > .banner:not(.asks)) { scroll-padding-bottom: 96px; }
   .window > main:has(> .banner:not(.asks)) { min-height: 100dvh; }

@@ -330,8 +330,11 @@ export const CashFlowScreen = ({ account, onOpen, onOpenDay, onPickAccount, onUp
           {view.isFiltered && <Button className="link" onPress={() => setFilter(noFilter)}>Clear filters</Button>}
         </p>
       )}
-      {view.isFiltered && (
-        <p className="filtered"><span>Filtered to what's {filterWords(filter, view.categories)}. What's coming isn't filtered.</span> <Button className="link" onPress={() => setFilter(noFilter)}>Show everything</Button></p>
+      {(view.isFiltered || !showsTransfers) && (
+        <p className="filtered">
+          <span>{view.isFiltered && <>Filtered to what's {filterWords(filter, view.categories)}. What's coming isn't filtered.</>}{!showsTransfers && " Transfers are hidden."}</span>{" "}
+          <Button className="link" onPress={() => { setFilter(noFilter); setShowsTransfers(true) }}>Show everything</Button>
+        </p>
       )}
       <div ref={list}>
         <table className="register flow" aria-label="What happened, and what's coming">
