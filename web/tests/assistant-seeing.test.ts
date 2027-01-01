@@ -135,14 +135,23 @@ describe("the other screens", () => {
     expect(said({ amount: 0 }).text).toContain("more than zero")
     expect(said({ account: "TFSA" }).text).toBe("They don't trade in an account called TFSA themselves. It can be RRSP.")
     expect(said({ paid_from: "Nowhere" }).text).toContain("Everyday Chequing")
-    expect(said({ action: "sell" }).text).toBe("They don't hold SHOP.")
+    expect(said({ action: "sell" }).text).toBe("They don't hold SHOP in RRSP.")
     for (const more of [{ kind: undefined }, { amount: 0 }, { account: "TFSA" }]) expect(said(more).ok).toBe(false)
     const link = h.investments.wealthsimple!, t = { ...link.holdings![0]!, symbol: "T" }
     const two = { ...h, investments: { ...h.investments, wealthsimple: { ...link, holdings: [{ ...t, securityID: "a", name: "TELUS Corp" }, { ...t, securityID: "b", name: "AT&T Inc", currency: "USD" }] } } }
     expect(call(two, "check_trade", { action: "sell", symbol: "T", amount: 100 }).text).toContain("TELUS Corp (CAD) or AT&T Inc (USD)")
     const alike = { ...two, investments: { ...two.investments, wealthsimple: { ...link, holdings: two.investments.wealthsimple.holdings.map((x) => ({ ...x, currency: "CAD" })) } } }
     expect(call(alike, "check_trade", { action: "sell", symbol: "T", amount: 100 }).text).toContain("can't tell them apart")
+    expect(call(alike, "check_trade", { ...ask, symbol: "T", currency: "USD" }).ok).toBe(false)
     expect(shown(two, "check_trade", { action: "sell", symbol: "T", currency: "USD", amount: 100 }).idea.name).toBe("AT&T Inc")
+  })
+  it("sells what's held in that account, in the currency it's held in there", () => {
+    const link = h.investments.wealthsimple!, rrsp = link.accounts.find((a) => a.name === "RRSP")!, open = { ...rrsp, id: "open", name: "Open", type: "SELF_DIRECTED_NON_REGISTERED" }, shop = { ...link.holdings![0]!, symbol: "SHOP", name: "Shopify Inc", securityType: "EQUITY" }
+    const both = { ...h, investments: { ...h.investments, wealthsimple: { ...link, accounts: [rrsp, open], holdings: [{ ...shop, securityID: "cad" }, { ...shop, securityID: "usd", accountID: "open", currency: "USD" }] } } }
+    const sold = (account: string) => shown(both, "check_trade", { action: "sell", symbol: "SHOP", amount: 100, account })
+    expect([sold("RRSP").idea.currency, sold("Open").idea.currency]).toEqual(["CAD", "USD"])
+    expect(sold("Open").checks.map((c: { readonly about: string }) => c.about)).toContain("Changing dollars")
+    expect(call(both, "check_trade", { action: "buy", symbol: "SHOP", amount: 100, account: "RRSP" }).text).toContain("Say which by its `currency`.")
   })
   it("shows a biller's 13 newest bills and adds up the rest", () => {
     const told = shown(h, "get_bills", { biller: "enmax" }).billers[0], here = billersHere(h).find((b) => b.item.name === "Enmax")!

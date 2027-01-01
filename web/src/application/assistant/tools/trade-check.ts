@@ -2,7 +2,7 @@ import { Result } from "effect"
 import { heldNamed, type Thing, type ThingKind, thingKinds, thingOf } from "../../../contexts/investments/index.ts"
 import { nameKey } from "../../../shared-kernel/index.ts"
 import { type NotDealt, refuse } from "../../dealing.ts"
-import { checkTrade, limitsSay, limitsWords, tradeChoices, tradeIsNot } from "../../investments/trade-check.ts"
+import { checkTrade, limitsSay, limitsWords, type TradeChoices, tradeChoices, tradeIsNot } from "../../investments/trade-check.ts"
 import { either, type Given, money, needed, oneOf, text } from "../arguments.ts"
 import { type Asked, dollars, shows, tool } from "../tool.ts"
 
@@ -19,12 +19,14 @@ const takes = {
 }
 type Sent = Given<typeof takes>
 
-const thingSent = ({ household: h }: Asked, { action, currency, kind, symbol }: Sent): Result.Result<Thing, NotDealt> => {
-  const all = h.investments.wealthsimple ? heldNamed(h.investments.wealthsimple, symbol).map(thingOf) : [], held = all.length > 1 && currency !== undefined ? all.filter((t) => t.currency === currency) : all
-  if (held.length > 1) return refuse(`They hold more than one thing with the symbol ${symbol}: ${either(held.map((t) => `${t.name} (${t.currency})`))}. ${new Set(held.map((t) => t.currency)).size === held.length ? "Say which by its `currency`." : "This can't tell them apart: the person can check it on the Investments screen."}`)
-  // It can be bought on another exchange than it's held on, but what's sold is what's held.
-  if (held[0]) return Result.succeed({ ...held[0], currency: action === "buy" ? currency ?? held[0].currency : held[0].currency })
-  if (action === "sell") return refuse(`They don't hold ${symbol.toUpperCase()}.`)
+const thingSent = ({ household: h }: Asked, { action, currency, kind, symbol }: Sent, into: TradeChoices["accounts"][number]): Result.Result<Thing, NotDealt> => {
+  // What's sold is what's held in that account, in the currency it's held in there.
+  const link = h.investments.wealthsimple, from = link && action === "sell" ? { ...link, holdings: (link.holdings ?? []).filter((x) => x.accountID === into.account.id) } : link
+  const all = from ? heldNamed(from, symbol).map(thingOf) : [], fit = all.length > 1 && currency !== undefined ? all.filter((t) => t.currency === currency) : all, [held] = fit
+  if (all.length > 1 && fit.length !== 1) return refuse(`They hold more than one thing with the symbol ${symbol}: ${either(all.map((t) => `${t.name} (${t.currency})`))}. ${new Set(all.map((t) => t.currency)).size === all.length ? "Say which by its `currency`." : "This can't tell them apart: the person can check it on the Investments screen."}`)
+  // It can be bought on another exchange than it's held on.
+  if (held) return Result.succeed({ ...held, currency: action === "buy" ? currency ?? held.currency : held.currency })
+  if (action === "sell") return refuse(`They don't hold ${symbol.toUpperCase()} in ${into.name}.`)
   const isMissing = (what: string) => refuse(`They don't hold ${symbol.toUpperCase()}, so it needs \`${what}\`.`)
   return kind === undefined ? isMissing("kind") : currency === undefined ? isMissing("currency") : Result.succeed({ symbol: symbol.toUpperCase(), kind: kind satisfies ThingKind, currency })
 }
@@ -44,9 +46,9 @@ const check = (sent: Sent, asked: Asked) => Result.gen(function*() {
   const { dayOf, household: h, today } = asked, choices = tradeChoices(h)
   if (!choices) return yield* refuse("There's no Wealthsimple account in Financy that the person trades in themselves. They connect Wealthsimple on the Investments screen.")
   if (sent.amount <= 0) return yield* refuse("`amount` should be more than zero.")
-  const thing = yield* thingSent(asked, sent)
   const into = sent.account === undefined && choices.accounts.length === 1 ? choices.accounts[0]! : sent.account === undefined
     ? yield* refuse(`It needs \`account\`: ${either(choices.accounts.map((a) => a.name))}.`) : yield* named(choices.accounts, sent.account, `They don't trade in an account called ${sent.account} themselves.`, "It can be")
+  const thing = yield* thingSent(asked, sent, into)
   const from = sent.paid_from === undefined || sent.action === "sell" ? undefined : yield* named(choices.payers, sent.paid_from, `There's no account called ${sent.paid_from} to pay from.`, "It can be")
   const told = checkTrade(h, { way: sent.action, thing, amount: sent.amount, account: into.account, paidFrom: from?.id ?? "inside" }, today, dayOf)!
   return yield* shows({

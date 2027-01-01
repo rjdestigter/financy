@@ -46,9 +46,9 @@ export const thingOf = ({ currency, name, securityType, symbol }: Holding): Thin
 const firstWord = (name = ""): string => name.trim().toUpperCase().split(/[^\p{L}\p{N}&]+/u).find((w) => w !== "" && w !== "THE") ?? ""
 const isSameName = (a: string | undefined, b: string): boolean => firstWord(a) === "" || firstWord(b) === "" || firstWord(a) === firstWord(b)
 const isSame = (thing: Thing) => (h: Holding): boolean => symbolOf(h.symbol) === symbolOf(thing.symbol) && thingKindOf(h) === thing.kind && isSameName(thing.name, h.name)
-/** What's held with a symbol, so that what's typed isn't taken for something new. Each company once: two can have one symbol. */
+/** What's held with a symbol, so that what's typed isn't taken for something new. Each company once for each currency it's held in: two can have one symbol. */
 export const heldNamed = (link: WealthsimpleLink, symbol: string): ReadonlyArray<Holding> =>
-  (link.holdings ?? []).filter((h) => h.value > 0 && symbolOf(h.symbol) === symbolOf(symbol)).filter((h, i, all) => all.findIndex((x) => isSame(thingOf(h))(x)) === i)
+  (link.holdings ?? []).filter((h) => h.value > 0 && symbolOf(h.symbol) === symbolOf(symbol)).filter((h, i, all) => all.findIndex((x) => x.currency === h.currency && isSame(thingOf(h))(x)) === i)
 
 /** Where someone picks what to buy and sell themselves. */
 export const isTradedIn = (a: HeldAccount): boolean => isInvested(a) && !isSavings(a.type) && !isManaged(a) && !isGroup(a) && !a.status.toLowerCase().includes("closed")
